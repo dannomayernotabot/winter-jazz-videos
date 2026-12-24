@@ -18,7 +18,7 @@ def rigmesh():
     for x in np.linspace(-HW, HW, 6): quad((x, BACK, LOW), (x, FRONT, LOW), (x, FRONT, HIGH), (x, BACK, HIGH))
     for z in np.linspace(LOW, HIGH, 5): quad((-HW, BACK, z), (HW, BACK, z), (HW, FRONT, z), (-HW, FRONT, z))
     return V, F
-def world(path, reach=16.):
+def world(path, reach=8.):
     """Triangles of every visible object and instance within reach of the path."""
     from scipy.spatial import cKDTree
     tree = cKDTree(path); dg = bpy.context.evaluated_depsgraph_get(); skip = {o.name for c in SKIP if c in bpy.data.collections for o in bpy.data.collections[c].all_objects}; V, T, own, names, cache, base = [], [], [], [], {}, 0
@@ -38,10 +38,18 @@ def world(path, reach=16.):
         a = a @ M[:3, :3].T + M[:3, 3]; c = a[b]; keep = tree.query(c.mean(1), distance_upper_bound=reach)[0] < reach; big = np.ptp(c, 1).max(1) > reach / 2; b = b[keep | big]
         if not len(b): continue
         u, inv = np.unique(b, return_inverse=True); V.append(a[u]); T.append(inv.reshape(-1, 3) + base); base += len(u); own.append(np.full(len(b), len(names))); names.append((o.name, tuple(np.round((lo + hi) / 2, 1))))
+    if not V: V, T, own, names = [np.zeros((3, 3))-1e4], [np.array([[0, 1, 2]])], [np.zeros(1, int)], [('nothing', (0, 0, 0))]
     return np.concatenate(V), np.concatenate(T), np.concatenate(own), names
-def drive(step=.25, t0=0., t1=None):
-    ts = np.arange(t0, min(t1 or J.DUR, J.DUR), step); C = [J.camera(t) for t in ts]; R = [matrix(t) for t in ts]; path = np.array([c[0] for c in C] + [M @ Vector((0, y, 1)) for M, _ in R for y in (-1, 4, 10)]); V, T, own, names = world(path)
-    say = lambda k: f'{names[own[k]][0]} at s={names[own[k]][1][1]} d={names[own[k]][1][0]}'; bvh = BVHTree.FromPolygons(V.tolist(), T.tolist()); print(len(T), 'triangles near the route,', len(names), 'objects', flush=True); P = {}
+def drive(step=.25, t0=0., t1=None, chunk=6.):
+    """In short stretches, because a whole block of real shops is tens of millions of triangles."""
+    P = {}; t1 = min(t1 or J.DUR, J.DUR); n = 0; tri = 0
+    for a in np.arange(t0, t1, chunk): k = stretch(P, np.arange(a, min(a + chunk + step, t1), step)); n += k[0]; tri = max(tri, k[1])
+    for (k, w), L in sorted(P.items(), key=lambda q: (q[0][0], q[1][0][0])): v = [x[1] for x in L]; print(f'{k:22s} {w:60s} t={L[0][0]:.2f}..{L[-1][0]:.2f} ({len(L)} checks)' + (f' value {min(v)}..{max(v)}' if any(v) else ''))
+    print('SUMMARY', n, 'positions, up to', tri, 'triangles at a time;', {k: len({w for q, w in P if q == k}) for k in sorted({q[0] for q in P})} or 'no problems', flush=True); return P
+def stretch(P, ts):
+    if not len(ts): return 0, 0
+    C = [J.camera(t) for t in ts]; R = [matrix(t) for t in ts]; path = np.array([c[0] for c in C] + [M @ Vector((0, y, 1)) for M, _ in R for y in (-1, 4, 10)]); V, T, own, names = world(path)
+    say = lambda k: f'{names[own[k]][0]} at s={names[own[k]][1][1]} d={names[own[k]][1][0]}'; bvh = BVHTree.FromPolygons(V.tolist(), T.tolist())
     def bad(kind, what, t, v): P.setdefault((kind, what), []).append((t, v))
     rv, rf = rigmesh(); last = None
     for t, c, (M, air) in zip(ts, C, R):
@@ -62,8 +70,7 @@ def drive(step=.25, t0=0., t1=None):
             for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
                 p = M @ Vector((0, y, 0)); e = p.z - float(J.Z(p.y))
                 if abs(e) > .07: bad('OFF THE ROAD', who, t, round(e, 2))
-    for (k, w), L in sorted(P.items(), key=lambda q: (q[0][0], q[1][0][0])): v = [x[1] for x in L]; print(f'{k:22s} {w:60s} t={L[0][0]:.2f}..{L[-1][0]:.2f} ({len(L)} checks)' + (f' value {min(v)}..{max(v)}' if any(v) else ''))
-    print('SUMMARY', len(ts), 'positions', {k: len({w for q, w in P if q == k}) for k in sorted({q[0] for q in P})} or 'no problems', flush=True); return P
+    return len(ts), len(T)
 if __name__ == '__main__':
     a = sys.argv[1:]; T0 = time.time(); n = [float(x.split('=')[-1]) for x in a[1:]]
     if a[0] == 'street':

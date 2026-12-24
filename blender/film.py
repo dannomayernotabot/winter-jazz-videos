@@ -21,7 +21,7 @@ def build(t0, t1, W, H, spp):
         for k, f in m.BUILDINGS.items():
             s = FRONT[k]; facade.F.lod = 0 if y0 < s < y1 else 1; f(tw, float(J.Z(s)) + .15); n += 1
     facade.F.lod = 0; say(n, 'buildings')
-    st = C('streetscape'); streetscape.ground(st, 330, 1000, .1 if ground else .4, J.Z) if True else 0
+    st = C('streetscape'); streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z)
     streetscape.dress(st, max(372, y0) if ground else 372, 940, J.Z); street.MERGE.flush(tw); say('streetscape')
     import terrain; te = C('terrain'); [getattr(terrain, f)(te) or say(f) for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains') if hasattr(terrain, f)]
     h = C('hero'); hero.team(h); root = bpy.data.objects.new('ROOT', None); h.objects.link(root); root.rotation_mode = 'QUATERNION'
@@ -37,11 +37,11 @@ def pose(S, t):
     c, l, f = J.camera(t); o = S.camera; o.location = c; o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
 # middle of each frontage along Lincoln, for sidewalk height and level of detail
 FRONT = {'942': 396, '928': 420, '924': 431, '912': 443, '908': 452, '902': 462, '941': 391, '929': 411, '917': 431, '911': 450, '903': 462, '842': 501, '830': 516, '828': 528, '824': 536, '822': 544, '818': 551, '810': 563, '802': 578, '807': 578, '813': 563, '817': 551, '821': 544, '827': 536, '831': 524, '837': 513, '843': 505, '845': 497,
-         '744': 614, '740': 621, '738': 629, '734': 637, '730': 652, '720': 670, '708': 689, '704': 697, '745': 616, '737': 632, '729': 647, '703': 677, '644': 730, '628': 760, '624': 776, '612': 796, '600': 811, '522': 886, 'lawn': 888, '635': 753, '617': 780, '601': 803, '555': 852, '521': 887, '501': 922}
+         '744': 614, '740': 621, '738': 629, '734': 637, '730': 652, '720': 670, '708': 689, '704': 697, 'tower': 687, '745': 616, '737': 632, '729': 647, '703': 677, '644': 730, '628': 760, '624': 776, '612': 796, '600': 811, '522': 886, 'lawn': 888, '635': 753, '617': 780, '601': 803, '555': 852, '521': 887, '501': 922}
 if __name__ == '__main__':
     a = sys.argv[1:]; T0 = time.time()
     if a[0] == 'build':
         q = [int(x) for x in a[4:7]] or [1280, 720, 24]; build(float(a[2]), float(a[3]), *q); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a[1]), compress=False); print('BUILT', round(time.time() - T0), 's', len(bpy.data.objects), 'objects', mem(), 'GB', flush=True)
     else:
-        bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene; print('LOAD', round(time.time() - T0), 's', mem(), 'GB', flush=True)
-        for f in map(int, a[3].split(',')): t = time.time(); L = lock(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{a[2]}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); L.close(); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)
+        L = lock(); T0 = time.time(); bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene; print('LOAD', round(time.time() - T0), 's', mem(), 'GB', flush=True)
+        for f in map(int, a[3].split(',')): t = time.time(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{a[2]}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)
