@@ -56,8 +56,9 @@ def pose(ph, amp=1.0):  # trot: diagonal legs swing together; angles about the x
         f, h = ph + o, ph + o + .5; lift = lambda x: max(0, S(x + .25)) ** 1.5
         A[f'f1{q}'] = .42 * S(f) * amp; A[f'f2{q}'] = (.25 * S(f) - .1) * amp + .55 * lift(f) * amp; A[f'f3{q}'] = -1.35 * lift(f) * amp; A[f'f4{q}'] = -.6 * lift(f) * amp; A[f'h1{q}'] = .38 * S(h) * amp; A[f'h2{q}'] = -.5 * lift(h) * amp; A[f'h3{q}'] = .75 * lift(h) * amp; A[f'h4{q}'] = -.7 * lift(h) * amp
     A['neck'] = .05 * S(2 * ph); A['head'] = -.06 * S(2 * ph + .1); return A
-def set_pose(arm, ph, amp=1.0):
-    for b, a in pose(ph, amp).items(): pb = arm.pose.bones[b]; pb.rotation_mode = 'XYZ'; ax = arm.data.bones[b].matrix_local.to_3x3().inverted() @ Vector((1, 0, 0)); pb.rotation_mode = 'QUATERNION'; pb.rotation_quaternion = Matrix.Rotation(a, 3, ax).to_quaternion()
+def set_pose(arm, ph, amp=1.0, nod=(0, 0)):
+    A = pose(ph, amp); A['neck'] += nod[0]; A['head'] += nod[1]
+    for b, a in A.items(): pb = arm.pose.bones[b]; pb.rotation_mode = 'XYZ'; ax = arm.data.bones[b].matrix_local.to_3x3().inverted() @ Vector((1, 0, 0)); pb.rotation_mode = 'QUATERNION'; pb.rotation_quaternion = Matrix.Rotation(a, 3, ax).to_quaternion()
 _deer = {}
 def reindeer(col, seed=0, density=1.0, red=False):
     """Returns the armature; body, fur, antlers and harness hang off it."""

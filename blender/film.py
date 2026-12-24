@@ -1,6 +1,8 @@
 """Assembles the real town, the hill and the sleigh for one stretch of the journey and renders frames.
 film.py build out.blend t0 t1 [W H spp]     builds only what the camera can see between t0 and t1 seconds
-film.py render file.blend outdir frame[,frame...]     frames at 24 fps from the start of the film"""
+film.py render file.blend outdir frame[,frame...]     frames at 24 fps from the start of the film
+film.py shoot outdir t0 t1 frame[,...] [W H spp]     both in one go, in one turn of the render lock
+Building, driving and rendering all wait for the lock: two town scenes at once do not fit in memory."""
 import sys, os, time, math, fcntl, warnings, importlib; warnings.filterwarnings('ignore'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, bpy, journey as J; from mathutils import Vector, Matrix
 def lock():
@@ -30,18 +32,26 @@ def build(t0, t1, W, H, spp):
     say('sleigh'); sky(S); c = bpy.data.cameras.new('c'); c.clip_end = 30000; c.dof.use_dof = True; c.dof.aperture_fstop = 3.2; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co
     S.render.engine = 'CYCLES'; Y = S.cycles; Y.samples = spp; Y.use_adaptive_sampling = True; Y.adaptive_threshold = .03; Y.use_denoising = True; Y.denoiser = 'OPENIMAGEDENOISE'; Y.max_bounces = 6; Y.diffuse_bounces = 2; Y.glossy_bounces = 2; Y.transmission_bounces = 2; Y.transparent_max_bounces = 20; Y.sample_clamp_indirect = 3; Y.use_light_tree = True; Y.caustics_reflective = Y.caustics_refractive = False; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'
     S.render.resolution_x, S.render.resolution_y = W, H; S.view_layers[0].use_pass_mist = True; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16'; im.exr_codec = 'DWAA'
+def idle(t, k, on):
+    """Slow head movements of a standing reindeer (neck, head angle); whole cycles in J.LOOP, so the resting shot repeats without a jump."""
+    w = 2 * math.pi * (t - J.LOOP[0]) / (J.LOOP[1] - J.LOOP[0]); f = 1 + int(k * 97) % 3; dip = max(0, math.cos(w + k * 40)) ** 14; look = max(0, math.cos(w + k * 40 + 2.4)) ** 10
+    return on * (.05 * math.sin(f * w + k * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + k * 31) - .25 * dip + .12 * look)
 def pose(S, t):
     import hero; p, yaw, pitch, roll, ph, air = J.sleigh(t); r = bpy.data.objects['ROOT']; r.location = p + np.array([0, 0, .015]); r.rotation_quaternion = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(pitch, 3, 'X') @ Matrix.Rotation(roll, 3, 'Y')).to_quaternion()
     for a in bpy.data.objects:
-        if 'ph' in a: q = ph + a['ph']; hero.set_pose(a, q, 1 + .25 * air); a.location.z = .02 + .035 * math.sin(4 * math.pi * q + .6) + air * .10 * math.sin(t * 1.7 + a['ph'] * 9)
+        if 'ph' in a: q = ph + a['ph']; go = J.gait(t); hero.set_pose(a, q, (1 + .25 * air) * go, idle(t, a['ph'], 1 - go)); a.location.z = .02 * go + .035 * go * math.sin(4 * math.pi * q + .6) + air * .10 * math.sin(t * 1.7 + a['ph'] * 9)
     c, l, f = J.camera(t); o = S.camera; o.location = c; o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
 # middle of each frontage along Lincoln, for sidewalk height and level of detail
 FRONT = {'942': 396, '928': 420, '924': 431, '912': 443, '908': 452, '902': 462, '941': 391, '929': 411, '917': 431, '911': 450, '903': 462, '842': 501, '830': 516, '828': 528, '824': 536, '822': 544, '818': 551, '810': 563, '802': 578, '807': 578, '813': 563, '817': 551, '821': 544, '827': 536, '831': 524, '837': 513, '843': 505, '845': 497,
          '744': 614, '740': 621, '738': 629, '734': 637, '730': 652, '720': 670, '708': 689, '704': 697, 'tower': 687, '745': 616, '737': 632, '729': 647, '703': 677, '644': 730, '628': 760, '624': 776, '612': 796, '600': 811, '522': 886, 'lawn': 888, '635': 753, '617': 780, '601': 803, '555': 852, '521': 887, '501': 922}
 if __name__ == '__main__':
     a = sys.argv[1:]; T0 = time.time()
-    if a[0] == 'build':
+    def frames(out, F):
+        S = bpy.context.scene
+        for f in F: t = time.time(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{out}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)
+    L = lock(); T0 = time.time()
+    if a[0] == 'shoot': build(float(a[2]), float(a[3]), *([int(x) for x in a[5:8]] or [1280, 720, 24])); frames(a[1], map(int, a[4].split(',')))
+    elif a[0] == 'build':
         q = [int(x) for x in a[4:7]] or [1280, 720, 24]; build(float(a[2]), float(a[3]), *q); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a[1]), compress=False); print('BUILT', round(time.time() - T0), 's', len(bpy.data.objects), 'objects', mem(), 'GB', flush=True)
     else:
-        L = lock(); T0 = time.time(); bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene; print('LOAD', round(time.time() - T0), 's', mem(), 'GB', flush=True)
-        for f in map(int, a[3].split(',')): t = time.time(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{a[2]}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)
+        bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); print('LOAD', round(time.time() - T0), 's', mem(), 'GB', flush=True); frames(a[2], map(int, a[3].split(',')))

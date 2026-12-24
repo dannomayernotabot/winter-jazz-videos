@@ -42,7 +42,7 @@ def world(path, reach=8.):
     return np.concatenate(V), np.concatenate(T), np.concatenate(own), names
 def drive(step=.25, t0=0., t1=None, chunk=6.):
     """In short stretches, because a whole block of real shops is tens of millions of triangles."""
-    P = {}; t1 = min(t1 or J.DUR, J.DUR); n = 0; tri = 0
+    P = {}; t1 = min(t1 or J.LOOP[0] + 1, J.LOOP[0] + 1); n = 0; tri = 0
     for a in np.arange(t0, t1, chunk): k = stretch(P, np.arange(a, min(a + chunk + step, t1), step)); n += k[0]; tri = max(tri, k[1])
     for (k, w), L in sorted(P.items(), key=lambda q: (q[0][0], q[1][0][0])): v = [x[1] for x in L]; print(f'{k:22s} {w:60s} t={L[0][0]:.2f}..{L[-1][0]:.2f} ({len(L)} checks)' + (f' value {min(v)}..{max(v)}' if any(v) else ''))
     print('SUMMARY', n, 'positions, up to', tri, 'triangles at a time;', {k: len({w for q, w in P if q == k}) for k in sorted({q[0] for q in P})} or 'no problems', flush=True); return P
@@ -70,8 +70,14 @@ def stretch(P, ts):
             for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
                 p = M @ Vector((0, y, 0)); e = p.z - float(J.Z(p.y))
                 if abs(e) > .07: bad('OFF THE ROAD', who, t, round(e, 2))
+        if J.A_[-1] - J.at(t)[1] < 14:                       # landed on the ridge: compare with the real snow under each part
+            for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
+                for x in (-.5, .5):
+                    p = M @ Vector((x, y, 0)); h = bvh.ray_cast(p + Vector((0, 0, .27)), Vector((0, 0, -1)), 6)
+                    if h[0] is None or abs(p.z - h[0].z) > .12: bad('LANDING NOT ON SNOW', who, t, -9 if h[0] is None else round(p.z - h[0].z, 2))
     return len(ts), len(T)
 if __name__ == '__main__':
+    import fcntl; L = open('/tmp/blender-render.lock', 'w'); fcntl.flock(L, fcntl.LOCK_EX)      # one big scene in memory at a time
     a = sys.argv[1:]; T0 = time.time(); n = [float(x.split('=')[-1]) for x in a[1:]]
     if a[0] == 'street':
         bpy.ops.wm.read_factory_settings(use_empty=True); from blocks import streetscape; c = bpy.data.collections.new('streetscape'); bpy.context.scene.collection.children.link(c); streetscape.dress(c, 372, 940, J.Z); bpy.context.view_layer.update()
