@@ -6,7 +6,6 @@ Prints one line per problem (merged over time) and a SUMMARY line; exit code 1 w
 import sys, os, math, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, bpy, journey as J; from mathutils import Matrix, Vector; from mathutils.bvhtree import BVHTree
 HW, BACK, FRONT, LOW, HIGH = 1.05, -1.5, 11.4, .28, 2.55      # the rig: half width, rear, lead reindeer's nose, above wheel-rut clods, antlers and Santa's hat
-ROLL = max(w[1] for w in J.W if w[2] == 0)                    # the last point where the route itself is still on the road
 NEAR, SKIP = .45, ('hero',)                                   # smallest camera distance; collections that belong to the rig itself
 def matrix(t):
     p, yaw, pitch, roll, _, air = J.sleigh(t); return Matrix.Translation(Vector(p) + Vector((0, 0, .015))) @ (Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(pitch, 4, 'X') @ Matrix.Rotation(roll, 4, 'Y')), air
@@ -66,9 +65,9 @@ def stretch(P, ts):
             if h[0]: block.append(say(h[2]))
         for w in set(block):
             if len(block) >= 2: bad('VIEW BLOCKED BY', w, t, len(block))
-        if M.translation.y < ROLL and abs(M.translation.x) < 14:                                          # on the road: every part of the rigid rig should follow the street
+        if J.off(t) == 0:                                          # on the road: every part of the rigid rig should follow the street
             for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
-                p = M @ Vector((0, y, 0)); e = p.z - float(J.Z(p.y))
+                p = M @ Vector((0, y, 0)); e = p.z - J.height(p.x, p.y)
                 if abs(e) > .07: bad('OFF THE ROAD', who, t, round(e, 2))
         if J.A_[-1] - J.at(t)[1] < 14:                       # landed on the ridge: compare with the real snow under each part
             for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
