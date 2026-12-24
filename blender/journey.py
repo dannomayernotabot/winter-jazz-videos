@@ -19,14 +19,14 @@ def Z(s):
 W = np.array([(.0, 384, 0), (.5, 430, 0), (-.7, 490, 0), (.4, 560, 0), (.9, 630, 0), (-.4, 700, 0), (.2, 760, 0), (0, 800, 0), (1, 835, 1.6), (7, 872, 7), (24, 908, 14), (58, 934, 22), (102, 944, 29), (150, 935, 34), (205, 905, 38), (262, 862, 38), (318, 811, 35), (372, 756, 30), (426, 705, 24), (484, 664, 17), (545, 640, 13), (610, 627, 12), (675, 618, 13), (738, 610, 16), (800, 600, 22), (862, 584, 34), (922, 562, 50)], float)
 def build():
     xy = W[:, :2]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]; cx, cy = CubicSpline(l, W[:, 0]), CubicSpline(l, W[:, 1]); cl = PchipInterpolator(l, W[:, 2]); q = np.arange(0, l[-1], .5); x, y = cx(q), cy(q); from scipy.ndimage import gaussian_filter1d as G
-    gz = np.where((np.abs(x) < 14) & (y < 960), Z(y), near(y, x)); gz = G(gz, 24); z = gz + cl(q); fl = np.clip((y - LIFT) / 40 + (np.abs(x) > 14) * 9, 0, 1); z = np.where(fl > 0, G(z, 10) * fl + z * (1 - fl), z); P = np.c_[x, y, z]
+    gz = np.where((np.abs(x) < 14) & (y < 960), Z(y), near(y, x)); fl = np.clip((y - LIFT) / 40 + (np.abs(x) > 14) * 9, 0, 1); gz = gz * (1 - fl) + G(gz, 24) * fl; z = gz + cl(q); z = np.where(fl > 0, G(z, 10) * fl + z * (1 - fl), z); P = np.c_[x, y, z]
     a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; sp = np.interp(a, [0, 20, 380, 440, 500, 620, 760, 1000, a[-1]], [4.2, 5.2, 5.4, 7.5, 11, 15, 16, 14, 13]); t = np.r_[0, np.cumsum(np.diff(a) * 2 / (sp[1:] + sp[:-1]))]; return P, a, t, sp
 P, A_, T_, SP = build(); DUR = float(T_[-1]) - 1.5; FRAMES = int(DUR * FPS)
 def at(t): l = np.interp(t, T_, A_); return np.array([np.interp(l, A_, P[:, i]) for i in range(3)]), l
 def sm(f, t, w=.5): return sum(f(np.clip(t + k * w / 4, 0, T_[-1])) * c for k, c in zip(range(-4, 5), (1, 3, 6, 9, 10, 9, 6, 3, 1))) / 48
 def sleigh(t):
     """position, yaw, pitch, roll, trot phase, airborne 0..1"""
-    p = at(t)[0]; f = lambda q: at(q)[0]; v = sm(lambda q: f(q + .15) - f(q - .15), t, .5) / .3 if t > .2 else np.array([0, 4., 0]); v2 = sm(lambda q: f(q + .15) - f(q - .15), t + .4, .5) / .3; yaw = math.atan2(-v[0], v[1]); dy = (math.atan2(-v2[0], v2[1]) - yaw + math.pi) % (2 * math.pi) - math.pi
+    p = at(t)[0]; f = lambda q: at(q)[0]; v = sm(lambda q: f(q + .15) - f(q - .15), t, .5) / .3; v2 = sm(lambda q: f(q + .15) - f(q - .15), t + .4, .5) / .3; yaw = math.atan2(-v[0], v[1]); dy = (math.atan2(-v2[0], v2[1]) - yaw + math.pi) % (2 * math.pi) - math.pi
     air = float(np.clip((p[1] - LIFT) / 30, 0, 1)) if abs(p[0]) < 14 else 1.; sp = np.linalg.norm(v); pitch = math.atan2(v[2], math.hypot(v[0], v[1])); roll = float(np.clip(math.atan(sp * dy / .4 / 9.8), -.5, .5)) * -air * .8; bob = air * .35 * math.sin(t * 1.1); return p + np.array([0, 0, bob]), yaw, pitch, roll, float(phase(t)), air
 _ph = np.r_[0, np.cumsum(np.diff(T_) * np.minimum(SP[1:], 5.6) / 2.53)]
 phase = lambda t: np.interp(t, T_, _ph)
