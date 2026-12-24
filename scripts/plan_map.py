@@ -3,7 +3,7 @@ import sys, os, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(
 from street_frame import *; from pyproj import Transformer; from scipy.ndimage import map_coordinates, gaussian_filter
 def grids():
     s2 = np.load(f'{B}/s2.npz'); T_ = Transformer.from_crs(4326, int(s2['epsg']), always_xy=True); a, b, c, d, e, f = s2['t']; rgb = s2['rgb'].astype('f4')
-    dn, df = np.load(f'{B}/dem_near.npz'), np.load(f'{B}/dem_far.npz')
+    dn, df = (dict(np.load(f'{B}/dem_{k}.npz')) for k in ('near', 'far'))      # read once: an open npz unpacks its arrays again at every access
     def ll(s, d_): x, y = s * T[0] + d_ * N[0], s * T[1] + d_ * N[1]; return P0[0] + x / KX, P0[1] + y / KY
     def sat(s, d_): lo, la = ll(s, d_); x, y = T_.transform(lo, la); i, j = (y - f) / e - .5, (x - c) / a - .5; return np.stack([map_coordinates(rgb[..., k], [i, j], order=1, mode='nearest') for k in range(3)], -1)
     def dem(D, s, d_):
