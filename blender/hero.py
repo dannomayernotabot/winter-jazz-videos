@@ -108,7 +108,7 @@ def reindeer(col, seed=0, density=1.0, red=False):
 
 # ---------------- sleigh ----------------
 def sleigh(col):
-    paint = mat('sleighred', lambda N: N.out(principled(N, Base_Color=N.mix(N.noise(3, 5), (.30, .008, .01, 1), (.2, .004, .008, 1)), Roughness=.28, Coat_Weight=1, Coat_Roughness=.06, Normal=N.n('Bump', Strength=.12, Distance=.004, Height=N.noise(40, 4)).outputs[0]))); gold = plain((.86, .56, .19), .24, 1, bump=.002); iron = plain((.09, .09, .1), .35, 1); wood = scanmat('dark_wooden_planks', (.25, .1, .05))
+    paint = mat('sleighred', lambda N: N.out(principled(N, Base_Color=N.mix(N.noise(9, 6, .7), (.26, .007, .009, 1), (.19, .004, .007, 1)), Roughness=.36, Coat_Weight=.8, Coat_Roughness=.09, Normal=N.n('Bump', Strength=.10, Distance=.0008, Height=N.noise(160, 3)).outputs[0]))); gold = plain((.86, .56, .19), .24, 1, bump=.002); iron = plain((.09, .09, .1), .35, 1); wood = scanmat('dark_wooden_planks', (.25, .1, .05))
     prof = [(-.95, 1.5), (-1.12, 1.46), (-1.13, 1.32), (-.99, 1.2), (-.93, .98), (-.9, .72), (-.78, .5), (-.5, .42), (.25, .42), (.62, .48), (.85, .66), (.98, .92), (1.16, 1.12), (1.36, 1.17), (1.42, 1.07)]; top = [(1.3, 1.24), (1.02, 1.17), (.78, .98), (.55, .86), (.2, .84), (-.12, .95), (-.42, 1.2), (-.7, 1.44)]
     def spl(P, n=9):
         out = []; Q = [P[0]] + P + [P[-1]]
@@ -126,9 +126,30 @@ def sleigh(col):
         run = [Vector((s * .52, y, z)) for y, z in ((-1.35, .1), (-1.1, .045), (0, .035), (1.1, .04), (1.6, .13), (1.92, .42), (1.9, .74), (1.68, .84), (1.56, .7), (1.66, .6))]; tube(col, run, [.02] * 7 + [.018, .015, .01], iron, 4)
         for y in (-.75, .0, .7): tube(col, [Vector((s * .52, y - .1, .04)), Vector((s * .5, y, .24)), Vector((s * .46, y + .04, .45))], .017, iron); tube(col, [Vector((s * .52, y + .16, .04)), Vector((s * .5, y + .04, .26))], .012, iron)
         L = lib('Lantern_01'); M = TRS(s * .8, .82, .93, 0, 1.25); [put(col, l, M @ (l.matrix_basis if 'glass' in l.name else Matrix())) for n, l in L.items()]; bulbs(col, [Vector((s * .8, .82, 1.06))], [(1, .55, .22)], .028); light(col, Vector((s * .8, .82, 1.07)), 26, .05, (1, .52, .2), 'POINT'); tube(col, [Vector((s * .66, .82, 1.24)), Vector((s * .74, .82, 1.33)), Vector((s * .8, .82, 1.27))], .01, iron)
-    V = [(sx * W(z) * .985, y, z) for y, z in lo for sx in (-1, 1)]; me = bpy.data.meshes.new('tub'); me.from_pydata(V, [], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(lo) - 1)]); me.materials.append(paint); me.shade_smooth(); o = bpy.data.objects.new('tub', me); q = o.modifiers.new('t', 'SOLIDIFY'); q.thickness = .035; col.objects.link(o)
-    tube(col, [Vector((x, -.96 - .02 * (1 - (x / .69) ** 2), 1.5 + .1 * (1 - (x / .69) ** 2))) for x in (-.68, -.4, 0, .4, .68)], .026, gold, 4)
-    for k in (.8, .74): tube(col, [Vector((sx * W(z) * k, y - .024, z)) for sx, pts in ((-1, lo[27:52:3]), (1, lo[27:52:3][::-1])) for y, z in pts], .007 if k == .8 else .0035, gold, 2, True)
+    # tub, crowned across its width so the lacquer catches long clean reflections
+    K = 14; crown = lambda y, z: .075 * max(0., min(1., (-y - .55) / .3)) * (1 - .5 * max(0., (z - 1.15) / .35)); xs = [-1 + 2 * k / K for k in range(K + 1)]
+    V = [(u * W(z) * .985, y - crown(y, z) * (1 - u * u), z) for y, z in lo for u in xs]; me = bpy.data.meshes.new('tub'); me.from_pydata(V, [], [(i * (K + 1) + k, i * (K + 1) + k + 1, (i + 1) * (K + 1) + k + 1, (i + 1) * (K + 1) + k) for i in range(len(lo) - 1) for k in range(K)]); me.materials.append(paint); me.shade_smooth(); o = bpy.data.objects.new('tub', me); q = o.modifiers.new('t', 'SOLIDIFY'); q.thickness = .035; col.objects.link(o)
+    tube(col, [Vector((x, -.96 - .06 * (1 - (x / .69) ** 2), 1.5 + .1 * (1 - (x / .69) ** 2))) for x in (-.68, -.55, -.4, -.2, 0, .2, .4, .55, .68)], .026, gold, 4)
+    back = sorted([(z, y) for y, z in lo if y < -.6 and z < 1.24]); bz, by = [q[0] for q in back], [q[1] for q in back]
+    def B(u, z, d=.012): y = float(np.interp(z, bz, by)); return Vector((u * W(z) * .985, y - crown(y, z) * (1 - u * u) - d - .037, z))   # point on the outside of the back panel
+    def line(pts, r, cyc=False, d=.006): tube(col, [B(u, z, d) for u, z in pts], r, gold, 3, cyc)
+    def frame(k, z0, z1, c, r):  # panel outline with scooped corners
+        P = []
+        for su, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            cu, cz = su * k, z0 if sz < 0 else z1; arc = [(cu - su * c / .6 * math.sin(a), cz - sz * c * math.cos(a)) for a in (0, .4, .8, 1.2, 1.571)]; P += arc if su * sz > 0 else arc[::-1]
+        Q = []
+        for (u0, za), (u1, zb) in zip(P, P[1:] + P[:1]): n = max(1, int(math.hypot((u1 - u0) * .65, zb - za) / .05)); Q += [(u0 + (u1 - u0) * i / n, za + (zb - za) * i / n) for i in range(n)]
+        line(Q, r, True)
+    frame(.86, .56, 1.17, .07, .010); frame(.79, .60, 1.13, .06, .0045)
+    zc = .865
+    for i in range(6):  # snowflake
+        a = i * PI / 3 + PI / 6; e = lambda q, o=0: ((math.cos(a) * q - math.sin(a) * o) / .64, zc + math.sin(a) * q + math.cos(a) * o); line([e(.0), e(.06), e(.13), e(.165)], .0065); [line([e(q), e(q + .035, s * .038)], .0045) for q in (.065, .11) for s in (-1, 1)]
+    def spiral(u, z, R0, turns, a0, s, r=.006): line([(u + s * math.cos(a0 + q * .5) * R0 * (1 - q * .5 / (turns * 6.6)) / .64, z + math.sin(a0 + q * .5) * R0 * (1 - q * .5 / (turns * 6.6))) for q in range(int(turns * 12.6))], r)
+    for s in (-1, 1):  # mirrored scrolls and leaves
+        spiral(s * .50, zc + .11, .088, 1.5, PI * 1.2, s); spiral(s * .50, zc - .11, .088, 1.5, -PI * .2 + PI, -s if False else s); spiral(s * .30, zc + .175, .036, 1.2, 0, -s, .0045); spiral(s * .30, zc - .175, .036, 1.2, PI, -s, .0045); line([(s * (.34 + .34 * q), zc + .035 * math.sin(q * PI * 2)) for q in (0, .17, .33, .5, .67, .83, 1)], .0055)
+    brass = plain((.78, .52, .2), .22, 1)
+    for i in range(11): c = B(-.84 + 1.68 * i / 10, .50, .016); sculpt('bell', lambda p, c=np.array(c): np.maximum(np.linalg.norm(p - c, axis=-1) - .024, -np.maximum(np.abs(p[..., 0] - c[0]) - .003, p[..., 2] - c[2] + .004)), tuple(np.array(c) - .03), tuple(np.array(c) + .03), .004, brass, col, 1)
+    line([(-.94 + 1.88 * i / 20, .525) for i in range(21)], .007); line([(-.95 + 1.9 * i / 20, 1.215) for i in range(21)], .009)
     for x in (-.52, .52): tube(col, [Vector((x, -.9, .1)), Vector((x, 0, .1)), Vector((x, .9, .1))], .008, iron)
     for y in (-.75, 0, .7): b.box(-.52, .52, y - .03, y + .03, .3, .36, wood)
     lea = scanmat('brown_leather', None, 1, .6); se = sculpt('seat', lambda p: smin(np.linalg.norm(np.maximum(np.abs(p - np.array((0, -.3, .72))) - np.array((.52, .24, .05)), 0), axis=-1) - .07, np.linalg.norm(np.maximum(np.abs(p - np.array((0, -.62, 1.02))) - np.array((.52, .03, .26)), 0), axis=-1) - .06, .04) + .012 * np.cos(p[..., 0] * 21) * np.cos((p[..., 1] + p[..., 2]) * 21), (-.7, -.8, .5), (.7, .1, 1.45), .018, lea, col); b.finish()
