@@ -6,10 +6,11 @@ def agx(x):
     """AgX base curve (public polynomial fit of Troy Sobotka's transform), linear Rec.709 in, display sRGB out."""
     A = np.array([[.842479062253094, .0423282422610123, .0423756549057051], [.0784335999999992, .878468636469772, .0784336], [.0792237451477643, .0791661274605434, .879142973793104]]); B = np.array([[1.19687900512017, -.0528968517574562, -.0529716355144438], [-.0980208811401368, 1.15190312990417, -.0980434501171241], [-.0990297440797205, -.0989611768448433, 1.15107367264116]])
     v = np.clip(np.log2(np.maximum(x @ A, 1e-10)), -12.47393, 4.026069); v = (v + 12.47393) / 16.5; v = 15.5 * v ** 6 - 40.14 * v ** 5 + 31.96 * v ** 4 - 6.868 * v ** 3 + .4298 * v ** 2 + .1191 * v - .00232; return np.clip(v @ B, 0, 1)
+CYCLE = 60.   # seconds after which the snowfall repeats exactly, the length of journey.LOOP; every flake makes whole trips through the box in that time
 def flakes(img, dist, cam, t, lens):
     """Falling snow fixed in the world: a box of flakes that wraps round the travelling camera. cam(t) -> position, target, lens."""
-    H, W = dist.shape; F = lens / 36 * W; dt = 1 / 48; fall = 1.1 + 1.1 * FS[:, 0]
-    def pos(q): return FL * BOX + np.stack([.5 * q + .25 * np.sin(q * (1 + 2 * FS[:, 2]) + 6.28 * FS[:, 3]), .15 * q + .2 * np.cos(q * (1 + 2 * FS[:, 1]) + 6.28 * FS[:, 3]), -fall * q], 1)
+    H, W = dist.shape; F = lens / 36 * W; dt = 1 / 48; r1, r2 = (np.round((1 + 2 * FS[:, k]) * CYCLE / 6.2831853) * 6.2831853 / CYCLE for k in (2, 1)); drift = np.maximum(np.round(np.array([.5, .15]) * CYCLE / BOX[:2]), 1) * BOX[:2] / CYCLE; fall = np.maximum(np.round((1.1 + 1.1 * FS[:, 0]) * CYCLE / BOX[2]), 1) * BOX[2] / CYCLE
+    def pos(q): return FL * BOX + np.stack([drift[0] * q + .25 * np.sin(q * r1 + 6.28 * FS[:, 3]), drift[1] * q + .2 * np.cos(q * r2 + 6.28 * FS[:, 3]), -fall * q], 1)
     def basis(q): c, g, _ = cam(q); f = (g - c) / np.linalg.norm(g - c); r = np.cross(f, (0, 0, 1)); r /= np.linalg.norm(r); return c, f, r, np.cross(r, f)
     B0, B1 = basis(t), basis(t + dt); ce = B0[0] + B0[1] * 13; p = (pos(t) - ce + BOX / 2) % BOX + ce - BOX / 2; q = p + pos(t + dt) - pos(t); add = np.zeros((H, W), 'f4')
     pr = lambda p, b: (lambda d: (W / 2 + F * (d @ b[2]) / np.maximum(d @ b[1], .1), H / 2 - F * (d @ b[3]) / np.maximum(d @ b[1], .1), d @ b[1]))(p - b[0])

@@ -47,7 +47,7 @@ FRONT = {'942': 396, '928': 420, '924': 431, '912': 443, '908': 452, '902': 462,
 if __name__ == '__main__':
     a = sys.argv[1:]; T0 = time.time()
     def frames(out, F):
-        S = bpy.context.scene
+        F = list(F); import fast; S = bpy.context.scene; fast.apply(S, 'hero'); S.cycles.samples = int(os.environ.get('SPP', S.cycles.samples)); S.render.use_persistent_data = len(F) > 4; print('READY', mem(), 'GB', flush=True)
         for f in F: t = time.time(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{out}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)
     L = lock(); T0 = time.time()
     if a[0] == 'shoot': build(float(a[2]), float(a[3]), *([int(x) for x in a[5:8]] or [1280, 720, 24])); frames(a[1], map(int, a[4].split(',')))
