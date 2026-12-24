@@ -39,7 +39,7 @@ def scanmat(tex, tint=None, scale=1, bump=.5, dist=.012, rough=1.0, snowy=False,
         if tint:  # recolour painted timber while keeping the scanned wear
             bw = N.n('RGBToBW', Color=c).outputs[0]; k = N.n('MapRange', i0=bw, i1=.05, i2=.6, i3=.45, i4=1.25).outputs[0]; cc = N.n('CombineColor', i0=k, i1=k, i2=k); c = N.mix(keep, N.mix(1.0, (*tint, 1), cc.outputs[0], 'MULTIPLY'), c)
         b = principled(N, Base_Color=c, Roughness=N.m('MULTIPLY', r, rough), Normal=n, Metallic=metal, Coat_Weight=coat); N.out(snow_layer(N, b, .6) if snowy else b)
-    return mat(f'{tex}{tint}{scale}{snowy}{metal}{coat}', f)
+    return mat(f'{tex}{tint}{scale}{snowy}{metal}{coat}{bump}{dist}{rough}{keep}', f)
 def plain(color, rough=.5, metal=0, coat=0, snowy=False, bump=0):
     def f(N):
         b = principled(N, Base_Color=(*color, 1), Roughness=rough, Metallic=metal, Coat_Weight=coat)

@@ -122,7 +122,8 @@ class F:
         bulbs(s.col, P, colors, r)
     def shell(s, h, dep, m='red', roof=True, chim=None):
         """Side walls, back and a snow-loaded roof, all visible from the air."""
-        m = Mt(m); s.b.box(-s.w / 2, -s.w / 2 + .25, -dep, -.29, 0, h, m, 0); s.b.box(s.w / 2 - .25, s.w / 2, -dep, -.29, 0, h, m, 0); s.b.box(-s.w / 2, s.w / 2, -dep - .2, -dep, 0, h, m, 0); s.b.box(-s.w / 2, s.w / 2, -dep, -.28, h - .62, h - .5, plain((.1, .1, .1), .9), 0)
+        m = Mt(m); e = .003; hw = s.w / 2 - e      # surfaces that share a plane render black, so nothing here is flush with the front wall, the deck or the neighbour
+        s.b.box(-hw, -hw + .25, -dep, -.3 - e, 0, h - e, m, 0); s.b.box(hw - .25, hw, -dep, -.3 - e, 0, h - e, m, 0); s.b.box(-hw + e, hw - e, -dep - .2, -dep - e, 0, h - 2 * e, m, 0); s.b.box(-hw + .25 + e, hw - .25 - e, -dep, -.3 - e, h - .62, h - .5, plain((.1, .1, .1), .9), 0)
         if roof: snow_slab(s.col, s.T(s.w / 2, -dep / 2 - .15, h - .5), s.w - .5, dep - .3, .42, .3, s.seed, 0)
     def done(s): s.b.finish()
 
