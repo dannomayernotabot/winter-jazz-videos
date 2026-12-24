@@ -1,0 +1,28 @@
+{
+  "name": "winter-jazz-videos",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dannomayernotabot/winter-jazz-videos.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/dannomayernotabot/winter-jazz-videos/issues"
+  },
+  "homepage": "https://github.com/dannomayernotabot/winter-jazz-videos#readme",
+  "dependencies": {
+    "@fontsource/pacifico": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@fontsource/rye": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1"
+  }
+}
