@@ -13,8 +13,8 @@ BLOCKS = 'b900 b800l b800r b700 b500'.split()
 # when each quarter is in the picture, in seconds of the film. The route and camera in journey.py decide these times: when they change, run scripts/measure_view.py
 # (whole town, one picture without light per second, whose pixel is whose) and copy its last two lines here; then scripts/measure_memory.py for the stretches.
 # From 240 s on the camera turns round on the crest and everything is seen again, from 400 to 1400 m.
-VIEW = dict(lincoln=[(32, 172), (240, 999)], aspen=[(0, 41), (240, 999)], home=[(0, 28), (240, 999)], oldtown=[(17, 78), (240, 999)], valley=[(35, 79), (146, 201), (240, 999)])
-CLOSE = dict(aspen=(0, 45), oldtown=(0, 80), valley=(146, 201))          # when they are near enough to need their finest ground and scanned trees; otherwise they are seen from 100 m to 1 km
+VIEW = dict(lincoln=[(31, 167), (241, 999)], aspen=[(0, 39), (244, 999)], home=[(0, 22), (245, 999)], oldtown=[(16, 75), (244, 999)], valley=[(36, 78), (146, 199), (240, 999)])
+CLOSE = dict(aspen=(0, 39), oldtown=(16, 75), valley=(150, 199))          # when they are near enough to need their finest ground and scanned trees; otherwise they are seen from 100 m to 1 km
 def parts(t0, t1):
     """The detailed quarters in the picture at some time between t0 and t1; where one is left out, terrain.py's plain houses and coarse ground stand in for it."""
     if os.environ.get('PARTS'): return set(os.environ['PARTS'].split())
