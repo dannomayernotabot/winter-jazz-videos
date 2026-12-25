@@ -18,6 +18,6 @@ State: running. Setup matches all fingerprints; `film_part.py check` gives all =
 - To consider: at rest the front hooves stand only about 3 of 360 lines above the lower edge.
 
 ## Stills with the new camera (244, 246, 248, 250, 252, 254 s; 960x540, 16 samples; head cb02f66): right
-- `stills_new_camera.jpg`. All hooves are in the picture in all six; the nearest hoof is about 23 of 540 lines or more above the edge at 248 s. Hooves stand in trodden snow with shadows. Town complete, streets and windows lit, no holes or dark patches.
-- About 82 s a picture. Highest memory in use on the machine: see below.
+- `stills_new_camera.jpg`. All hooves are in the picture in all six; by calculation the lowest hoof is 28 of 540 lines or more above the edge in all six, and 19 at rest (257 s). Hooves stand in trodden snow with shadows. Town complete, streets and windows lit, no holes or dark patches.
+- About 82 s a picture. Highest memory in use on the machine so far, all runs: 11.93 GB.
 - The first preview (old camera) was stopped at 249.6 s on request; its first seconds are in `sheet_first_seconds.jpg`. A new one, 240 to 249 s from head 6938ea9, is running.
