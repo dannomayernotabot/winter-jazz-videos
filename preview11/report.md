@@ -18,3 +18,10 @@ FINISHED: all 128 pictures (pictures_1 to _3.tar), preview_102_118.mp4, sheet. I
 Brightness of the whole picture: 107.7 to 116.2 of 255, largest deviation of one picture from its neighbours 0.63, so no flicker apart from the green glow above.
 Camera passes behind the sleigh from the right to the left side at about 113 to 116 s without a jump. Runners stay in their tracks, hooves on the snow, cars on the ground.
 Shared code is unchanged. The six test pictures of the cure were rendered with the preview paused for about 2.5 minutes.
+
+PART 5 (55 to 65 s), cure of driver 4 (fault30/warp.c.diff on c503c8c) tried on frames 1320 to 1337, shop window behind the bare tree (part5/window_*.png):
+better, not cured. The displaced copy at the left end of the window is mostly gone, but the edge of the roof, the left end and the lower edge stay torn into specks. Mean error at frame 1329 against the key 1329 itself, graded: window 9.62 before, 8.61 with the cure; tree 4.04 / 4.20; street 3.97 / 4.00; houses 2.14 / 2.14. (Without depth and motion blur in the key.) Change from frame to frame in the window, after alignment: 5.6 before, about 6.4 with the cure (first 14 pairs), so it may shimmer a little more.
+Frame 1329 lies on a key that is clean there, and is torn all the same.
+
+Common version 23ec903, frames 1320 to 1337 (part5/window_23ec903.png): the window is a little better, not cured; change from frame to frame 6.3 (c503c8c: 5.6).
+Tried in a scratch copy: letting the main key count fully at edges when it is close to its own place brings the error at 1329 from 7.21 to 1.52, but changes nothing halfway between keys, so it would probably pulse; not recommended. Even the nearest key alone leaves crumbs there.
