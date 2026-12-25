@@ -16,3 +16,8 @@ State: running. Setup matches all fingerprints; `film_part.py check` gives all =
 - Cure: `framing.diff` (one place in journey.py): between 242 and 256.5 s the camera looks up to 2.6 degrees lower, with a lens up to 2.5 mm wider. Calculated: hooves always inside, tilt at most 0.9 degrees a second,
   all other seconds and the resting loop unchanged (compared every 1/24 s from 0 to 320 s). Not yet tried as a rendered picture.
 - To consider: at rest the front hooves stand only about 3 of 360 lines above the lower edge.
+
+## Stills with the new camera (244, 246, 248, 250, 252, 254 s; 960x540, 16 samples; head cb02f66): right
+- `stills_new_camera.jpg`. All hooves are in the picture in all six; the nearest hoof is about 23 of 540 lines or more above the edge at 248 s. Hooves stand in trodden snow with shadows. Town complete, streets and windows lit, no holes or dark patches.
+- About 82 s a picture. Highest memory in use on the machine: see below.
+- The first preview (old camera) was stopped at 249.6 s on request; its first seconds are in `sheet_first_seconds.jpg`. A new one, 240 to 249 s from head 6938ea9, is running.
