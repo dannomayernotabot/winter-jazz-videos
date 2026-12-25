@@ -1,5 +1,5 @@
 diff --git a/blender/terrain.py b/blender/terrain.py
-index c58185a..06cb2d9 100644
+index 1036e00..ab33467 100644
 --- a/blender/terrain.py
 +++ b/blender/terrain.py
 @@ -309,7 +309,8 @@ def lights(col, power=1.):

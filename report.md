@@ -1,55 +1,33 @@
-# The resting view, made to hold up for an hour
+# The resting view with everything in it
 
-Base: the main branch at c7f8e10 (life.py, grade.py and grade.c are in there already). `terrain.py` is compared with the version on claude/tmp-preview-1 (4e62cbf), because that one is newer. It also applies cleanly to the terrain.py of c7f8e10.
+Checked on 980a2d3 (still and geometry). The diffs are made against 49c6eb0. rest_06660_before.png is 980a2d3 as it was; rest_06660.png has the fixes below. The chairs come from liftlayer.py.
 
-## What a sceptical viewer sees after ten minutes
+## Found at 3x, and fixed
 
-**Good:** the team, the chairs, chimney smoke, the groomers with their light on the snow, cars far below. None of it asks for attention, and it carries the picture.
-
-**Weak before, changed now:**
-
-| Weak point | Cause | Change |
+| What was wrong | Cause | Fix |
 |---|---|---|
-| Everything repeats after a minute | life.py and the snowfall closed on 60 s | period can be set; 300 s for the film |
-| Animals stand on untouched snow | `film.tracks` ended before the front pair and had no real relief | a trodden layer about 5 cm deep with hoof prints, real geometry |
-| Windows all alike | `terrain.windows()` used one size, one spacing and four colours for all houses | each house has its own panes, spacing, lamp colour, brightness and number of rooms in use |
-| Woods on far slopes end in hard edges | narrow threshold in `landmat()`, trees placed only inside the mapped area | wide threshold; the trees thin out past the edge |
+| Front hooves on clean snow, prints half a metre too far back | film.trodden used the old places of the team | your 7d06e58 already moves them; my diff only adds that the snow closes round each hoof |
+| Near leader's front hoof touched the lower edge of the picture | resting camera tilted down 7.5 degrees | 8.6 degrees (journey.py), about 27 pixels more room |
+| Bright lamp on the crest right behind Santa | top of the ski mast at (572, 700), 163 m away | this one mast is 11 m high instead of 14.5 m (terrain.py); its light on the slope is unchanged |
+| Four windows lighting up on a house that is not there, at (-295, 617 to 640) | aspen.carve() removes the house, life.py did not know | left out when life.py bakes its places |
 
-**Not changed:** hero.py already puts snow on coats, sack and sleigh. The backs carry only a light dusting; more would be a matter of taste.
+rest_06660.png was made with my own correction of the print positions, before I saw 7d06e58. The final diffs are compiled and the snow layer builds with them, but this exact combination has not been rendered as a still.
 
-## Decisions
+## Checked and right
 
-1. **300 s, not longer.** The sleigh layer stays at 60 s, so the team repeats five times in each round.
-2. **The hour keeps its length** (4.018 h in all), so the soundtrack stays valid. The dissolve back to the start begins from wherever the long round stands at that moment.
-3. **60 s stays the default** in life.py. `LIFE_PERIOD=300` switches life.py and the snow in grade.py together; make_film.py sets it from `rest=300`.
-4. **The trodden snow appears step by step as the front pair reaches each spot**, not with a fade in time.
+- **Smoke:** 513 chimneys, every one in view has real geometry under it.
+- **Dark windows:** 7532, all in view sit on a real wall.
+- **Cars:** 158 m or more from the lift towers, 40 m from the nearest ski mast.
+- **Groomers:** 34 m or more from the lift towers, 30 m from the rope, 8 m from trees, 6.5 m from masts. They never pass under the rope.
+- **Runners:** they lie in the snow, the shadow under the sleigh is closed.
+- **Tree tops at the left edge:** clean against the sky, nothing cut off.
 
-## Cost
+## The turn into the rest, 236 to 258 s
 
-| | before | now |
-|---|---|---|
-| grade.py, 1920x1080, one core, with files | 13.8 s | 0.32 s |
-| grade.py, 1280x720 | 4.1 s | 0.15 s |
-| life.overlay, 1920x1080 / 1280x720 | | 0.33 s / 0.2 s |
-| finished frame in the pipeline, 1280x720, as make_film.py measures it | | 0.6 s |
-| sleigh layer, 1280x720, all 4 cores, as make_film.py measures it | | 10.9 s of work; 20 to 25 s by the clock here |
+By the numbers of the path: the fastest turn is 9.7 degrees a second at 240 s. It slows down evenly from there, to 4 at 251 s and to a standstill at 257 s. The tilt never moves faster than 0.34 degrees a second.
 
-`rest=300` adds 5760 finished frames (about 6.8 GB at 1280x720) and **no** further sleigh layers or town pictures.
+The moving preview is being rendered and is not judged yet. It comes from the real film maker (640x360, 24 pictures a second), without the lift chairs, because make_film.py does not lay them over yet.
 
-## Checks
+## Not done
 
-- life.py at 60 s: identical to the version before (largest difference 0).
-- 300 s: life closes exactly, the snow to 1 of 255. No jump in any of the seven kinds of movement over the whole 300 s.
-- Groomers stay at least 6.4 m from trees, masts and lifts. 50 cars, no route and direction twice.
-- grade.c against the NumPy version: street, flight and rest at two sizes, largest difference 1 of 255. Clean under the address and undefined-behaviour checkers, odd sizes included.
-- Arrival to rest (frame 6156 to 6157, from the real pipeline): mean change 0.446 of 255, its neighbours 0.448 and 0.438. No jump.
-- Arrival with the trodden snow (245.5 to 246.7 s and 249.5 to 251 s, from the real pipeline): the prints lie under the walking team, nothing pops in, no uneven step between frames from 249.5 to 251 s.
-- Dissolves of all four hours: every one of the 347188 film frames uses pictures that exist.
-
-## Not done yet
-
-The full 30 s clip (rest_interim.mp4 holds its first 5 s) and the toy selftest of make_film.py.
-
-## Seen on the way
-
-make_film.py reports for 234.7 s: "the sleigh gets 0.59 times the light it should". That is on the way up the hill, outside this job; not looked into.
+The 30 s clip of the old camera was stopped, as asked.
