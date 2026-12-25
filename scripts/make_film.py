@@ -33,10 +33,10 @@ STREETS = ((503, 517, 640, 652),          # climbing away from the first street:
            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
 SMOKE = (975, 986), (1148, 1196), (1221, 1243)      # frames in which the smoke of a near chimney vanished in one frame, because life.smoke leaves out a chimney that is itself out of the picture (near_smoke)
 # where the change from one light capture to the next showed as a jump of the reflections in the red lacquer: (first frame with the new surroundings, frames of slow change before it, and from it on), herolayer.crossfade
-FADES = ()      # none any more: the jumps came from invented snow, see TRUE
+FADES = ((3808, 0, 30), (3890, 0, 15))      # the slope needs none: its jumps came from invented snow, see TRUE. Over the town the new surroundings really are brighter: hold the old ones and go over late. A range ends where the next capture begins, and never overlaps with TRUE, whose picture would replace the mixed one
 # frames of this route whose sleigh is rendered among measured ground only (herolayer.true_ground): high over a steep slope a light capture saw less than half of the snow patch, and the level sheet that filled the rest
 # swept over the red lacquer when the sleigh climbed past its height: (first, first no longer). Begin and end where both ways look the same
-TRUE = ((4854, 5497),)      # ranges; more can be added
+TRUE = (3905, 4005), (4854, 5497)
 SPIKES = (5399, 5408, 5409, 5415, 5419, 5420, 5427, 5441, 5442, 5443, 5445, 5447, 5450, 5454, 5456, 5457, 5464, 5471, 5475, 5483, 5490, 5494, 5495)      # frames whose snow for the shadow has a spike (see herolayer.sound), found with find_spikes.py on the finished light
 CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230

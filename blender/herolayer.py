@@ -359,7 +359,7 @@ def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
     """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
     of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture.
     Cycles carries something over from the picture before: a sleigh right after a sleigh gets other edges than one after a shadow picture (a sixth of all edge pixels, seen in the frame that follows). So a tiny shadow
-    picture of the usual kind ends this. bare: that of even() and street(), which is without the sleigh."""
+    picture of the usual kind ends this, where the frame has a shadow picture. bare: that of even() and street(), which is without the sleigh."""
     import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
     for p, q in zip(F.parts, G.parts):
         for k, v in p.channels.items():
@@ -368,6 +368,7 @@ def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
                 if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
                 v.pixels = y.astype(v.pixels.dtype); n += 1
     assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
+    if not os.path.exists(out + '_shadow.exr'): return      # a frame without a shadow picture: there the next sleigh follows a sleigh anyway, and the tiny picture would change its edges
     hero = hero_objects(); keep = [(q, q.hide_render, q.visible_camera) for q in hero]; mb = S.cycles.max_bounces; S.cycles.max_bounces = 1
     for q in hero: q.hide_render = bare or q.hide_render; q.visible_camera = False
     _go(S, out + '_rest.exr', 64, 36, spp, 0., (0, 1, 0, 1)); os.remove(out + '_rest.exr'); S.cycles.max_bounces = mb
