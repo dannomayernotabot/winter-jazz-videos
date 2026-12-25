@@ -312,6 +312,101 @@ def even(S, root, out, cap, near, W=1280, H=720, spp=16, div=3, strength=1., pla
     if old is not None: f = f * (1 - plain) + (old[..., :3] + 1 - old[..., 3:4]) * plain
     f = np.where(a > .02, f, 1.) * a
     OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(v).astype('f2') for c, v in zip('RGBA', [*np.moveaxis(f, -1, 0), a[..., 0]])} | {'Depth.V': np.ascontiguousarray(pic[0]['Depth']).astype('f4')}).write(out + '_shadow.exr'); return round(side, 1)
+def _open(cap, near, top=.8, margin=3):
+    """A capture whose heights are kept only where it saw the ground: in a street it also sees crowns, cars, awnings and roofs, and a patch laid over them has walls without any light.
+    Snowbanks count as ground; what stands higher than `top` above the terrain goes, with a margin of some cells"""
+    from scipy.ndimage import binary_dilation; X, Y = np.meshgrid(cap['xs'], cap['ys']); T, Z = cap['T'], cap['Z']; z = near((X * T[1, 0] + Y * T[1, 1] + T[1, 3]).ravel(), (X * T[0, 0] + Y * T[0, 1] + T[0, 3]).ravel()).reshape(Z.shape)
+    ok = np.isfinite(Z) & (np.abs(np.nan_to_num(Z, nan=1e6) - z) < top); ok &= ~binary_dilation(~ok, iterations=margin); return dict(cap, Z=np.where(ok, Z, np.nan), alb=cap['alb'][ok] if ok.sum() > 50 else np.full((1, 3), .8, 'f4'))
+def street(S, root, out, cap, near, W=1280, H=720, spp=16, div=3, strength=1., plain=0.):
+    """even() for a flight over a street: its ground is the open ground only (see _open), and where hardly any light falls without the sleigh there is no shadow either (a factor of 0 there turned tree trunks black).
+    strength 0: no shadow (high above the lamps none is seen). plain: share of the picture of layers(), for the passage from and to the frames that only have that one."""
+    import bpy, OpenEXR; old = rim(read(out + '_shadow.exr')['Combined']) if plain > 0 and os.path.exists(out + '_shadow.exr') else None; side = 0.; f = a = None
+    if strength > 0:
+        hero = hero_objects(); patch = [o for o in bpy.data.objects if o.name.startswith('patch')]; cap = _open(load(cap), near); up = float(root.matrix_world.translation.z - near(root.matrix_world.translation.y, root.matrix_world.translation.x)[0]); side = 9 + 2 * min(max(up, 0), 9)
+        keep = [(o, o.hide_render) for o in hero + patch]; cams = [(o, o.visible_camera) for o in hero]; mb, ex = S.cycles.max_bounces, S.cycles.film_exposure; o = _wide(cap, root, side, near); S.collection.objects.link(o); pic = []; shell = [(q, q.data) for q in bpy.data.objects if q.name.startswith('relief')]
+        try:
+            for q in patch: q.hide_render = True
+            for q, m in shell: q.data = _bared(q, root, side, near)
+            for q in hero: q.visible_camera = False
+            S.cycles.max_bounces = 1; S.cycles.film_exposure = 1.; bd = border(S, root, .01, ((-side, side), (WY[0] - 3, WY[1] + 6), (-up - 3, -up + 3))) or (0, 1, 0, 1)
+            for bare in (False, True):
+                if bare:
+                    for q in hero: q.hide_render = True
+                _go(S, out + '_even.exr', W // div, H // div, spp, 0., bd); pic.append(read(out + '_even.exr'))
+        finally:
+            me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+            for q, m in shell:
+                if q.data != m: x = q.data; q.data = m; bpy.data.meshes.remove(x)
+            for q, v in keep: q.hide_render = v
+            for q, v in cams: q.visible_camera = v
+            S.cycles.max_bounces, S.cycles.film_exposure = mb, ex
+        if os.path.exists(out + '_even.exr'): os.remove(out + '_even.exr')
+        s, b = (np.nan_to_num(v['Combined']).astype('f4') for v in pic); a = b[..., 3:4].clip(0, 1); l = b[..., :3].mean(-1, keepdims=True) / np.maximum(a, 1e-3); m = float(np.median(l[a > .9])) if (a > .9).any() else 1.; k = ((l / max(m, 1e-6) - .03) / .09).clip(0, 1); k = k * k * (3 - 2 * k)
+        f = 1 + ((s[..., :3] / np.maximum(b[..., :3], 1e-4)).clip(0, 2) - 1) * strength * k; f = np.where(a > .02, f, 1.); depth = pic[0]['Depth']
+    if old is not None:      # the usual picture without glare; what of it does not lie on the ground (crowns, cars) is out before it has half its weight
+        o = (old[..., :3] + 1 - old[..., 3:4]).clip(0, 1.5); d = read(out + '_shadow.exr')['Depth']; e = min(max(2 * plain - 1, 0), 1); e = e * e * (3 - 2 * e)
+        if f is None: f, a, depth, on = np.ones_like(o), 0 * old[..., 3:4], np.full_like(d, 1e10), np.zeros(d.shape, bool)
+        else: on = (abs(d - depth) < .15 + .03 * depth) & (a[..., 0] > .5)
+        f = 1 + (f - 1) * a * (1 - plain) + (o - 1) * plain * np.where(on, 1., e)[..., None]; depth = np.where(on | (old[..., 3] < .02) | (e <= 0), depth, d); a = np.maximum(a, old[..., 3:4]); f = f - 1 + a      # as composite() reads it: colour + 1 - coverage
+    elif f is not None: f = f * a
+    if f is None: os.path.exists(out + '_shadow.exr') and os.remove(out + '_shadow.exr'); return side
+    OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(v).astype('f2') for c, v in zip('RGBA', [*np.moveaxis(f, -1, 0), a[..., 0]])} | {'Depth.V': np.ascontiguousarray(depth).astype('f4')}).write(out + '_shadow.exr'); return round(side, 1)
+class _Side(float):
+    """A share for attach() that says itself which capture the shell of the surroundings comes from (there the question is `mix < .5`)"""
+    def __new__(c, v, first): o = float.__new__(c, v); o.first = first; return o
+    def __lt__(s, x): return s.first if x == .5 else float.__lt__(s, x)
+def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
+    """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
+    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture.
+    Cycles carries something over from the picture before: a sleigh right after a sleigh gets other edges than one after a shadow picture (a sixth of all edge pixels, seen in the frame that follows). So a tiny shadow
+    picture of the usual kind ends this, where the frame has a shadow picture. bare: that of even() and street(), which is without the sleigh."""
+    import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
+    for p, q in zip(F.parts, G.parts):
+        for k, v in p.channels.items():
+            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA', 'Combined'):
+                u = q.channels[k].pixels; x = v.pixels.astype('f4'); y = x + (u.astype('f4') - x) * w
+                if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
+                v.pixels = y.astype(v.pixels.dtype); n += 1
+    assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
+    if not os.path.exists(out + '_shadow.exr'): return      # a frame without a shadow picture: there the next sleigh follows a sleigh anyway, and the tiny picture would change its edges
+    hero = hero_objects(); keep = [(q, q.hide_render, q.visible_camera) for q in hero]; mb = S.cycles.max_bounces; S.cycles.max_bounces = 1
+    for q in hero: q.hide_render = bare or q.hide_render; q.visible_camera = False
+    _go(S, out + '_rest.exr', 64, 36, spp, 0., (0, 1, 0, 1)); os.remove(out + '_rest.exr'); S.cycles.max_bounces = mb
+    for q, v, c in keep: q.hide_render, q.visible_camera = v, c
+def sound(S, root, out, path, near, *a, how=None, **k):
+    """even() (or how=street) on a capture whose gaps are filled beforehand. _wide() mixes heights with a filler of -1e6 at the border of what the capture saw; in about every twelfth frame a grid point got
+    so small a share of it that it passed for a height, hundreds of metres too low, and its flanks drew thin outlines in the snow. Only for the frames where that happened: the others stay as they are"""
+    from scipy.ndimage import distance_transform_edt as edt; c = load(path); old = c['Z']; T = c['T']; X, Y = np.meshgrid(c['xs'], c['ys']); t = near((X * T[1, 0] + Y * T[1, 1] + T[1, 3]).ravel(), (X * T[0, 0] + Y * T[0, 1] + T[0, 3]).ravel()).reshape(old.shape).astype('f4'); ok = np.isfinite(old)
+    if not ok.any(): return (how or even)(S, root, out, path, near, *a, **k)
+    d, i = edt(~ok, sampling=GS, return_indices=True); e = np.where(ok, old - t, 0)
+    try: c['Z'] = np.where(ok, old, t + e[tuple(i)] * np.exp(-d / 2)).astype('f4'); return (how or even)(S, root, out, path, near, *a, **k)
+    finally: c['Z'] = old
+def _true(S, side):
+    """Swaps the shell that attach() has made from capture `side` for one without invented snow, and gives back what undoes it. A capture sees the ground only down to 10.3 m under the sleigh; _filled() gives the rest of the
+    patch the nearest height it has. High above a steep slope that is a level sheet of snow in the air, over half of the patch, and the climbing sleigh passes through its height a few frames after the change to that
+    capture: the red back mirrored the lit slope below, then within five frames the sheet. Here the patch ends where the ground was seen (holes up to a metre stay filled), and the panorama's own slope shows behind it."""
+    import bpy; from scipy.ndimage import distance_transform_edt as edt; cap = load(side); ok = np.isfinite(cap['Z']); Z = _filled(cap)
+    if Z is None or ok.all(): return None
+    c = dict(cap, Z=np.where(edt(~ok) * GS < 1, Z, -1e6).astype('f4')); old = [(o, o.data) for o in bpy.data.objects if o.name.startswith(('relief', 'patch'))]
+    for o, m in old:
+        if o.name.startswith('relief'): q = _relief(c, 'relief')
+        else:
+            g = _ground(c, 'patch'); v = np.empty(3 * len(g.vertices), 'f4'); g.vertices.foreach_get('co', v); v = v.reshape(-1, 3); f = np.empty(4 * len(g.polygons), 'i4'); g.polygons.foreach_get('vertices', f); f = f.reshape(-1, 4); f = f[(v[f, 2] > -1e5).all(1)]; u, i = np.unique(f, return_inverse=True); q = bpy.data.meshes.new('patch'); q.from_pydata(v[u].tolist(), [], i.reshape(-1, 4).tolist()); q.shade_smooth()
+            for n in ('alb', 'inv'): x = np.empty(4 * len(v), 'f4'); g.color_attributes[n].data.foreach_get('color', x); q.color_attributes.new(n, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', x.reshape(-1, 4)[u].ravel())
+            bpy.data.meshes.remove(g)
+        [q.materials.append(k) for k in m.materials]; o.data = q
+    def undo():
+        for o, m in old: q = o.data; o.data = m; bpy.data.meshes.remove(q)
+    return undo
+def true_ground(S, root, out, side, W, H, spp, vectors=False):
+    """The sleigh among surroundings without invented snow (see _true), as out_true_hero.exr, or nothing where the capture saw all of the ground or too little for a patch. Call it after attach() and BEFORE layers(), and put
+    the file in place of out_hero.exr at the end: so it follows a shadow picture as every sleigh does (Cycles carries something over from the picture before), and all that comes after is made with the usual shell,
+    which is back in its place: shadow, coverage, distances and movement stay as they are. Returns whether there is such a picture."""
+    undo = _true(S, side)
+    if not undo: return False
+    try: layers(S, root, out + '_true', W, H, spp, ground=False, vectors=vectors)
+    finally: undo()
+    return True
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
@@ -349,6 +444,15 @@ def rim(q, s=1.2):
     """Where the snow patch fades out its colour has been denoised and its coverage has not, so the two disagree and specks and a thin line show. Both are softened alike there."""
     from scipy.ndimage import gaussian_filter as G
     q = np.concatenate([q[..., :3], q[..., 3:4].clip(0, 1)], -1).astype('f4'); b = np.stack([G(q[..., i], s) for i in range(4)], -1); w = ((.995 - b[..., 3:4]) / .02).clip(0, 1); return q + (b - q) * w
+_rim = rim
+def unlined(c, t=.012):
+    """Cleans thin outlines (single pictures, up to 30 %) out of the shadow pictures of even(). Only for a team high above the snow: there every true shadow is soft, near the ground those of hooves and runners are sharp"""
+    from scipy.ndimage import median_filter, binary_dilation; r = c.copy()
+    for k in range(3): d = c[..., 3] - c[..., k]; q = median_filter(d, 11, mode='nearest'); r[..., k] = np.where(binary_dilation(abs(d - q) > t, iterations=3), c[..., 3] - q, c[..., k])
+    return r
+def calm(on):
+    """From here on lay() cleans the shadow pictures with unlined(), or no longer does"""
+    global rim; rim = (lambda q, s=1.2: _rim(unlined(q), s)) if on else _rim
 def composite(plate, hero, shadow=None, plate_depth=None):
     """plate: linear RGB of the still town, plate_depth its distances. hero: passes of _hero.exr. shadow: passes of _shadow.exr (factor for the light on the snow), any size. Returns linear RGB."""
     H, W = plate.shape[:2]; p, q, d, e = _f(plate[..., :3]), _f(hero['Combined']), _f(plate_depth), _f(hero.get('Depth')); o = np.empty_like(p); r = None if shadow is None else _f(np.concatenate([shadow['Combined'][..., :3] + 1 - shadow['Combined'][..., 3:4].clip(0, 1), np.minimum(shadow['Depth'], 1e4)[..., None]], -1)); h, w = r.shape[:2] if r is not None else (0, 0)
