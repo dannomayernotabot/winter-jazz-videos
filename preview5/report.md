@@ -1,5 +1,32 @@
 # Opening street, Old Town and valley floor joined into film.py
 
+**Update, 25 December, 10:00 UTC. This part replaces sections 3 and 5 below where they differ.** Measured on 7d06e58 (first two rows) and cda2b1e (last two rows, short drives). Later commits were not tested by me.
+
+### Memory, real 3840x2160 keys in the stretches make_film.py plans, one process, nothing beside it
+| stretch (s) | quarters | build | key at | highest |
+|---|---|---|---|---|
+| 242.9-316.5 (rest) | all, far | 397 s, 5.8 GB | 270 s | **11.89 GB** |
+| 39.1-75.9 | lincoln, oldtown, valley | 375 s, 6.7 GB | 62 s | 11.64 GB |
+| 29.4-40.5 | lincoln, aspen, oldtown, valley | 367 s, 5.7 GB | 36 s | 11.58 GB |
+| 144.7-168.2 | lincoln, valley | 224 s, 5.4 GB | 160 s | 10.70 GB |
+
+- All below 12.5 GB, so neither the planner nor the scenes were cut. Yes for a 15 GB machine with nothing else running. Two such processes at once: no.
+- One key per stretch was rendered. In an earlier run three keys in one process went from 10.02 to 10.35 GB, so allow 0.3 to 0.5 GB more. The other nine planned stretches hold less and were not measured.
+- Memory follows what is loaded, hardly the picture size. A compact ray tree saved nothing (10.01 against 10.02 GB).
+
+### Test drive
+- Complete town, 0 s to the rest, every 0.25 s: 1073 positions, no problems (7d06e58).
+- Again on the single stretches 29.4-40.5, 39.1-75.9, 144.7-168.2 and 242.9 to the rest: no problems.
+- cda2b1e, every 0.125 s: 74-82 s (65 positions) and 236-262 s (176): no problems.
+
+### Other
+- VIEW and CLOSE were measured again once a second with scripts/measure_view.py, and from 236 s on again on cda2b1e: unchanged.
+- The crash with the hidden sleigh was a fault in measure_view.py (it hid objects while reading Blender's live list of them). Keys were never affected.
+- Smoke of the opening house: hidden in keys by film.py, added moving by life.py (`hearth`). No jump at the end of the loop.
+- `preview_8_30.mp4`: 176 pictures, no jump between neighbours. It shows the older scene, 09f47ba with my joined film.py. The second preview, 150-175 s, was not made.
+- Seen in `key_062s_1080p.jpg`: the units on the flat Old Town roof in front are plain boxes.
+
+
 Compared against 09f47ba. Files: `film.diff`, `oldtown.diff` (one character, see 2), stills `still_*s.jpg`, clips `preview_*.mp4`.
 
 ## 1. What film.py does now
