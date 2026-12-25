@@ -22,5 +22,5 @@ Setup finished with exit code 0; the four expected fingerprints match (s2, front
 - Camera path 56 to 86 s: at most 4.2 degrees/s of turn and 12.3 m/s, no jumps in either.
 
 ## Seen in the pictures so far
-- 56.0 to 70.9 s: clean. Sleigh clear of roofs and trees, camera steady, no flicker (largest brightness step between pictures 0.75 of 255).
+- 56.0 to 75.9 s: clean. Sleigh clear of roofs and trees, camera steady, no flicker (largest brightness step between pictures 0.8 of 255).
 - The pale gap with straight sides in the forest left of the ski slope is no fault: it is where the mapped ski runs cut through the woods; the satellite picture shows it too. It does look like a pale square block in the haze, most of all from 62 to 65 s (upper right of the middle); taste, not error.
