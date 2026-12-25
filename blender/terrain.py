@@ -205,7 +205,7 @@ def snowfield():
         for k, (wd, lam, am) in enumerate(((3.6, 21., .95), (5.3, 34., 1.7), (2.9, 14., .55), (8.3, 60., 2.6))):
             q = N.m('ADD', N.m('DIVIDE', ac, wd), k * .37); fl = N.m('FLOOR', q); r = N.n('TexWhiteNoise', {'noise_dimensions': '2D'}, Vector=N.n('CombineXYZ', X=fl, Y=k * 7.3)).outputs[0]; r2 = N.n('TexWhiteNoise', {'noise_dimensions': '2D'}, Vector=N.n('CombineXYZ', X=fl, Y=k * 7.3 + 91.)).outputs[0]; path = add(mul(N.m('SUBTRACT', r2, .5), .8), mul(N.m('SINE', add(mul(al, 2 * PI / lam), mul(r, 40.), mul(N.noise(.012, 0, .5, g), 9.))), am)); x = mul(N.m('SUBTRACT', N.m('SUBTRACT', q, fl), .5), wd)
             e = N.m('ABSOLUTE', N.m('SUBTRACT', x, path)); ln = N.step(N.m('ABSOLUTE', N.m('SUBTRACT', e, .17)), .13, .04); ln = mul(ln, N.step(r, .38, .5), N.step(N.noise(.035, 2, .5, N.n('VectorMath', {'operation': 'ADD'}, i0=g, i1=(k * 57., 0, 0)).outputs[0]), .4, .52)); trk = ln if trk is None else N.m('MAXIMUM', trk, ln)
-        tk = A('tk'); trk = mul(trk, tk, mid); wild = N.m('SUBTRACT', 1, gr); ht = add(mul(cord, tk), mul(seam, tk, .05), mul(trk, -.07), mul(N.noise(.35, 4, .5, g), wild, .55, N.step(dist, 1500, 300)), mul(N.noise(5, 4, .6, g), .03, close)); bmp = N.n('Bump', Strength=.9, Distance=1., Height=ht)
+        tk = A('tk'); trk = mul(trk, tk, mid, A('sk')); wild = N.m('SUBTRACT', 1, gr); ht = add(mul(cord, tk), mul(seam, tk, .05), mul(trk, -.07), mul(N.noise(.35, 4, .5, g), wild, .55, N.step(dist, 1500, 300)), mul(N.noise(5, 4, .6, g), .03, close)); bmp = N.n('Bump', Strength=.9, Distance=1., Height=ht)
         rd = N.m('MULTIPLY', t.outputs[0], N.step(N.noise(.9, 5, .6, g), .22, .5)); rd = N.step(rd, .18, .75); base = N.mix(N.step(N.noise(.012, 5, .6, g), .3, .7), (.80, .85, .93, 1), (.87, .905, .965, 1)); base = N.mix(mul(N.m('MAXIMUM', trk, mul(seam, tk, .7)), .5), base, (.60, .67, .82, 1)); base = N.mix(mul(rd, .66), base, N.mix(N.noise(3, 4, .6, g), (.17, .175, .19, 1), (.50, .52, .57, 1)))
         b = principled(N, Base_Color=base, Roughness=.6, Normal=bmp, Specular_IOR_Level=.35, Sheen_Weight=.1); em = N.n('Emission', Color=N.mix(1., base, (*WARM, 1), 'MULTIPLY'), Strength=mul(t.outputs[1], 3 * .62)); N.out(cheap(N, haze(N, N.n('AddShader', i0=b, i1=em))))
     return nosample(mat('snowfield', f))
@@ -273,11 +273,13 @@ def scatter(col, name, kind, P, h, base, seed=0):
 def jitter(s0, s1, d0, d1, step, seed): R = np.random.default_rng(seed); S, D = np.meshgrid(np.arange(s0, s1, step), np.arange(d0, d1, step), indexing='ij'); return S.ravel() + R.uniform(-.5, .5, S.size) * step, D.ravel() + R.uniform(-.5, .5, S.size) * step, R
 
 # ---- the hill -----------------------------------------------------------------------------------------------------
+LANDING = [(617, 728), (605.5, 768), (601, 792), (602, 808), (607, 820), (621, 838), (634, 852)]      # the end of the route in journey.W, as (s, d), and a little beyond
 def gattr(S, D):
     g, a, l = groom(S, D); j = np.zeros(S.shape, bool)      # no corduroy or tracks across the seams where one run's coordinates meet another's
     for q in (a, l):
         for ax in (0, 1): e = np.abs(np.diff(q, axis=ax)) > 9; j |= np.pad(e, [(0, int(k == ax)) for k in (0, 1)]) | np.pad(e, [(int(k == ax), 0) for k in (0, 1)])
-    return dict(gr=g, ac=a, al=l, tk=g * (1 - np.clip(gaussian_filter(maximum_filter(j, 3).astype(float), .7) * 1.6, 0, 1)))
+    P = resample(np.array(LANDING, float), 1.)[0]; r = cKDTree(P).query(np.stack([S, D], -1))[0]      # no ski tracks where the sleigh lands: one pair ran on ahead of the team and looked like its own trail
+    return dict(sk=ss(r, 7., 13.), gr=g, ac=a, al=l, tk=g * (1 - np.clip(gaussian_filter(maximum_filter(j, 3).astype(float), .7) * 1.6, 0, 1)))
 def hill(col):
     d = np.unique(np.r_[60, 66, 73, 74.1, np.arange(77, 108, 3), np.arange(108, 204, 1.5), np.arange(204, 1150.1, 2.5), 1150]); return sheet(col, 'hill', np.arange(100, 1250.1, 2.5), d, snowfield(), attrs=gattr)
 def clear(s, d):
