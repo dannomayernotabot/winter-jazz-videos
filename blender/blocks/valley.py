@@ -314,9 +314,10 @@ def crossing(col, x, y, z, a):
 # ---- lamps ----------------------------------------------------------------------------------------------------------
 def lampgeo(H):
     k = Mk(); g = plain((.10, .10, .105), .45, .6); k.tube([(0, 0, -.6), (0, 0, H * .5), (0, 0, H)], (.085, .07, .055), g, 8, cap=True); k.tube([(0, 0, H - .5), (.45, 0, H - .05), (1.5, 0, H + .12)], .03, g, 6); k.box(1.4, 2.0, -.14, .14, H + .07, H + .17, g); k.lathe([(0, 0), (.16, 0), (.17, .06), (.10, .14), (0, .16)], SNOW(), 8, (1.7, 0, H + .16)); k.add([(1.45, -.10, H + .064), (1.95, -.10, H + .064), (1.95, .10, H + .064), (1.45, .10, H + .064)], [(0, 3, 2, 1)], dim(glow((1, .74, .46), 60)), flat=True); k.box(1.42, 1.98, -.12, .12, H + .02, H + .055, dim(glow((1, .74, .46), 34))); return k.mesh(f'vlamp{H}')
+POSTS = []          # where lamps stand: trees keep clear of them
 def lamp(col, x, y, a, z=None, e=COBRA, H=7.4):
     """Street lamp with its arm in direction a and a real light."""
-    z = height(x, y) if z is None else z; M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z'); inst(col, shared(('vlamp', H), lambda: lampgeo(H)), M); l = light(col, M @ Vector((1.7, 0, H - .06)), e * (H / 7.4) ** 2, .2, AMB, 'SPOT'); l.data.spot_size = math.radians(148); l.data.spot_blend = .9; return l
+    POSTS.append((x + .85 * math.cos(a), y + .85 * math.sin(a))); z = height(x, y) if z is None else z; M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z'); inst(col, shared(('vlamp', H), lambda: lampgeo(H)), M); l = light(col, M @ Vector((1.7, 0, H - .06)), e * (H / 7.4) ** 2, .2, AMB, 'SPOT'); l.data.spot_size = math.radians(148); l.data.spot_blend = .9; return l
 def lamps(col):
     """terrain.py's lamp posts inside RECT, pushed clear of roofs, cars and water; more by the rodeo ground and in the car parks."""
     n = 0; a_, dv, L, ac, _, hw = deck(); T = cKDTree(np.array([c[:2] for c in carspots()])); P = [(d, s, math.atan2(ns, nd)) for s, d, ns, nd in te.lamps() if RECT[0] < d < RECT[1] and RECT[2] < s < RECT[3] and not (840 < s < 860 and d > 380) and not (950 < s < 970 and d > 320)]
@@ -574,7 +575,7 @@ def trees(col, only=None):
     def ok(x, y, rad, top, gap):
         if not (RECT[0] + 1 < x < RECT[1] - 1 and RECT[2] + 1 < y < RECT[3] - 1) or at('road', [x], [y])[0] < .9 or at('house', [x], [y])[0] < rad * .55 + .8 or at('path', [x], [y])[0] < .8 or at('nord', [x], [y])[0] < .8 or at('cat', [x], [y])[0] < .8 or at('riv', [x], [y])[0] < .7 or at('arena', [x], [y])[0] < 1.5: return False
         if _rt().query((x, y))[0] < 3.4 or (abs((x - a_[0]) * ac[0] + (y - a_[1]) * ac[1]) < hw + rad * .6 + 1 and -14 < (x - a_[0]) * dv[0] + (y - a_[1]) * dv[1] < L + 14): return False
-        if any(math.hypot(x - p[0], y - p[1]) < gap + p[2] * .5 for p in got): return False
+        if any(math.hypot(x - p[0], y - p[1]) < gap + p[2] * .5 for p in got) or any(math.hypot(x - p[0], y - p[1]) < rad + 1 for p in POSTS): return False
         z = float(te.H(y, x)); d = np.hypot(C[:, 0] - x, C[:, 1] - y); return not ((d < rad + 5) & (C[:, 2] < z + top + 5)).any()
     p, w, z = te.yampa(); m = (p[:, 0] > RECT[2]) & (p[:, 0] < RECT[3]); p, w = p[m], w[m]; v = np.gradient(p, axis=0); v /= np.hypot(*v.T)[:, None]; W_ = []
     for _ in range(1500): i = g.integers(0, len(p)); o = w[i] + 1.5 + 15 * g.random() ** 1.5; q = p[i] + np.array([-v[i, 1], v[i, 0]]) * o * g.choice((-1, 1)); W_.append((q[1], q[0], g.choice(('cotton', 'spruce', 'aspen', 'willow'), p=(.42, .13, .08, .37)), pn(q[0], q[1] * .5, .03, 3) + .22))
