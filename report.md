@@ -8,7 +8,7 @@ Everything changed here is already in the main line (`claude/affectionate-cori-8
 - A machine that is stopped: give the same command again. Tested with kill -9 after 20 minutes: nothing finished was lost.
 
     python3 scripts/film_part.py check                                  # line "all" the same everywhere
-    python3 scripts/film_part.py run  i/12 --alone --set size=1920x1080 crf=21
+    python3 scripts/film_part.py run  i/12 --alone --set size=1920x1080 crf=21 clip=120
     python3 scripts/film_part.py pack i/12 --out DIR_i
     python3 scripts/film_part.py join DIR_1 ... DIR_12 --alone          # last machine, needs build/music/soundtrack.flac
 
