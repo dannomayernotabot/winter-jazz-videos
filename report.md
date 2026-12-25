@@ -1,49 +1,46 @@
-# Far lit trees: boiling, measured in the key-and-warp pipeline
+# First real run of the final process: result
 
-Base a1cee4c. Scene 112 to 118 s, film frames 2730 to 2777: 7 keys (2560x1440, 4 samples), 48 frames at 1280x720.
+Everything changed here is already in the main line (`claude/affectionate-cori-8aqrg8`, checked against 7d0e3a4); no diff is left over.
 
-**Result: bulbs that grow with distance remove about 60 % of the avoidable boiling, at equal brightness, for about 2 s more per key (99 to 101 s).** The diff is far_bulbs.diff (against a1cee4c).
+## For the big run
+- Settings: `--set size=1920x1080 crf=21`, key spacing 2 m, 4 samples (the defaults), sleigh pictures 16 samples.
+- 10 machines, longest part about 10.6 h. 9 machines: 11.6 h. 8 machines with `clip=120`: 12.3 h.
+- About 93 machine hours: keys 49.5, sleigh pictures 26.4, frames 10.8, light 1.1, video pieces 0.7, towns 0.6, plus 2 to 4 for what is made twice at the cuts. Key, sleigh picture and frame times were measured on Lincoln at 1080p, not on the whole route. The lift stage came later and is not counted.
+- A machine that is stopped: give the same command again. Tested with kill -9 after 20 minutes: nothing finished was lost.
 
-## The number
-Two neighbouring keys, each alone warped by warp.py to the place halfway between, compared only in the tree crowns: rms difference in 0-255 display units, no falling snow.
+    python3 scripts/film_part.py check                                  # line "all" the same everywhere
+    python3 scripts/film_part.py run  i/10 --alone --set size=1920x1080 crf=21
+    python3 scripts/film_part.py pack i/10 --out DIR_i
+    python3 scripts/film_part.py join DIR_1 ... DIR_10 --alone          # last machine, needs build/music/soundtrack.flac
 
-| all 6 key pairs | 40-60 m | 60-100 m | 100-165 m |
-|---|---|---|---|
-| before | 24.8 | 23.1 | 19.0 |
-| after | 22.9 | 18.4 | 11.5 |
+Roughly 13 MB per 10 s of video at crf 21 travel, about 0.75 GB in all; no file near 50 MB.
 
-It cannot reach 0: fine branches never warp perfectly. The same measure on 64-sample keys gives that floor. On the one pair where all cures were tried (keys 2743 and 2751):
+## Faults found and cured
+| Fault | Before | After |
+|---|---|---|
+| Line across the road, brightness step of the snow (of 255, frame to frame) | 4.33 | 0.30 (an ordinary step is 0.19) |
+| Sleigh without shadow in about a fifth of the street frames | missing | there |
+| Runners above the snow | 1.6 cm above | 2 cm in, in their grooves |
+| Fur like smooth plastic | | direction and tufts visible near the camera; far animals still rather smooth |
+| Sleigh too dark on the crest: floodlights beyond 60 m were left out (light here / light in the town at 234.7 s) | 0.59 | 0.99 |
+| A 4K key needed 12 GB | 12 GB | about 10 GB, in strips |
 
-| cure | 60-100 m | 100-165 m | brightness beyond 100 m against 64 samples | cost |
-|---|---|---|---|---|
-| none, 4 samples | 22.3 | 17.0 | 0.95 | - |
-| none, 64 samples (floor) | 16.5 | 9.2 | 1.00 | crop 17 to 233 s |
-| (a) bulbs grow, equal light | 17.5 | 10.6 | 0.63, too dark | about +2 s per key |
-| **(a) with a little extra light (chosen)** | **17.5** | **10.6** | **0.95** | **about +2 s per key** |
-| (b) glow moved to the bark | 21.6 | 16.8 | 0.46, too dark | none; one setting tried |
-| (c) 16 samples | 18.2 | 13.5 | 0.95 | crop 17 to 59 s |
-| (c) prefilter FAST instead of ACCURATE | 19.2 | 16.3 | 0.93 | crop 17 to 15.5 s |
+## Checked
+- Light over the whole route, 12 of 58 captures: 0.93 to 1.01 (`light_check_route.txt`).
+- Touch-down 232 to 262 s: no step in height. At rest the runners lie 1.2 cm in the snow, hooves 3 cm in the crest.
+- Division over machines: on the toy film the video is bit for bit the same as undivided. On 24 frames of the real town (640x360) keys are identical and frames differ by at most 4 of 255 in a few pixels.
+- Lit trees near the camera: 2 m and 4 samples is enough. The dense trees are slightly muddier than the truth at 3x, but steady. 1 m and 8 samples would cost 63 hours and cure less than a third of it.
+- Compression: sky, snow and trees look the same at crf 18 and 21; at 24 blocks appear in the sky.
 
-Avoidable part = square root of (value squared minus floor squared): 15.0 to 5.9 at 60-100 m, 14.3 to 5.2 beyond. ACCURATE prefiltering was already on. The costs marked "crop" are for the crown area only, not whole keys.
+## Not checked
+- The frame at 77.5 s (landing on Lincoln): left to another machine.
+- Division over two physical machines, and the last step with sound on the real town.
+- Lit trees on the right side of the street, and trees judged by watching a video.
+- Light with terrain, film and journey newer than 1896670.
 
-(d) Four keys per frame instead of two, film frame against next film frame, 18 frames: on top of (a) 5.6 to 4.7 and 3.5 to 2.9, but it blurs the crowns between 40 and 100 m by about 8 %. 0.6 instead of 0.5 s per frame. Not in the diff.
-
-Film frame against next film frame, all 48: 6.2 to 5.6 (60-100 m) and 4.4 to 3.5 (100-165 m). This falls less because neighbouring frames share the same keys.
-
-## How it works
-- streetscape.py: each tree keeps its bulbs as a separate mesh, in 9 sizes 1.25 times apart, glow lowered to match.
-- fast.far_bulbs(eye) picks the size for every tree before each key. keys.shoot() calls it.
-- Size 1 up to about 45 m, so near trees are unchanged: fine detail 20.3 before and after, level 122.4 both.
-- No pop: the size is chosen per key and changes one step at a time, and warp.py blends it over the 2 m between keys. It does not depend on where a scene is cut.
-
-## Also in the diff
-keys.py hide_sleigh() crashed ('NoneType' object has no attribute 'hide_render'): hiding objects while looping over the live list breaks the list. It now loops over a copy.
-
-## Limits
-- One 2-second stretch tested. Scenes must be built again for the diff to work.
-- film.py and preview.py do not call far_bulbs, so their pictures still boil. One call in film.pose() should do it; not tested.
-- The farthest crowns are calmer and a little plainer than at 64 samples: single lights merge into the branches.
-- Noticed on the way, not changed: from 625 to 663 m on the right, five trees in a row are the same model (variant 3).
-
-## Clips
-Left before, right after, 640x300 cut from the 1280x720 frames at full pixel size, 24 fps, the 2 seconds played four times (the jump every 2 seconds is the repeat). before_after_no_snow.mp4 shows the trees best; before_after_as_in_film.mp4 has the film's snow and grading.
+## Files
+- `fixed_1080p_112.4s.mp4`: finished clip with all cures. `final_1080p_112-116s.mp4`: first run, before the cures.
+- `fixed_frame.png`, `rest_frame.png`: finished 1080p frames. `rest_3x.png`: hooves and runners at rest.
+- `after_fur_3x.png`, `after_runners_3x.png`, `fur_before_after_3x.png`, `shadow_before_after.png`: before and after.
+- `lit_trees_spacing_3x.png`, `lit_trees_six_frames.png`: comparison of key spacings.
+- `fur_runners_shadow.diff`, `light_on_the_crest.diff`, `film_part.py`: for the record, all joined already.
