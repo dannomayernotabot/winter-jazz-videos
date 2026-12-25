@@ -1,0 +1,13 @@
+--- a/blender/journey.py
++++ b/blender/journey.py
+@@ -71,8 +71,8 @@
+ def rest(p, g, lens, hand, t):
+     """Eases between the moving camera and the two standing ones: at the start and on the ridge at the end."""
+     s5 = lambda k: (lambda k: k ** 3 * (10 - 15 * k + 6 * k * k))(float(np.clip(k, 0, 1))); k, b = max(((1 - s5((t - HOLD - 8) / 12), OPEN), (s5((t - ARR + 13) / 22), REST)), key=lambda e: e[0])
+-    d = g - p; d /= np.linalg.norm(d); a = math.atan2(d[1], d[0]); a += ((b[1][0] - a + math.pi) % (2 * math.pi) - math.pi) * k; el = math.asin(d[2]) * (1 - k) + b[1][1] * k; q = (p + hand * (1 - k)) * (1 - k) + b[0] * k
+-    return q, q + 12 * np.array([math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el)]), float(lens * (1 - k) + b[2] * k)
++    d = g - p; d /= np.linalg.norm(d); a = math.atan2(d[1], d[0]); a += ((b[1][0] - a + math.pi) % (2 * math.pi) - math.pi) * k; dip = s5((t - ARR + 5.5) / 6.5) * (1 - s5((t - ARR - 1.5) / 7.5)); el = math.asin(d[2]) * (1 - k) + b[1][1] * k - math.radians(2.6) * dip; q = (p + hand * (1 - k)) * (1 - k) + b[0] * k
++    return q, q + 12 * np.array([math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el)]), float(lens * (1 - k) + b[2] * k - 2.5 * dip)      # dip: lower and wider while the team passes below the camera, or the hooves of the front pair leave the picture
+ if __name__ == '__main__':
+     print('duration', round(DUR, 1), 's', FRAMES, 'frames; lift-off at', round(TLIFT, 1), 'down on Lincoln', round(TDOWN, 1)); ts = np.arange(0, DUR, .25); S = [sleigh(t) for t in ts]; pos = np.array([s[0] for s in S]); cam = [camera(t) for t in ts]; cp = np.array([c[0] for c in cam]); ct = np.array([c[1] for c in cam])
+     gr = near(pos[:, 1], pos[:, 0]); cg = near(cp[:, 1], cp[:, 0]); off_ = np.array([off(t) > 45 and A_[-1] - at(t)[1] > 60 for t in ts]); print('min sleigh clearance in flight', round(float((pos[:, 2] - gr)[off_].min()), 1), 'camera', round(float((cp[:, 2] - cg)[off_].min()), 1)); print('max pitch', round(max(abs(math.degrees(s[2])) for s in S), 1), 'max roll', round(max(abs(math.degrees(s[3])) for s in S), 1), 'max yaw rate deg/s', round(float(np.abs(np.degrees(np.diff(np.unwrap([s[1] for s in S])))).max() / .25), 1))
