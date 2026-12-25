@@ -24,7 +24,7 @@ def build(t0, t1, W, H, spp):
         for k, f in m.BUILDINGS.items():
             s = FRONT[k]; facade.F.lod = 0 if y0 < s < y1 else 1; f(tw, float(J.Z(s)) + .15); n += 1
     facade.F.lod = 0; say(n, 'buildings')
-    st = C('streetscape'); streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z)
+    st = C('streetscape'); streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z, J.trail)
     streetscape.dress(st, max(372, y0) if ground else 372, 940, J.Z); street.MERGE.flush(tw); say('streetscape')
     import terrain; te = C('terrain'); [getattr(terrain, f)(te) or say(f) for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains') if hasattr(terrain, f)]
     h = C('hero'); hero.team(h); root = bpy.data.objects.new('ROOT', None); h.objects.link(root); root.rotation_mode = 'QUATERNION'

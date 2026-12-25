@@ -43,6 +43,9 @@ def way(q):
 speed = lambda t: float(np.interp(t, T_, SP)) if HOLD < t < ARR else 0.
 gait = lambda t: float(np.clip(speed(t) / 2.2, 0, 1))          # legs stand and start with the sleigh
 def height(x, y): return float(Z(y)) if abs(x) < 14 else float(ZA(y))       # road surface on Lincoln or Aspen
+def trail(s):
+    """Runner track along Lincoln: its x at s, and 1 where the runners touch the road, 0 where the sleigh is in the air."""
+    m = (A_ > ROAD[1][0] - 3) & (A_ < ROAD[1][1] + 3); y = P[m, 1]; return float(np.interp(s, y, P[m, 0])), float(np.clip(min(s - y[0], y[-1] - s) / 2, 0, 1))
 def off(t):
     """metres travelled since, or still to go to, the nearest road"""
     l = at(t)[1]; return min(max(a - l, l - b, 0) for a, b in ROAD)
