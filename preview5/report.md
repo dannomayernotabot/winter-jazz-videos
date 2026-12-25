@@ -19,6 +19,8 @@
 - Again on the single stretches 29.4-40.5, 39.1-75.9, 144.7-168.2 and 242.9 to the rest: no problems.
 - cda2b1e, every 0.125 s: 74-82 s (65 positions) and 236-262 s (176): no problems.
 
+- 2747565, every 0.125 s: 222-262 s, no problems. Codes of film_part.py check there: programs fc1afdb2f736, town f23cec6697f6, assets abdbc9f97142, all 148f73412526.
+
 ### Other
 - VIEW and CLOSE were measured again once a second with scripts/measure_view.py, and from 236 s on again on cda2b1e: unchanged.
 - The crash with the hidden sleigh was a fault in measure_view.py (it hid objects while reading Blender's live list of them). Keys were never affected.
