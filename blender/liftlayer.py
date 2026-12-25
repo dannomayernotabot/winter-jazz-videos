@@ -55,13 +55,10 @@ def boxes(t, W, H, pad=3):
         x, y = W / 2 + F * (k @ r) / z, H / 2 - F * (k @ u) / z
         if x.max() > -pad and x.min() < W + pad and y.max() > -pad and y.min() < H + pad: out.append((x.min() - pad, x.max() + pad, y.min() - pad, y.max() + pad, float((q - c) @ f)))
     return np.array(out).reshape(-1, 5)
-def seen(n, far=450.):
-    """Chairs in the picture for each of the frames 0 to n - 1, and whether the lift stands as before after one resting loop.
-    A spell during which no chair comes nearer than far does not count: on the way through Old Town, 42 to 66 s, they are one or two pixels wide."""
-    import terrain, journey as J; B = [boxes(f / J.FPS, 1280, 720) for f in range(n)]; k = np.array([len(b) for b in B]); e = np.flatnonzero(np.diff(np.r_[0, k > 0, 0]))
-    for a, b in zip(e[::2], e[1::2]):
-        if min(q[:, 4].min() for q in B[a:b]) > far: k[a:b] = 0
-    p, q = (np.sort(np.round(terrain.lift_places(t)[0], 2), 0) for t in J.LOOP[:2]); return k, bool(np.abs(p - q).max() < .05)
+def seen(n):
+    """How many chairs are in the picture in each of the frames 0 to n - 1, and whether the lift stands as before after one resting loop.
+    From Old Town, 42 to 66 s, they are 2 to 4 pixels wide (1920x1080) and nothing hides them: they count too, or the rope would hang there empty."""
+    import terrain, journey as J; k = np.array([len(boxes(f / J.FPS, 1280, 720)) for f in range(n)]); p, q = (np.sort(np.round(terrain.lift_places(t)[0], 2), 0) for t in J.LOOP[:2]); return k, bool(np.abs(p - q).max() < .05)
 def pose(S, t, step=1 / 24):
     """Chairs and camera at t, with keys one picture before and after so that the Vector pass knows how everything moves."""
     import bpy, terrain, journey as J; from mathutils import Vector; o = S.camera; o.rotation_mode = 'QUATERNION'; obs = [o, *bpy.data.collections['lift_chairs'].objects]
