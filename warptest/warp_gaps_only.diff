@@ -1,0 +1,21 @@
+--- a/blender/warp.c
++++ b/blender/warp.c
+@@ -49,16 +49,14 @@
+         if (pass) break;
+         #pragma omp parallel for schedule(static)
+         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+-            size_t i = (size_t)y * w + x; mv[i] = -1; int hit = 0, md = 99; float ne = 0;
+-            for (int k = 0; k < 9 && hit + 9 - k > 7; k++) if (k != 4) for (int r = 1, p = k % 3 - 1, q = k / 3 - 1; r <= 6; r++) { int X = x + p * r, Y = y + q * r; if (X < 0 || Y < 0 || X >= w || Y >= h) break; float o = I(X, Y); if (front(w, inv, g, tol, i, p * r, q * r, o)) { hit++; if (r < md) md = r, ne = o; break; } }
+-            if (hit >= 7) { mv[i] = ne; continue; }  // a small gap, closed in on all sides (between twigs, bulbs of a tree): it travels with what surrounds it
++            size_t i = (size_t)y * w + x; mv[i] = -1;
+             if (!ring[i]) continue; float f[3] = {0}, b[3] = {0}, sf = 0, sb = 0, best = 1e9f, bi = 0;
+             for (int q = -4; q <= 4; q++) for (int p = -4; p <= 4; p++) {
+                 int X = x + p, Y = y + q; if (X < 0 || Y < 0 || X >= w || Y >= h || !(p | q)) continue; size_t j = (size_t)Y * w + X; float d2 = p * p + q * q, k = 1 / (d2 * d2);
+                 if (d2 <= 8 && front(w, inv, g, tol, i, p, q, inv[j])) { for (int c = 0; c < 3; c++) f[c] += k * im[4 * j + c]; sf += k; if (d2 < best) best = d2, bi = inv[j]; }
+                 else if (!ring[j] && fabsf(inv[j] - inv[i] - p * g[2 * i] - q * g[2 * i + 1]) < 6 * tol + .03f * inv[i]) { for (int c = 0; c < 3; c++) b[c] += k * im[4 * j + c]; sb += k; }
+             }
+-            if (sf <= 0) continue; if (sb <= 0) { mv[i] = bi; continue; }  // a gap too small to show its own clean colour travels with what surrounds it
++            if (sf <= 0 || sb <= 0) continue;  // what is seen through a small gap between twigs keeps its own place: handed to the twigs it would travel with them and be seen once per key
+             float u = 0, v = 0; for (int c = 0; c < 3; c++) { float B = logf(1 + 6 * b[c] / sb), A = logf(1 + 6 * f[c] / sf) - B, C = logf(1 + 6 * im[4 * i + c]) - B; u += A * C; v += A * A; }
+             if (v < .004f) continue; u /= v; if (u > .5f) mv[i] = bi; else { u = clampf(4 * u, 0, 1); mv[i] = -2; for (int c = 0; c < 3; c++) nc[3 * i + c] = im[4 * i + c] + u * (b[c] / sb - im[4 * i + c]); }
+         }
