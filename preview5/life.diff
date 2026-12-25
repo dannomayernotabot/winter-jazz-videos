@@ -1,0 +1,28 @@
+diff --git a/blender/life.py b/blender/life.py
+index 4712390..7bc17f8 100644
+--- a/blender/life.py
++++ b/blender/life.py
+@@ -9,7 +9,7 @@ layer goes on repeating every 60 s under it. In a longer period nothing is simpl
+ import os, sys, math, subprocess, functools, numpy as np
+ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import journey as J
+ SLEIGH = 60.; PERIOD = float(os.environ.get('LIFE_PERIOD') or SLEIGH); MIN = round(PERIOD / SLEIGH); assert MIN >= 1 and MIN * SLEIGH == PERIOD, 'LIFE_PERIOD must be whole minutes'
+-DATA = os.environ.get('LIFE_DATA') or os.path.join(HERE, '..', 'build', 'life.npz'); PARTS = 'clouds haze shimmer lantern windows cars groomers river smoke spindrift breath'.split(); PI = math.pi
++DATA = os.environ.get('LIFE_DATA') or os.path.join(HERE, '..', 'build', 'life.npz'); PARTS = 'clouds haze shimmer lantern windows cars groomers river smoke hearth spindrift breath'.split(); PI = math.pi
+ ss = lambda x, a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)); once = functools.lru_cache(None)
+ AIR = np.array([.35, .85])          # evening air in the valley, m/s (x, y): to the right in the resting shot and a little towards the camera
+ WARM, COOL = np.array([1, .84, .60]), np.array([.074, .078, .165])       # lamp light on snow; air lit by the dusk sky
+@@ -286,6 +286,14 @@ def smoke(V, rgb, t, step=1.5, life=39.):
+     if not len(i): return
+     m = int(PERIOD / step); a = (t - ph[i][:, None] - np.arange(m) * step) % PERIOD; r = _puffs(6, len(ch), m)[i]; on = a < life; I, j = np.where(on); a = a[on]; r = r[on]; b = i[I]; w = 1 - np.exp(-a / 5.); up = (6 + 10 * st[b]) * (1 - np.exp(-a / 10)) + .05 * a; side = AIR * lee[b][:, None]; p = ch[b] + np.c_[side * (a - 3.2 * w)[:, None] + _sway(t, a, ch[b]) + (r[:, :2] - .5) * (.25 + .075 * a)[:, None], up + (r[:, 2] - .5) * (.1 + .05 * a)]
+     s = .30 + .30 * np.sqrt(a) + .035 * a; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); T = st[b] * (.25 + 1.5 * r[:, 3]) * 1.7 * ss(a, 0, .8) * ss(a, life, life * .35) / (s / .45) ** 1.25 * ss(z, 30, 60) * (low + (1 - low) * ss(z, 1100, 350)); q = np.maximum(s * f, .75); tau = np.zeros((V.H, V.W), 'f4'); splat(V, tau, x, y, q * 1.15, np.maximum(q * .8, .7), T * np.minimum(1, (s * f / .75) ** 2), z, soft=3.); veil(V, rgb, tau, np.array([.250, .208, .275]) * (.6 + .4 * low))      # seen from the street it stands in less light, and the far rows of it are left out
++HEARTH = np.array([-388.55, 510.28, 9.25])       # top of the opening house's chimney: aspen_house.O + (chimney x + .2, y, top + .15). film.py leaves its own sheets of smoke out of the still pictures
++def hearth(V, rgb, t, step=.4, life=12.):
++    """Smoke of the opening house, seen from 25 to 40 m: a thin plume of small puffs. smoke() is made for chimneys that are far away and leaves out what is nearer than 30 m."""
++    z = V.pt(HEARTH[None])[2][0]
++    if not 2 < z < 150: return
++    m = round(PERIOD / step); r = _puffs(21, 1, m)[0]; a = (t - np.arange(m) * step) % PERIOD; k = a < life; a, r = a[k], r[k]; q = a / life
++    p = HEARTH + np.c_[-.35 * a * q + (r[:, 0] - .5) * .10 * a, .30 * a * (.25 + q) + (r[:, 1] - .5) * .10 * a, .62 * a ** .95 + (r[:, 2] - .5) * .05 * a] + np.c_[np.sin(a * .9 - t * PI * 2 * 9 / 60), np.cos(a * .7 - t * PI * 2 * 7 / 60), 0 * a] * (.035 * a)[:, None]
++    x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); s = .11 + .075 * a; tau = np.zeros((V.H, V.W), 'f4'); splat(V, tau, x, y, np.minimum(s * f, 50), np.minimum(s * 1.15 * f, 50), (.03 + .26 * r[:, 3] ** 2) * ss(a, 0, .5) * ss(a, life, life * .25), z, soft=1.); veil(V, rgb, tau * float(ss(z.mean(), 150, 90)), np.array([.185, .178, .275]))
+ def river(V, rgb, t, life=24.):
+     """Mist off the open water; the Yampa is fed by warm springs in town."""
+     e = data()['river']; n = len(e); m = 5 * MIN; r = _puffs(9, n, m); a = (t - r[..., 4] * 12 - np.arange(m) * 12.) % PERIOD; on = a < life; b = np.where(on)[0]; a, r = a[on], r[on]; w = ss(a, 0, 7) * ss(a, life, life - 9); p = e[b] + np.c_[(r[:, :2] - .5) * 16 + AIR * .55 * a[:, None], .7 + .05 * a]; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); s = 5 + 4.5 * r[:, 2] + .16 * a; tau = np.zeros((V.H, V.W), 'f4'); k = (z > 120) & (z < 2200); splat(V, tau, x[k], y[k], np.minimum(s * f, 50)[k], np.maximum((.9 + .05 * a) * f, 1.1)[k], (w * (.09 + .20 * r[:, 3]) * ss(z, 120, 220))[k], z[k], soft=8.); veil(V, rgb, tau, (.180, .165, .245))
