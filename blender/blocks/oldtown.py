@@ -362,7 +362,7 @@ def spill():
         dy, dx = (ZONE[0] + (np.arange(i0, i1) + .5) * rs - y)[:, None], (ZONE[2] + (np.arange(j0, j1) + .5) * rs - x)[None]; r2 = dx * dx + dy * dy; f = h * h / (r2 + h * h + .15) ** 2 if nrm is None else h * np.maximum(0, dx * nrm[0] + dy * nrm[1]) / (r2 + h * h + .3) ** 2; G[i0:i1, j0:j1] += (e * f * sm(np.sqrt(r2), reach, reach * .55)).astype('f4')
     for h in houses():
         for w, sd, u, z, ww, hh, b, _ in h.win:
-            if b: p = h.wp(w, sd, u, .1); zz = max(1.5, z + hh * .5 + .1); dab(*p, zz, 1.45 * b * ww * hh, h.nw(sd), 11.)
+            if b: p = h.wp(w, sd, u, .1); zz = max(1.5 if h.kind != 'shop' else 3.1, z + hh * .5 + .1); dab(*p, zz, 1.45 * b * ww * hh, h.nw(sd), 11. if h.kind != 'shop' else 13.)      # a long shop front has windows at one pitch: from its true height each would draw its own fan on the ploughed bank
         if h.door: w, sd, u = h.door; dab(*h.wp(w, sd, u, .9), 2.0, .75, None, 9.)
         if h.kind in ('garage',) and h.drive: w, sd, u, g = h.drive; dab(*h.wp(w, sd, u, .5), 2.2, .5, None, 9.)
         if h.lights:

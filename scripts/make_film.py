@@ -191,7 +191,7 @@ class Store:
     def model(s, kind):
         """Seconds for one item before anything was measured here. The render times are from 4 cores that other jobs were using too."""
         W, H = s.size; px = W * H / 921600; k = px * s.set['key_scale'] ** 2 * s.set['key_spp'] / 16
-        return dict(hero=60, life=40, crest=30, town=200, light0=100, light=8, keys=70 + 90 * k, layers=8 + 10 * px * s.set['layer_spp'] / 16, frames=9. * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
+        return dict(hero=60, life=40, crest=30, town=200, light0=100, light=8, keys=70 + 90 * k, layers=3 + 9 * px * s.set['layer_spp'] / 16, frames=3.5 * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
     def learn(s, items):
         """Real seconds replace the model, stage by stage"""
         for k in STAGES:
@@ -241,7 +241,7 @@ class Film:
         s.towns = []
         built = C.part('film', ['build'], ['VIEW', 'CLOSE', 'parts']) if s.view else built      # which quarters are in it counts by itself, so that a corrected time does not redo everything
         for q in s.stretch:
-            mods = (base - {m for k, m in QUARTERS.items() if s.view and k not in q['parts']}) | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses([m for m in code if ':' not in m])); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
+            mods = (base - {m for k, m in QUARTERS.items() if s.view and k not in q['parts']} - ({'blocks.rooftops'} if s.view and 'lincoln' not in q['parts'] else set())) | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses([m for m in code if ':' not in m])); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
             if s.view: parts.update(quarters=q['parts'], near=q['near'])
             t = Scene(st, 'town', f"t{q['f0']:05d}-{q['f1']:05d}", parts, t0=q['t0'], t1=q['f1'] / FPS, full=q['full'], quarters=' '.join(q['parts']), W=s.W, H=s.H); t.q = q; t.weight = 1 + .35 * max(0, len(q['parts']) - 1); t.keys, t.caps = [], []; s.towns.append(t)
         s.keys = {}
@@ -398,7 +398,7 @@ class Film:
             J = s.R.J; clips = [s.R.R, s.R.L, round(s.cfg['fade'] * FPS), s.loops, int(s.cfg['rides'])]; way = [round(float(getattr(J, k)), 4) for k in ('HOLD', 'TDOWN', 'TLIFT', 'ARR') if hasattr(J, k)] + [round(float(v), 4) for v in J.LOOP]
             if m['film'].get('clips', clips) != clips or m.get('route', way) != way: out.append('the soundtrack was made for another cut or route of the film: run music/soundtrack.py build again')
         for j in s.joins:
-            if j._side and j.side['info']['shift'] > 5: i = j.side['info']; out.append(f"join at {j.par['frame'] / FPS:.1f} s: a patch of the still town differs by {i['shift']:.1f} of 255 (picture {j.base}.jpg)")
+            if j._side and (j.side['info']['broad'] > 8 or j.side['info']['shift'] > 40): i = j.side['info']; out.append(f"join at {j.par['frame'] / FPS:.1f} s: the still town differs by {i['broad']:.1f} of 255 over a tenth of the width, by {i['shift']:.1f} in the worst small patch (picture {j.base}.jpg)")
         for l in s.light.values():
             q = l._side and np.ravel(l.side['info'].get('ratio') or [1.]).astype(float)
             if q is not None and len(q) and not .6 < float(np.median(q)) < 1.6: out.append(f'light at {int(l.name[1:]) / FPS:.1f} s: the sleigh gets {np.median(q):.2f} times the light it should')
@@ -407,12 +407,13 @@ class Film:
             T = np.full((N, 18, 32), np.nan, 'f4')
             for f, i in enumerate(s.frames):
                 if i._side: T[f] = un(i.side['info'][what])
-            e = np.nanmax(np.abs(T[1:-1] - (T[:-2] + T[2:]) / 2).reshape(N - 2, -1), 1, initial=0) if N > 2 else np.zeros(0); ok = np.isfinite(T[1:-1, 0, 0] + T[:-2, 0, 0] + T[2:, 0, 0]); e = np.where(ok, e, 0); lim = 1.5 if what == 'bare' else 4.
+            e = np.nanmax(np.abs(T[1:-1] - (T[:-2] + T[2:]) / 2).reshape(N - 2, -1), 1, initial=0) if N > 2 else np.zeros(0); ok = np.isfinite(T[1:-1, 0, 0] + T[:-2, 0, 0] + T[2:, 0, 0]); e = np.where(ok, e, 0); g = np.abs(np.nan_to_num(T[1:-1] - (T[:-2] + T[2:]) / 2).mean((1, 2))) if N > 2 else e; lim = 1.5 if what == 'bare' else 4.
             r = s.R.R; seam = np.abs(T[N - 1] + T[min(r + 1, N - 1)] - 2 * T[r]).max() / 2
             if seam > lim + 5 * np.median(e[r:] if len(e[r:]) else [0]): out.append(f'{name} jumps by {seam:.1f} of 255 where the resting loop starts again')
             for k in np.flatnonzero(ok):
-                m = np.median(e[max(0, k - 24):k + 25])
-                if e[k] > lim + 5 * m: out.append(f'{name} jumps at frame {k + 1} ({(k + 1) / FPS:.2f} s) by {e[k]:.1f} of 255')
+                near = slice(max(0, k - 24), k + 25); on = ok[near]; m, q = np.median(e[near][on]), np.median(g[near][on])      # only frames that are there: missing ones counted as 0 and made every moving frame a "jump"
+                if g[k] > .4 + 6 * q: out.append(f'{name} flashes at frame {k + 1} ({(k + 1) / FPS:.2f} s): all of it by {g[k]:.1f} of 255')
+                elif e[k] > lim + 3 * m: out.append(f'{name} jumps at frame {k + 1} ({(k + 1) / FPS:.2f} s) by {e[k]:.1f} of 255')
         for f, i in enumerate(s.frames):
             if i._side:
                 n = i.side['info']
@@ -619,11 +620,12 @@ def picture(it, out):
 def do_frames(s, job):
     for it in job['items']: t = time.time(); p = s.tmp + '/f'; i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
 def do_join(s, job):
-    """The same view out of two neighbouring stretches: how much do they differ, as seen in the finished picture"""
+    """The same view out of two neighbouring stretches: how much do they differ, as seen in the finished picture. Small patches show grain and lost details (two real joins with 4 samples: 22 at most, with the
+    opposite sign at the next join, so grain); patches a tenth of the width show another light or a missing thing (there: 5)"""
     import numpy as np, warp, grade; from PIL import Image
     for it in job['items']:
-        t = time.time(); a, b = (grade.agx(sum(np.maximum(warp.exr(f)['Combined'][..., :3], 0) for f in q) / len(q) * 2 ** .75) * 255 for q in (it['a'], it['b'])); H, W = a.shape[:2]; k = max(4, W // 80); m = lambda v: v[:H // k * k, :W // k * k].reshape(H // k, k, W // k, k, -1).mean((1, 3)); d = b - a; sh = np.abs(m(d)).max(-1); de = m(np.abs(d)).max(-1); y, x = np.unravel_index(sh.argmax(), sh.shape)
-        im = np.concatenate([a, b, np.clip(128 + 4 * d, 0, 255)], 1)[::max(1, W // 960), ::max(1, W // 960)]; p = s.tmp + '/j.jpg'; Image.fromarray(im.clip(0, 255).astype('u1')).save(p, quality=90); s.finish(it, {'.jpg': p}, time.time() - t, dict(shift=float(sh.max()), detail=float(de.max()), typical=float(np.median(sh)), at=[int(x * k * 1280 / W), int(y * k * 1280 / W)]))
+        t = time.time(); a, b = (grade.agx(sum(np.maximum(warp.exr(f)['Combined'][..., :3], 0) for f in q) / len(q) * 2 ** .75) * 255 for q in (it['a'], it['b'])); H, W = a.shape[:2]; k = max(4, W // 80); m = lambda v, k=k: v[:H // k * k, :W // k * k].reshape(H // k, k, W // k, k, -1).mean((1, 3)); d = b - a; sh = np.abs(m(d)).max(-1); de = m(np.abs(d)).max(-1); y, x = np.unravel_index(sh.argmax(), sh.shape)
+        im = np.concatenate([a, b, np.clip(128 + 4 * d, 0, 255)], 1)[::max(1, W // 960), ::max(1, W // 960)]; p = s.tmp + '/j.jpg'; Image.fromarray(im.clip(0, 255).astype('u1')).save(p, quality=90); s.finish(it, {'.jpg': p}, time.time() - t, dict(shift=float(sh.max()), broad=float(np.abs(m(d, W // 10)).max()), detail=float(de.max()), typical=float(np.median(sh)), at=[int(x * k * 1280 / W), int(y * k * 1280 / W)]))
 def ffmpeg():
     p = shutil.which('ffmpeg')
     if not p: import imageio_ffmpeg; p = imageio_ffmpeg.get_ffmpeg_exe()      # setup_machine.sh installs this one
@@ -888,7 +890,7 @@ def status(f, a, plan=False):
         for p in sorted(os.listdir(f.st.work + '/state/jobs')):
             if p.endswith('.log') and os.path.exists(f'{f.st.work}/state/jobs/{p[:-4]}.json'): print('  ', p[7:-4], '-', tail(f'{f.st.work}/state/jobs/{p}'))
     P = f.problems(); print(f'{len(P)} things to look at:' if P else 'checks so far: nothing to report'); [print('  ', x) for x in P[:40]]
-    if f.joins and any(j.done for j in f.joins): print('joins measured (largest patch difference, of 255):', ', '.join(f"{j.par['frame'] / FPS:.1f} s {j.side['info']['shift']:.1f}" for j in f.joins if j.done))
+    if f.joins and any(j.done for j in f.joins): print('joins measured (largest difference over a tenth of the width, of 255):', ', '.join(f"{j.par['frame'] / FPS:.1f} s {j.side['info']['broad']:.1f}" for j in f.joins if j.done))
     if f.audio is None: print('there is no soundtrack at', f.cfg['music'], 'yet (music/soundtrack.py build makes it): the video waits for it')
 MB_FRAME = .02      # one encoded picture of 1280x720 with snow: .012 measured on a soft picture, more for a detailed one; the clips themselves count as soon as there are some
 def a_disk(f, I, thin=False):
@@ -1019,6 +1021,8 @@ def selftest(d, only='all', budget='100000'):
         for f in 'film.py lean.py fast.py keys.py warp.py grade.py herolayer.py kit.py village.py'.split() + [f for f in os.listdir(ROOT + '/blender') if f.endswith('.c')]: shutil.copy2(f'{ROOT}/blender/{f}', B)
         t = open(B + '/film.py').read(); assert "'644': 730" in t; t = t.replace("'644': 730", "'644': 300"); t, k = re.subn(r'(?m)^VIEW = .*$', 'VIEW = dict(lincoln=[(0, 999)], aspen=[(0, .9)], home=[], oldtown=[], valley=[])', t); assert k == 1; open(B + '/film.py', 'w').write(t)      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
         for f, t in TOY.items(): open(f'{B}/{f}', 'w').write(t)
+        for n in {a.name for q in ast.walk(ast.parse(open(B + '/film.py').read())) if isinstance(q, ast.ImportFrom) and q.module == 'blocks' for a in q.names}:      # parts of the town the toy knows nothing of: they do nothing
+            if not os.path.exists(f'{B}/blocks/{n}.py'): open(f'{B}/blocks/{n}.py', 'w').write('EXCLUDE = []\ndef __getattr__(n):\n    if n[:2] == "__": raise AttributeError(n)\n    return lambda *a, **k: None\n')
         t = open(B + '/terrain.py').read(); open(B + '/terrain.py', 'w').write('import bpy, numpy as np\n' + next(q[3] for q in Code(ROOT).load('terrain')[1] if q[0] == {'mesh'}) + '\n' + t)      # the real way of making a mesh
         for b, r in rows.items(): open(f'{B}/blocks/{b}.py', 'w').write(TOY_BLOCK % ', '.join(f"'{n}': house({x}, {s}, {w}, {c})" for n, x, s, w, c in r))
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=220:d=7:r=48000', '-af', 'volume=.1', '-ac', '2', P + '/build/music.flac'], check=True); open(d + '/ready', 'w').close()
