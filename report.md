@@ -24,8 +24,8 @@ replaces the slab. If a building changes, its roof follows. 73 roofs, 962 things
 |---|---|
 | test drive 60 to 84 s, 99 positions | no problems |
 | test drive 150 to 166 s, 66 positions | no problems |
-| cost | about 25 s more building time; render time per picture about the same (48 to 71 s after, 48 to 88 s before at 1280x720, 24 samples) |
-| geometry | 1.6 million triangles before sharing, all roofs at the finest setting |
+| cost | about 25 s more building time; render time per picture not higher (39 to 72 s after, 48 to 88 s before, at 1280x720 and 24 samples; other work ran alongside the "before" pictures) |
+| geometry | 1.6 million distinct triangles (copies share theirs), all roofs at the finest setting |
 | light | no lamps added; skylights and windows only glow |
 
 After the test drives I added the MERCANTILE sign (flat paint on the wall behind the gas station) and changed the brick colour of the walled-up
