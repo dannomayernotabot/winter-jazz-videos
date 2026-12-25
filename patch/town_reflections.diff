@@ -1,0 +1,38 @@
+diff --git a/blender/herolayer.py b/blender/herolayer.py
+index 0180234f..95779834 100644
+--- a/blender/herolayer.py
++++ b/blender/herolayer.py
+@@ -359,7 +359,7 @@ def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
+     """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
+     of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture.
+     Cycles carries something over from the picture before: a sleigh right after a sleigh gets other edges than one after a shadow picture (a sixth of all edge pixels, seen in the frame that follows). So a tiny shadow
+-    picture of the usual kind ends this. bare: that of even() and street(), which is without the sleigh."""
++    picture of the usual kind ends this, where the frame has a shadow picture. bare: that of even() and street(), which is without the sleigh."""
+     import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
+     for p, q in zip(F.parts, G.parts):
+         for k, v in p.channels.items():
+@@ -368,6 +368,7 @@ def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
+                 if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
+                 v.pixels = y.astype(v.pixels.dtype); n += 1
+     assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
++    if not os.path.exists(out + '_shadow.exr'): return      # a frame without a shadow picture: there the next sleigh follows a sleigh anyway, and the tiny picture would change its edges
+     hero = hero_objects(); keep = [(q, q.hide_render, q.visible_camera) for q in hero]; mb = S.cycles.max_bounces; S.cycles.max_bounces = 1
+     for q in hero: q.hide_render = bare or q.hide_render; q.visible_camera = False
+     _go(S, out + '_rest.exr', 64, 36, spp, 0., (0, 1, 0, 1)); os.remove(out + '_rest.exr'); S.cycles.max_bounces = mb
+diff --git a/scripts/make_film.py b/scripts/make_film.py
+index 6b44f8d6..3713f10f 100644
+--- a/scripts/make_film.py
++++ b/scripts/make_film.py
+@@ -33,10 +33,10 @@ STREETS = ((503, 517, 640, 652),          # climbing away from the first street:
+            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
+ SMOKE = (975, 986), (1148, 1196), (1221, 1243)      # frames in which the smoke of a near chimney vanished in one frame, because life.smoke leaves out a chimney that is itself out of the picture (near_smoke)
+ # where the change from one light capture to the next showed as a jump of the reflections in the red lacquer: (first frame with the new surroundings, frames of slow change before it, and from it on), herolayer.crossfade
+-FADES = ()      # none any more: the jumps came from invented snow, see TRUE
++FADES = ((3808, 0, 30), (3890, 0, 15))      # the slope needs none: its jumps came from invented snow, see TRUE. Over the town the new surroundings really are brighter: hold the old ones and go over late. A range ends where the next capture begins, and never overlaps with TRUE, whose picture would replace the mixed one
+ # frames of this route whose sleigh is rendered among measured ground only (herolayer.true_ground): high over a steep slope a light capture saw less than half of the snow patch, and the level sheet that filled the rest
+ # swept over the red lacquer when the sleigh climbed past its height: (first, first no longer). Begin and end where both ways look the same
+-TRUE = ((4854, 5497),)      # ranges; more can be added
++TRUE = (3905, 4005), (4854, 5497)
+ SPIKES = (5399, 5408, 5409, 5415, 5419, 5420, 5427, 5441, 5442, 5443, 5445, 5447, 5450, 5454, 5456, 5457, 5464, 5471, 5475, 5483, 5490, 5494, 5495)      # frames whose snow for the shadow has a spike (see herolayer.sound), found with find_spikes.py on the finished light
+ CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
+ BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
