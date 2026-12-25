@@ -16,9 +16,9 @@ Checked on 25 December 2026. The build machine cannot open YouTube's own pages, 
 |---|---|---|---|
 | Length | 15 minutes until the account is verified by phone at youtube.com/verify; then 12 hours | about 4 h 1 min: **verify first** | [15 minutes](https://support.google.com/youtube/answer/71673?hl=en), [verify](https://support.google.com/youtube/answer/171664?hl=en); "12 hours" was seen only in a user's post |
 | File size | 256 GB | see below | same page |
-| Title / description | 100 / 5,000 characters | 74 at most / about 2,300 | [upload help](https://support.google.com/youtube/answer/57407?hl=en&co=GENIE.Platform%3DDesktop) |
+| Title / description | 100 / 5,000 characters | 74 at most / 4,038 | [upload help](https://support.google.com/youtube/answer/57407?hl=en&co=GENIE.Platform%3DDesktop) |
 | Tags | 500 characters in all (from memory) | 285 | [tags](https://support.google.com/youtube/answer/146402?hl=en) |
-| Chapters | first at 0:00, at least three, each 10 s or longer, in order | 29 lines | [chapters](https://support.google.com/youtube/answer/9884579?hl=en) |
+| Chapters | first at 0:00, at least three, each 10 s or longer, in order | 73 lines | [chapters](https://support.google.com/youtube/answer/9884579?hl=en) |
 
 ## 3. File format
 
@@ -28,12 +28,12 @@ Checked on 25 December 2026. The build machine cannot open YouTube's own pages, 
 |---|---|---|
 | Container | MP4 with the index at the front | yes (`+faststart`) |
 | Video | H.264 High, progressive, 4:2:0, 24 fps as made | yes |
-| Bitrate, 1080p at 24 to 30 fps, SDR | 8 Mbit/s, no hard limit | set by quality (`crf=18`), so it depends on the picture |
+| Bitrate, 1080p at 24 to 30 fps, SDR | 8 Mbit/s, no hard limit | 4.8 Mbit/s with the sound; set by quality (`crf=21`): the resting view needs little |
 | Keyframes | closed GOP of half the frame rate | closed, every 2 s; accepted in practice, only a recommendation |
 | Colour | BT.709 | yes |
 | Sound | AAC-LC, 48 kHz | AAC 256 kbit/s, 48 kHz |
 
-Expected size at 8 Mbit/s for 4 h 1 min, sound included: about 15 GB. At 16 Mbit/s: about 29 GB. Upload time for 15 GB: about 40 minutes at 50 Mbit/s, about 3.3 hours at 10 Mbit/s. A dark, snowy picture suffers most from compression, so more than 8 Mbit/s is worthwhile. Uploading an enlarged 1440p or 4K version is a common way to get a better stream from YouTube (experience, not from its help pages).
+The finished film is 8.8 GB (1920x1080, 24 fps, 4:01:06). Upload time: about 25 minutes at 50 Mbit/s, about 2 hours at 10 Mbit/s. A dark, snowy picture suffers most from compression. Uploading an enlarged 1440p or 4K version is a common way to get a better stream from YouTube (experience, not from its help pages).
 
 YouTube first offers a low resolution; the higher ones can take hours. It names up to 4 hours for one hour of 4K. Upload as Private or Unlisted and publish when 1080p is ready.
 
@@ -52,7 +52,7 @@ Santa, reindeer and carols appeal to children, and YouTube names characters and 
 - **Buildings.** In the United States, pictures of buildings visible from a public place are allowed even for newer, protected architecture ([17 U.S.C. 120(a)](https://www.law.cornell.edu/uscode/text/17/120)). That rule covers buildings, not sculptures, murals or artistic signs on them.
 - **Shop names.** Showing a real street with its real names is common in film and usually unproblematic as long as nobody could think the shop made, paid for or approved the video, and nothing bad is shown about it. Names stay out of the title, tags and thumbnail.
 - **Logos.** Plain lettering is the careful choice; copying a logo's own drawing adds a copyright question to the trademark one. From the code, these come closest and deserve a look:
-  - `b900.py`, petrol station: red capsule with a white border and rounded lower-case lettering, twice. This follows the brand's actual logo. **Simplest fix: plain lettering on a rectangular board, or an invented name.**
+  - `b900.py`, petrol station: now a plain board "GAS & SERVICE", no logo.
   - `b500.py`, `spacesign`: detailed copy of the landmark roadside sign at 644 Lincoln (drawn lettering, starburst ball).
   - `b800l.py`, `horse` and the yellow sign of 830 Lincoln: copy of the shop's painted horse figure, which is a sculpture rather than a building.
   - `b700.py` and `b500.py`: names of big brands (outdoor and clothing chains, a bank) in ordinary fonts, no logo drawing. Low risk, but big companies are the ones that write letters.
@@ -67,7 +67,7 @@ Santa, reindeer and carols appeal to children, and YouTube names characters and 
 - [ ] After the last soundtrack build put `music/timestamps.txt` into the MUSIC part of `description_final.txt` (done on 25 December 2026); paste `description_final.txt`
 - [ ] Title and thumbnail: a frame of the film, not of the opening; no shop logo, no reference photograph
 - [ ] Account verified for long videos
-- [ ] File: MP4, 1080p, 24 fps, about 4 h, 15 GB or more; plays to the end
+- [ ] File: MP4, 1080p, 24 fps, 4:01:06, 8.8 GB; plays to the end
 - [ ] Upload as Unlisted or Private; category Music
 - [ ] Title, description, tags; the three required credit lines are in the description
 - [ ] AI use: Yes. Audience: not made for kids. No video location set
