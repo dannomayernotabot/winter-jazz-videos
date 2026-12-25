@@ -31,8 +31,8 @@ Base: the main branch at c7f8e10 (life.py, grade.py and grade.c are in there alr
 | grade.py, 1920x1080, one core, with files | 13.8 s | 0.32 s |
 | grade.py, 1280x720 | 4.1 s | 0.15 s |
 | life.overlay, 1920x1080 / 1280x720 | | 0.33 s / 0.2 s |
-| finished frame in the pipeline, 1280x720 (laying over, life, grade, PNG, checks) | | 1 to 2 s, beside a running render |
-| sleigh layer, 1280x720, all 4 cores | | about 25 s |
+| finished frame in the pipeline, 1280x720, as make_film.py measures it | | 0.6 s |
+| sleigh layer, 1280x720, all 4 cores, as make_film.py measures it | | 10.9 s of work; 20 to 25 s by the clock here |
 
 `rest=300` adds 5760 finished frames (about 6.8 GB at 1280x720) and **no** further sleigh layers or town pictures.
 
@@ -43,8 +43,13 @@ Base: the main branch at c7f8e10 (life.py, grade.py and grade.c are in there alr
 - Groomers stay at least 6.4 m from trees, masts and lifts. 50 cars, no route and direction twice.
 - grade.c against the NumPy version: street, flight and rest at two sizes, largest difference 1 of 255. Clean under the address and undefined-behaviour checkers, odd sizes included.
 - Arrival to rest (frame 6156 to 6157, from the real pipeline): mean change 0.446 of 255, its neighbours 0.448 and 0.438. No jump.
+- Arrival with the trodden snow (245.5 to 246.7 s and 249.5 to 251 s, from the real pipeline): the prints lie under the walking team, nothing pops in, no uneven step between frames from 249.5 to 251 s.
 - Dissolves of all four hours: every one of the 347188 film frames uses pictures that exist.
 
 ## Not done yet
 
-The full 30 s clip, the new 1080p still, the arrival with the new prints in motion, and the toy selftest of make_film.py.
+The full 30 s clip (rest_interim.mp4 holds its first 5 s) and the toy selftest of make_film.py.
+
+## Seen on the way
+
+make_film.py reports for 234.7 s: "the sleigh gets 0.59 times the light it should". That is on the way up the hill, outside this job; not looked into.
