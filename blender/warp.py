@@ -3,7 +3,7 @@ A key is a render of the scene without the sleigh (linear colour and its Depth p
 drawn as depth surfaces into the new view, checked against each other, blended by place on the path and by sharpness, and reduced to the output size.
     w = Warp(1280, 720); k = Key.load(key.exr, cam); rgb, depth, mist = w.view(cam, [k0, k1], s)      s: 0 at k0 ... 1 at k1
 cam = dict(M=4x4 camera to world, lens=mm on a 36 mm sensor, W=, H=)"""
-import os, sys, ctypes as ct, subprocess, numpy as np
+import os, sys, math, ctypes as ct, subprocess, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); SO = os.path.join(HERE, '..', 'build', 'warp.so'); _lib = None; THREADS = int(os.environ.get('WARP_THREADS', 0)) or os.cpu_count()
 def lib():
     global _lib
@@ -40,6 +40,13 @@ class Warp:
         for k, m in zip(keys, s.map): M, v = relative(k.cam, cam); L.raster(k.w, k.h, fp(k.corner), fp(k.K), fp(M), fp(v), W, H, fp(T), fp(m))
         P = ct.POINTER(ct.c_float) * n; I = ct.c_int * n; px = float(T[0] / keys[0].K[0]); s.holes = L.blend(n, I(*[k.w for k in keys]), I(*[k.h for k in keys]), P(*[fp(k.im) for k in keys]), P(*[fp(k.half) for k in keys]), P(*[fp(m) for m in s.map[:n]]), P(*[fp(k.conf) for k in keys]), P(*[fp(k.inv) for k in keys]), fp(tw), W, H, f(px), fp(s.rgb), fp(s.inv))
         o, d, m = F4(s.H, s.W, 3), F4(s.H, s.W), F4(s.H, s.W); L.down(W, H, s.ss, fp(s.rgb), fp(s.inv), fp(T), f(s.far), f(s.sigma), fp(o), fp(d), fp(m)); return o, d, m
+def spread(u, n):
+    """Which of n keys in a row to use at place u (0 = first key, 1 = second ...; fractions by distance along the path), and how much of each: [(number, weight)], strongest first.
+    With only the two neighbours a frame that falls on a key is one clean picture and the frames beside it are mixtures: fine things like lit trees
+    pulse once per key. Here a third key always takes part and every weight changes smoothly.  o = spread(u, len(K)); w.view(cam, [K[i] for i, _ in o], weights=[q for _, q in o])"""
+    w = {}
+    for i in range(math.floor(u) - 1, math.floor(u) + 3): d = abs(u - i); q = .75 - d * d if d < .5 else .5 * max(0, 1.5 - d) ** 2; j = min(max(i, 0), n - 1); w[j] = w.get(j, 0) + q
+    return sorted(((i, q) for i, q in w.items() if q > 1e-4), key=lambda e: -e[1])
 def dof(rgb, depth, cam, fstop=3.2, focus=9.): h, w = depth.shape; o = F4(h, w, 3); lib().dof(w, h, fp(rgb), fp(depth), f(cam['lens'] / 36 * w), f(cam['lens'] / 1000 / fstop), f(focus), fp(o)); return o
 def shutter(rgb, depth, cam0, cam1, taps=16):
     """Blur of the still scene while the shutter is open; cam0, cam1: cameras at its opening and closing (0.5 frames apart for a normal film look)"""

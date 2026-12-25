@@ -149,7 +149,8 @@ long blend(int n, const int *w, const int *h, const float **im, const float **m1
         for (int k = 0; k < n; k++) {
             const float *m = map[k] + 4 * i; if (m[0] < 0) { wt[k] = 0; continue; }
             float q = MAX(1, m[3] / px), v = 1; for (int j = 0; j < n; j++) if (j != k) { float o = map[j][4 * i]; if (o < 0) continue; float g = (o - m[0] * 1.02f - 1e-4f) / (.03f * m[0] + 2e-4f); v *= 1 - clampf(g, 0, 1) * MIN(1, tw[j] * 8); }
-            int X = MIN(MAX((int)m[1], 0), w[k] - 1), Y = MIN(MAX((int)m[2], 0), h[k] - 1); wt[k] = (tw[k] * v + 1e-5f) * fabsf(cf[k][(size_t)Y * w[k] + X]) / (q * q * q); s += wt[k]; if (fabsf(cf[k][(size_t)Y * w[k] + X]) > .3f) good[i] = 1;
+            int X = MIN(MAX((int)m[1], 0), w[k] - 1), Y = MIN(MAX((int)m[2], 0), h[k] - 1); float rim = MIN(MIN(m[1], w[k] - m[1]), MIN(m[2], h[k] - m[2])) / (.05f * w[k]); rim = clampf(rim, 0, 1); rim *= rim * (3 - 2 * rim);  // fades out towards the border of the key, or a line would show where its picture ends and the other goes on alone
+            wt[k] = (tw[k] * v * rim + 1e-5f) * fabsf(cf[k][(size_t)Y * w[k] + X]) / (q * q * q); s += wt[k]; if (fabsf(cf[k][(size_t)Y * w[k] + X]) > .3f) good[i] = 1;
         }
         if (s <= 0) { inv[i] = -1; rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = 0; holes++; continue; }
         for (int k = 0; k < n; k++) if (wt[k] > .002f * s) {
