@@ -17,7 +17,7 @@ make_film.py selftest DIR [step] a toy film of a few seconds through the whole c
   --work DIR       default build/film
   --set k=v ...    settings, remembered in the work folder; see DEFAULTS below. A changed setting redoes only what it touches
 
-Stages: hero (the sleigh's scene), life (places for the small movements), crest (the snow the sleigh comes to rest on); town (one stretch's scene) > keys (pictures of the still town) and light (what lights the sleigh, light0 raw, light baked) > layers (the sleigh)
+Stages: hero (the sleigh's scene), life (places for the small movements), crest (the snow the sleigh comes to rest on), slope (the hill with its chairlift); town (one stretch's scene) > keys (pictures of the still town) and light (what lights the sleigh, light0 raw, light baked) > layers (the sleigh) and chairs (the moving chairs of the lift, only while they are in the picture)
 > frames (combined, with the small movements of life.py, snow, colour) > joins (measured difference where two stretches meet) and clips > audio > video. Every result is WORK/stage/name.FINGERPRINT.*
 with a .json written last. The fingerprint covers the code, scene modules, route, settings and results it came from, so an unfinished, stale or damaged
 file is never taken for a good one, and a change redoes what depends on it and nothing else."""
@@ -25,10 +25,10 @@ import sys, os, json, time, math, hashlib, ast, io, re, tokenize, signal, subpro
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FPS = 24
 DEFAULTS = dict(
     size='1280x720', key_scale=2., key_spp=4, key_spacing=2., still_passes=8,      # still_passes: a picture that stands on screen for long is the mean of this many renders
-    layer_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # cycle: resting loops until smoke, cars and snow repeat (the sleigh repeats every loop); overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
+    layer_spp=16, chair_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # cycle: resting loops until smoke, cars and snow repeat (the sleigh repeats every loop); overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
     fstop=3.2, shutter=.5, rides=4, every=3600., cycle=5, fade=5., crf=18, preset='slow', music='build/music/soundtrack.flac', clip=240)
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
-STAGES = 'hero life crest town light0 light keys layers frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small')
+STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
 
 # ---------- fingerprints ----------
 def h(*a): return hashlib.blake2b(json.dumps(a, sort_keys=True, separators=(',', ':'), default=str).encode(), digest_size=6).hexdigest()
@@ -191,7 +191,7 @@ class Store:
     def model(s, kind):
         """Seconds for one item before anything was measured here. The render times are from 4 cores that other jobs were using too."""
         W, H = s.size; px = W * H / 921600; k = px * s.set['key_scale'] ** 2 * s.set['key_spp'] / 16
-        return dict(hero=60, life=40, crest=30, town=200, light0=100, light=8, keys=70 + 90 * k, layers=3 + 9 * px * s.set['layer_spp'] / 16, frames=3.5 * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
+        return dict(hero=60, life=40, crest=30, town=200, light0=100, light=8, keys=70 + 90 * k, layers=3 + 9 * px * s.set['layer_spp'] / 16, slope=40, chairs=1.5 + 2.5 * px * s.set['chair_spp'] / 16, frames=3.5 * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
     def learn(s, items):
         """Real seconds replace the model, stage by stage"""
         for k in STAGES:
@@ -222,7 +222,7 @@ HEAVY = lambda n: 1 + .25 * max(0, n - 1)      # a picture with more quarters in
 class Film:
     """All items of the film and how they hang together"""
     def __init__(s, src, st, cfg):
-        import numpy as np; s.st, s.src, s.cfg = st, src, cfg; st.set = cfg; st.size = s.W, s.H = tuple(map(int, cfg['size'].split('x'))); C = s.code = Code(src); s.R = R = Route(st, C); s.missing_music = False
+        import numpy as np; s.st, s.src, s.cfg = st, src, cfg; st.set = cfg; st.size = s.W, s.H = tuple(map(int, cfg['size'].split('x'))); C = s.code = Code(src); s.R = R = Route(st, C); s.missing_music = False; s.slope = None
         # --- key pictures: where they are taken; places that the camera does not leave share one
         s.kf = kf = np.array(R.plan); s.same = {}
         for k in kf: s.same[int(k)] = next((q for q in s.same.values() if R.still(q, k)), int(k))
@@ -237,6 +237,7 @@ class Film:
         build = C.pick('film', ['build']); base = C.imports([q[2] for q in build]) - {'hero', 'journey', 'fast', 'lean', 'film'}; built = C.part('film', ['build'])
         s.hero = Scene(st, 'hero', 'sleigh', [tools['hero'], C.whole(['hero'])]); s.life = Scene(st, 'life', 'places', [C.part('life', ['bake']), C.whole(['terrain'])]) if C.path('life') else None
         s.crest = Scene(st, 'crest', 'snow', [C.text('do_crest'), C.whole(['terrain']), rd(R.J.P[-1][:2], 2)]) if land else None; q = R.J.A_[-1] + np.arange(-34, .01, .5) if land else 0; end = rd(np.r_[np.interp(q, R.J.A_, R.J.P[:, 0]), np.interp(q, R.J.A_, R.J.P[:, 1]), R.J.way(R.J.ARR)[:2]], 3) if land else 0
+        s.chairs = s.plan_lift() if C.path('liftlayer') else {}
         # --- stretches
         s.towns = []
         built = C.part('film', ['build'], ['VIEW', 'CLOSE', 'parts']) if s.view else built      # which quarters are in it counts by itself, so that a corrected time does not redo everything
@@ -266,9 +267,9 @@ class Film:
             real, f = f, f if f < R.N else R.R + (f - R.R) % R.L; sc, up = [], []
             for n, w in s.cover(f):
                 m = s.between(n, f); ks = [s.keys[n, k] for k, _ in m]; up += [q for k in ks for q in k]; sc.append(dict(keys=ks, u=[v for _, v in m], w=w))
-            late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay = s.layers[f]
-            par = dict(frame=real, period=60 * cyc, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
-            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H], up + [lay, s.life], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
+            late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay, ch = s.layers[f], s.chairs.get(f)
+            par = dict(frame=real, period=60 * cyc, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, lift=lambda ch=ch: ch and ch.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
+            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H] + [s.lift_look] * bool(ch), up + [lay, s.life, ch], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
         # --- joins
         s.joins = []
         for n in range(len(s.towns) - 1):
@@ -284,8 +285,25 @@ class Film:
             s.audio = Item(st, 'audio', 'music', [st.data(cfg['music']) if not os.path.isabs(cfg['music']) else filehash(mus), s.total, tools['video']], [], music=os.path.realpath(mus), seconds=s.total / FPS)
             probe = [(0, None), (X + (r - X) // 2, None), (r, None), (r + (R.L if loops > 1 else 0), None)] + ([(r + loops * R.L + X // 2, 'mix'), (r + loops * R.L + X, None)] if cfg['rides'] > 1 else []) + [(s.total - 1, None)]
             s.video = Item(st, 'video', 'film', [tools['video'], [c.name for c in seq]], s.clips + [s.audio], order=lambda: [c.base + '.mp4' for c in seq], audio=lambda: s.audio.base + '.m4a', total=s.total, W=s.W, H=s.H, probe=lambda: [(n, m, [s.frames[f].base + '.png' for f in s.shown(n, X)]) for n, m in probe if n >= X])
-        s.items = [s.hero, *[i for i in (s.life, s.crest) if i], *s.towns, *[c for t in s.towns for c in t.caps], *s.light.values(), *[k for v in s.keys.values() for k in v], *s.layers, *s.frames, *s.joins, *s.clips, *[i for i in (s.audio, s.video) if i]]
+        s.items = [s.hero, *[i for i in (s.life, s.crest, s.slope) if i], *s.towns, *[c for t in s.towns for c in t.caps], *s.light.values(), *[k for v in s.keys.values() for k in v], *s.layers, *s.chairs.values(), *s.frames, *s.joins, *s.clips, *[i for i in (s.audio, s.video) if i]]
         s.targets = set(map(id, s.items))
+    def plan_lift(s):
+        """The chairs of the lift: one small scene for the whole film and one layer for every frame that shows some; the first resting loop serves all the others"""
+        C, R, st, cfg = s.code, s.R, s.st, s.cfg; land = C.whole(['terrain']); seen = lift_seen(st, s.src, h(land, R.id, C.part('liftlayer', ['seen'])), R.N)
+        s.lift_look = C.part('liftlayer', ['lay']), C.text('with_lift')
+        if not seen['k'].any(): return {}
+        assert seen['ok'], 'the lift does not stand as before after one resting loop: its chairs would jump there (journey.LOOP must be whole minutes, see terrain.lift_places)'
+        s.slope = Scene(st, 'slope', 'lift', [C.text('do_slope'), C.part('liftlayer', ['build']), land, C.part('film', ['sky']), C.part('blocks.valley', ['carve'])]); tool = C.part('liftlayer', ['prepare', 'layer']), C.part('herolayer', ['setup', '_go']), C.part('fast', ['quiet_emitters'])
+        return {f: Item(st, 'chairs', f'f{f:05d}', [tool, rd(R._c[f:f + 3]), f, rd(R.J.LOOP), s.W, s.H, cfg['chair_spp']], [s.slope], frame=f, W=s.W, H=s.H, spp=cfg['chair_spp'], n=int(n)) for f, n in enumerate(seen['k']) if n}
+    def lift_problems(s):
+        """Chairs that are gone, or many more, in one layer only"""
+        import numpy as np; out = []; a = np.full(s.R.N, np.nan)
+        for f, i in s.chairs.items():
+            if i._side: a[f] = i.side['info']['px']
+        for f in s.chairs:
+            q = np.r_[a[max(0, f - 3):f], a[f + 1:f + 4]]; q = q[np.isfinite(q)]
+            if np.isfinite(a[f]) and len(q) > 2 and abs(a[f] - np.median(q)) > 40 * s.W * s.H / 921600 + .3 * np.median(q): out.append(f'lift at frame {f} ({f / FPS:.2f} s): the chairs cover {a[f]:.0f} pixels, in the frames around it {np.median(q):.0f}')
+        return out
     def shown(s, n, X):
         """Which film frames are on screen at frame n of the video"""
         per = s.R.R + s.loops * s.R.L; i, q = divmod(n, per); r = s.R.R; f = q if q < r else r + (q - r) % (s.cyc * s.R.L); return [r + s.loops % s.cyc * s.R.L + q, q] if i and q < X else [f]
@@ -367,7 +385,7 @@ class Film:
             a, b = (round(float(v) * FPS) for v in only.split('-')); F = s.frames[max(a, 0):b + 1]; s.want(F); s.targets |= {id(j) for j in s.joins if all(id(u) in s.targets for u in j.up)}      # a join inside this piece is measured too
         if part:
             i, n = map(int, part.split('/')); assert 1 <= i <= n; import numpy as np; c = np.zeros(s.R.N)       # cost along the film, then n equal pieces, cut at the nearest border of two stretches if that is close
-            for f in range(s.R.N): c[f] = s.layers[f].est()
+            for f in range(s.R.N): c[f] = s.layers[f].est() + (s.chairs[f].est() if f in s.chairs else 0)
             for f, q in enumerate(s.frames): c[min(f, s.R.N - 1)] += q.est()
             for t in s.towns:
                 c[t.q['f0']] += t.est()
@@ -375,7 +393,7 @@ class Film:
                 for k in t.caps: c[min(k.par['frame'], s.R.N - 1)] += k.est()
             c = np.r_[0, np.cumsum(c)]; edge = [0]; B = [t.q['f0'] for t in s.towns[1:]]
             for j in range(1, n): v = c[-1] * j / n; f = int(np.searchsorted(c, v)); g = min(B, key=lambda q: abs(c[q] - v), default=f); edge.append(g if abs(c[g] - v) < .15 * c[-1] / n else f)
-            a, b = (edge + [s.R.N])[i - 1:i + 1]; s.range = a, b; mine = lambda f: a <= f < b or i == n and f >= b; T = {id(s.hero), id(s.life), id(s.crest)}
+            a, b = (edge + [s.R.N])[i - 1:i + 1]; s.range = a, b; mine = lambda f: a <= f < b or i == n and f >= b; T = {id(s.hero), id(s.life), id(s.crest), id(s.slope)} | {id(i) for f, i in s.chairs.items() if a <= f < b}
             for t in s.towns: T |= {id(k) for k in t.keys if mine(int(k.name[1:6]))} | {id(k) for k in t.caps if mine(k.par['frame'])}
             T |= {id(l) for f, l in s.light.items() if mine(f)}; T |= {id(s.layers[f]) for f in range(a, b) if all(id(u) in T or u is s.hero for u in s.layers[f].up)}; T |= {id(s.frames[f]) for f in range(a, b if i < n else len(s.frames)) if all(id(u) in T for u in s.frames[f].up)}; T |= {id(c) for c in s.clips + s.joins if all(id(u) in T for u in c.up)}
             s.targets = T | {id(t) for t in s.towns if any(id(k) in T for k in t.keys + t.caps)}
@@ -402,7 +420,7 @@ class Film:
         for l in s.light.values():
             q = l._side and np.ravel(l.side['info'].get('ratio') or [1.]).astype(float)
             if q is not None and len(q) and not .6 < float(np.median(q)) < 1.6: out.append(f'light at {int(l.name[1:]) / FPS:.1f} s: the sleigh gets {np.median(q):.2f} times the light it should')
-        un = lambda v: np.frombuffer(base64.b64decode(v), '<u2').astype('f4').reshape(18, 32) / 256
+        out += s.lift_problems(); un = lambda v: np.frombuffer(base64.b64decode(v), '<u2').astype('f4').reshape(18, 32) / 256
         for what, name in (('bare', 'still town'), ('thumb', 'finished picture')):
             T = np.full((N, 18, 32), np.nan, 'f4')
             for f, i in enumerate(s.frames):
@@ -483,6 +501,31 @@ def do_crest(s, job):
     it = job['items'][0]; t = time.time(); note = watch_files(); import bpy, numpy as np, terrain, journey as J; bpy.ops.wm.read_factory_settings(use_empty=True); c = bpy.data.collections.new('terrain'); bpy.context.scene.collection.children.link(c); terrain.hill(c); m = bpy.data.objects['hill'].data
     V = np.empty(len(m.vertices) * 3, 'f4'); m.vertices.foreach_get('co', V); V = V.reshape(-1, 3); near = (np.abs(V[:, :2] - J.P[-1][:2]) < 100).all(1); F = [list(p.vertices) for p in m.polygons if near[list(p.vertices)].all()]; assert F and all(len(f) == 4 for f in F), 'the snow of the crest is not made of squares'
     F = np.array(F, 'i4'); use, i = np.unique(F, return_inverse=True); p = s.tmp + '/snow.npz'; np.savez(p, V=V[use], F=i.reshape(-1, 4).astype('i4')); learned(s, it, note()); s.finish(it, {'.npz': p}, time.time() - t, dict(peak=peak()), id=h(rd(V[use], 3), i.ravel().tolist()))
+def do_slope(s, job):
+    """The hill with its lift, its trees and floods, for the layers with the moving chairs"""
+    it = job['items'][0]; t = time.time(); note = watch_files(); import bpy, liftlayer; liftlayer.build(); scene_file(s, it, note, t, dict(objects=len(bpy.data.objects)))
+def do_chairs(s, job):
+    """The lift's chairs by themselves, cut out by everything on the hill that stands in front of them; needs little memory"""
+    import bpy, numpy as np, liftlayer, herolayer, journey as J; t = time.time(); open_scene(job['blend']); S = bpy.context.scene; n, last = 0, 0.; s.load = time.time() - t
+    for it in job['items']:
+        if n and s.time_left(last * 1.2) < 0: break
+        if not n: liftlayer.prepare(S, it['spp'])
+        t = time.time(); p = s.tmp + '/c'; assert liftlayer.layer(S, it['frame'] / J.FPS, p, it['W'], it['H'], it['spp']), f"no chair in the picture at frame {it['frame']}, where the plan counts {it['n']}"
+        q = herolayer.read(p + '_lift.exr'); a = q['Combined']; assert a.shape == (it['H'], it['W'], 4) and np.isfinite(a).all() and 'Vector' in q and 'Depth' in q, 'the picture of the chairs is broken'; px = float(a[..., 3].sum()); d = q['Depth'][a[..., 3] > .4]
+        assert px >= 1 or it['n'] < 10, f"{it['n']} chairs should be in the picture at frame {it['frame']}, and there is none"
+        last = time.time() - t; s.finish(it, {'_lift.exr': p + '_lift.exr'}, last, dict(px=round(px, 1), near=round(float(d.min()), 1) if d.size else None, peak=peak())); n += 1
+def lift_seen(st, src, key, n):
+    """How many chairs each frame shows. Asked in a process of its own, because the hill's program brings Blender with it; remembered like the route"""
+    import numpy as np; p = f'{st.work}/state/lift-{key}.npz'; keep = os.path.isdir(f'{st.work}/state')
+    try: return dict(np.load(p))
+    except Exception:
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            q = f'{p}.{os.getpid()}.npz' if keep else d + '/seen.npz'; r = subprocess.run([sys.executable, src + '/blender/liftlayer.py', 'seen', q, str(n)], capture_output=True, text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1')); assert r.returncode == 0, 'liftlayer.py seen: ' + r.stderr[-800:]; z = dict(np.load(q)); keep and os.replace(q, p); return z
+def with_lift(it, rgb, z):
+    """The still town with the chairs in it. They go under the sleigh, so that the reindeer hide them; a frame that should have chairs is never made without"""
+    if not it.get('lift'): return rgb, z
+    import liftlayer; assert os.path.exists(it['lift'] + '_lift.exr'), f"the chairs of the lift are missing for frame {it['frame']}: {it['lift']}"; return liftlayer.lay(rgb, z, it['lift'])
 def lay_snow(path):
     """Puts the crest where film.pose looks for it ('hill'). It belongs to no collection, so it is in no picture"""
     import bpy, numpy as np
@@ -615,9 +658,9 @@ def picture(it, out):
         rgb, z, mist = (np.ascontiguousarray(v, 'f4') for v in (rgb, z, mist))
         if it['late']: rgb = warp.shutter(rgb, z, cam, it['late'])
         rgb = warp.dof(rgb, z, cam, it['fstop'], it['focus']); _plate.update(tag=tag, p=(rgb, z, mist), bare=tiny(grade.agx(np.maximum(rgb, 0) * 2 ** .75) * 255))
-    rgb, z, mist = _plate['p']; o, d = herolayer.lay(rgb, z, it['layer']); F = cam['lens'] / 36 * W; ray = np.sqrt(1 + ((np.arange(W) + .5 - W / 2) / F)[None] ** 2 + ((np.arange(H) + .5 - H / 2) / F)[:, None] ** 2); mist = np.where(d < z, np.minimum(d * ray / 400, 1), mist).astype('f4'); bad = ~np.isfinite(o).all(-1); info['nan'] = int(bad.sum()); o = np.nan_to_num(o, nan=0., posinf=0., neginf=0.)
+    rgb, z, mist = _plate['p']; rgb, e = with_lift(it, rgb, z); o, d = herolayer.lay(rgb, e, it['layer']); F = cam['lens'] / 36 * W; ray = np.sqrt(1 + ((np.arange(W) + .5 - W / 2) / F)[None] ** 2 + ((np.arange(H) + .5 - H / 2) / F)[:, None] ** 2); mist = np.where(d < z, np.minimum(d * ray / 400, 1), mist).astype('f4'); bad = ~np.isfinite(o).all(-1); info['nan'] = int(bad.sum()); o = np.nan_to_num(o, nan=0., posinf=0., neginf=0.)
     if it['life']: os.environ['LIFE_DATA'] = it['life']; import life; o = life.overlay(o.astype('f4'), np.minimum(d, 1e9).astype('f4'), it['frame'] / J.FPS, cam)
-    im = grade.finish(o, mist * 400, it['frame'] / J.FPS, J.camera); assert im.shape == (H, W, 3) and im.dtype == np.uint8; Image.fromarray(im).save(out, compress_level=2); im = im.astype('f4'); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < z).mean()), 4)); return info
+    im = grade.finish(o, mist * 400, it['frame'] / J.FPS, J.camera); assert im.shape == (H, W, 3) and im.dtype == np.uint8; Image.fromarray(im).save(out, compress_level=2); im = im.astype('f4'); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < e).mean()), 4), chairs=round(float((e < z).mean()), 5)); return info
 def do_frames(s, job):
     for it in job['items']: t = time.time(); p = s.tmp + '/f'; i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
 def do_join(s, job):
@@ -670,7 +713,7 @@ def do_video(s, job):
             if mode == 'mix': b = b - P[0]; g = P[1] - P[0]; v = float((b * g).sum() / max((g * g).sum(), 1e-6)); assert .3 < v < .7 or (g * g).mean() < 1, f'the dissolve is wrong at {n / FPS:.2f} s: {v:.2f}'; db.append(['dissolve', round(v, 2)]); continue
             v = 10 * math.log10(65025 / max(1e-3, ((b - P[0]) ** 2).mean())); db.append([round(n / FPS, 2), round(v, 1)]); assert v > 27, f'the picture at {n / FPS:.2f} s is not the right one ({v:.1f} dB)'
         s.finish(it, {'.mp4': p}, time.time() - t, dict(db=db, seconds=it['total'] / FPS, mb=os.path.getsize(p) / 1e6))
-WORK = dict(hero=do_hero, life=do_life, crest=do_crest, town=do_town, views=do_views, sleigh=do_sleigh, frames=do_frames, joins=do_join, clips=do_clip, video=do_video)
+WORK = dict(hero=do_hero, life=do_life, crest=do_crest, slope=do_slope, chairs=do_chairs, town=do_town, views=do_views, sleigh=do_sleigh, frames=do_frames, joins=do_join, clips=do_clip, video=do_video)
 def step(path):
     job = json.load(open(path)); s = Step(job); sys.path[:0] = [ROOT + '/blender', ROOT + '/scripts']
     try:
@@ -736,7 +779,7 @@ class Run:
             s.down = {}
             for i in s.f.items:
                 if i.kind in ('frames', 'joins'): [s.down.setdefault(id(u), []).append(i) for u in i.up]
-        for u in {id(u): u for u in items if u.kind in ('keys', 'layers') and u._side}.values():
+        for u in {id(u): u for u in items if u.kind in ('keys', 'layers', 'chairs') and u._side}.values():
             if all(i._side or i.done for i in s.down.get(id(u), ())):
                 if not u._side.get('thrown'): u._side['thrown'] = True; write_json(u.base + '.json', u._side)      # the note first: a stop in between loses nothing
                 for e in u._side['files']: os.path.exists(u.base + e) and os.remove(u.base + e)
@@ -803,12 +846,14 @@ class Run:
         px = f.W * f.H; big = px * f.cfg['key_scale'] ** 2; promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
         if 'small' not in lanes and al and free - promised < 3000: s.starved = True
         elif 'small' not in lanes:
-            par = dict(cmd=s.small, nice=5 if al else 0, turn=900 if al else SMALL_TURN, mb=2300); light, pics = s.can('light'), s.can('layers')
+            par = dict(cmd=s.small, nice=5 if al else 0, turn=900 if al else SMALL_TURN, mb=2300); light, pics, lift = s.can('light'), s.can('layers'), s.can('chairs')
             if s.open['layers'] and not f.hero.have and id(f.hero) not in s.dead: s.start('small', 'hero', [f.hero], **par)
             elif f.life and s.open['life'] and s.todo(f.life): s.start('small', 'life', [f.life], **par)
             elif f.crest and s.open['crest'] and s.todo(f.crest): s.start('small', 'crest', [f.crest], **par)
+            elif f.slope and s.open['chairs'] and not f.slope.have and id(f.slope) not in s.dead: s.start('small', 'slope', [f.slope], **par)
             elif light: s.start('small', 'sleigh', light[:20], blend=None, **par)
-            elif pics and s.a.thin and shutil.disk_usage(s.st.work).free < 6e9 and s.can('frames'): s.starved = True      # first use up what is there
+            elif (pics or lift) and s.a.thin and shutil.disk_usage(s.st.work).free < 6e9 and s.can('frames'): s.starved = True      # first use up what is there
+            elif lift and (not pics or lift[0].par['frame'] <= pics[0].par['frame']): s.start('small', 'chairs', lift[:300 if al else 80], blend=f.slope.base + '.blend', **par)
             elif pics: s.start('small', 'sleigh', pics[:300 if al else 80], blend=f.hero.base + '.blend', **par)
         promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
         for k, do, mb, many in (('video', 'video', 400, 1), ('audio', 'video', 200, 1), ('clips', 'clips', int(300 + 500 * px / 921600), 1), ('joins', 'joins', int(300 + 150 * big / 1e6), 4), ('frames', 'frames', int(600 + 600 * big / 1e6), 48)):
@@ -819,7 +864,7 @@ class Run:
                 for i in q[1:many]:
                     if i.par['frame'] != run[-1].par['frame'] + 1: break
                     run.append(i)
-                q = run if len(run) >= 12 or time.time() - s.first.setdefault(run[0].name, time.time()) > 45 or not s.open['layers'] else []; s.starved |= not q
+                q = run if len(run) >= 12 or time.time() - s.first.setdefault(run[0].name, time.time()) > 45 or not s.open['layers'] + s.open['chairs'] else []; s.starved |= not q
             if not q: continue
             if free - promised - 1200 < mb: s.starved = True; continue
             s.start('cpu', do, q[:many], nice=10, mb=mb); break
@@ -850,11 +895,11 @@ def left_time(f, items, cpus=2, alone=False):
     """Seconds left in each of the three lanes that work side by side, from measured seconds where there are any"""
     un = [i for i in items if not i.done]; E = {k: sum(i.est() for i in un if i.kind == k) for k in STAGES}; T = f.st.work + '/state/turns.jsonl'; L = [json.loads(l) for l in open(T)][-400:] if os.path.exists(T) else []; out = {}
     ids = set(map(id, un)); towns = [t for t in f.towns if any(id(i) in ids for i in t.caps + t.keys)]; E['town'] = sum(t.est() for t in towns if not t.have); load = [q['load'] for q in L if q['do'] == 'views' and q.get('load')]; load = sorted(load)[len(load) // 2] if load else 12
-    big = E['town'] + E['light0'] + E['keys']; big += (len(towns) if alone else math.ceil((E['light0'] + E['keys']) / (TURN - load - 20))) * (load + 12) if big else 0; small = (E['hero'] if not f.hero.done else 0) + E['light'] + E['layers']; small *= 1.06; cpu = sum(E[k] for k in ('frames', 'joins', 'clips')) / max(cpus, 1); end = E['audio'] + E['video']
+    big = E['town'] + E['light0'] + E['keys']; big += (len(towns) if alone else math.ceil((E['light0'] + E['keys']) / (TURN - load - 20))) * (load + 12) if big else 0; small = (E['hero'] if not f.hero.done else 0) + E['light'] + E['layers'] + E['slope'] + E['chairs']; small *= 1.06; cpu = sum(E[k] for k in ('frames', 'joins', 'clips')) / max(cpus, 1); end = E['audio'] + E['video']
     for lane, v in (('big', big), ('small', small)):
         q = [x for x in L if x['lane'] == lane][-30:]; b, w = sum(x['busy'] for x in q), sum(x['wait'] for x in q); out[lane] = (v, v * (1 + w / b) if b > 60 else v)
     out['cpu'] = cpu, cpu; out['end'] = end, end; return out
-def short(s): e = left_time(s.f, s.T, s.a.cpu, s.a.alone); n = {k: (sum(i.done for i in s.T if i.kind == k), sum(i.kind == k for i in s.T)) for k in ('keys', 'layers', 'frames')}; return f"{clock(time.time() - s.t0)}  " + ', '.join(f'{k} {a}/{b}' for k, (a, b) in n.items()) + f"; about {hours(max(e['big'][1], e['small'][1], e['cpu'][1]) + e['end'][1])} to go; {free_mb()} MB free; working on " + (', '.join(f"{j['do']} {j['items'][0].name}" for j in s.jobs.values()) or 'nothing')
+def short(s): e = left_time(s.f, s.T, s.a.cpu, s.a.alone); n = {k: (sum(i.done for i in s.T if i.kind == k), sum(i.kind == k for i in s.T)) for k in ('keys', 'layers', 'chairs', 'frames')}; return f"{clock(time.time() - s.t0)}  " + ', '.join(f'{k} {a}/{b}' for k, (a, b) in n.items() if b) + f"; about {hours(max(e['big'][1], e['small'][1], e['cpu'][1]) + e['end'][1])} to go; {free_mb()} MB free; working on " + (', '.join(f"{j['do']} {j['items'][0].name}" for j in s.jobs.values()) or 'nothing')
 
 # ---------- commands ----------
 def hold(work):
@@ -874,7 +919,7 @@ def make(a, read_only=False):
     if not read_only: write_json(work + '/state/settings.json', cfg)
     now = [f'{work}/state/{q}' for q in os.listdir(work + '/state') if q.startswith('src-') and os.path.exists(f'{work}/state/{q}/ready')] if read_only and running(work) else []; src = snapshot(root, work) if not read_only else now[0] if now else root; st = Store(src, work, read_only); st.set = cfg; f = Film(src, st, cfg); f.choose(a.part, a.only); return f
 def table(f, a):
-    print(f"{f.R.N} sleigh pictures ({f.R.R} ride, {f.R.L} resting loop), {len(f.frames)} finished frames (smoke, cars and snow repeat after {f.cyc} loops), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; at most {f.lim} shopfronts in full detail in one stretch")
+    print(f"{f.R.N} sleigh pictures ({f.R.R} ride, {f.R.L} resting loop), {len(f.frames)} finished frames (smoke, cars and snow repeat after {f.cyc} loops), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; the lift's chairs in {len(f.chairs)} pictures" + (f", {min(f.chairs) / FPS:.1f} to {(max(f.chairs) + 1) / FPS:.1f} s" if f.chairs else '') + f"; at most {f.lim} shopfronts in full detail in one stretch")
     for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), {' '.join(q['parts']) or 'looks at ' + ' '.join(q['blocks'])}{'  (*)' if len(q['parts']) > 2 and 'lincoln' in q['parts'] else ''}")
     if not a.alone and any(len(t.q['parts']) > 2 and 'lincoln' in t.q['parts'] for t in f.towns): print('  (*) too much to build in one turn of 5 minutes (the last stretch took 285 s and was stopped before it was saved, on 4 busy cores): give --alone on a machine that is ours')
 def status(f, a, plan=False):
@@ -897,14 +942,14 @@ def status(f, a, plan=False):
 MB_FRAME = .02      # one encoded picture of 1280x720 with snow: .012 measured on a soft picture, more for a detailed one; the clips themselves count as soon as there are some
 def a_disk(f, I, thin=False):
     """GB still to be written, from the size of what is there"""
-    g = dict( keys=16 * f.W * f.H * f.cfg['key_scale'] ** 2 / 3.69e6, light0=5, light=6, layers=1.1 * f.W * f.H / 921600, life=1, frames=1. * f.W * f.H / 921600)       # measured: layers .5 and 1.1, a soft frame .6
+    g = dict( keys=16 * f.W * f.H * f.cfg['key_scale'] ** 2 / 3.69e6, light0=5, light=6, layers=1.1 * f.W * f.H / 921600, chairs=.3 * f.W * f.H / 921600, life=1, frames=1. * f.W * f.H / 921600)       # measured: layers .5 and 1.1, a soft frame .6
     for k in g:
         q = [sum(v[0] for v in i.side['files'].values()) / 1e6 for i in I if i.kind == k and i.done]
         if q: g[k] = sum(q) / len(q)
     c = [(i.side['files']['.mp4'][0] / 1e6, i.n) for i in f.clips if i.done]; rate = sum(v[0] for v in c) / sum(v[1] for v in c) if c else MB_FRAME * f.W * f.H / 921600
     g['clips'] = rate * sum(i.n for i in f.clips) / len(f.clips); g['video'] = sum(i.side['files']['.mp4'][0] / 1e6 if i.done else rate * i.n for i in f.seq) + f.total / FPS * .032      # the resting loop is in there over and over
     v = {k: sum(g.get(k, 0) for i in I if i.kind == k and not i.done) / 1e3 for k in g}
-    if thin: v['keys'], v['layers'] = min(v['keys'], 1), min(v['layers'], 2)
+    if thin: v['keys'], v['layers'], v['chairs'] = min(v['keys'], 1), min(v['layers'], 2), min(v['chairs'], 1)
     return sum(v.values()) + 2      # and a scene or two
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('command', choices='plan run status verify merge clean selftest _step'.split()); p.add_argument('dirs', nargs='*'); p.add_argument('--alone', action='store_true'); p.add_argument('--thin', action='store_true'); p.add_argument('--part'); p.add_argument('--only'); p.add_argument('--work'); p.add_argument('--project', default=ROOT); p.add_argument('--set', nargs='+', action='extend'); p.add_argument('--out'); p.add_argument('--cpu', type=int, default=max(1, os.cpu_count() // 2), help='frame and clip workers beside the rendering'); p.add_argument('--no-big', action='store_true', help='nothing that needs the render lock'); a = p.parse_args()
@@ -962,6 +1007,15 @@ def merge(a, work):
                 write_json(f'{work}/{k}/{j}', side); n += 1
     mine.save(); print(n, 'items taken,', bad, 'left out because they were incomplete or damaged')
 # ---------- the toy film ----------
+TOY_LIFT = '''from journey import LOOP
+def lift_rope(): l = np.arange(0, 120.1, 5.); return dict(P=np.c_[-9 + 0 * l, 430 + np.abs(l - 60) / 2, 7 + 0 * l], l=l)      # a rope along the street, up and down again; it stands as before after 1.2 s
+def lift_places(t): u = (np.arange(6) * 20 + (t - LOOP[0]) / 1.2 * 20) % 120; R = lift_rope(); return np.stack([np.interp(u, R['l'], R['P'][:, j]) for j in range(3)], 1) - [0, 0, 900 * (t < 1.2)], 0 * u, 0 * u, 0 * u      # not in the picture for the first 1.2 s
+def lift_pose(t):
+    for o in bpy.data.collections['lift_chairs'].objects: o.location = lift_places(t)[0][o['chair']]
+def jumps(col):
+    C = bpy.data.collections.new('lift_chairs'); bpy.context.scene.collection.children.link(C); C.hide_render = True
+    for i in range(6): b = kit.Build(C, 'liftchair'); b.box(-.9, .9, -.4, .4, -2.4, -1.6, kit.glow((.2, .5, 1), 1.5), 0); o = b.finish()[0]; o['chair'] = i; o.rotation_mode = 'QUATERNION'
+'''
 TOY = {
 'journey.py': '''"""Toy route: 12 m along the street, then rest"""
 import numpy as np
@@ -978,7 +1032,7 @@ def sleigh(t): p, l = at(t); return p, 0., 0., 0., l / 2.5, 0.
 def camera(t): p = at(t)[0]; return p + np.array([1.6 + .02 * p[1] - 8.6, -8.5, 3.2]), p + np.array([0, 6., 1.]), 28.
 ''',
 'facade.py': 'class F: lod = 0\n', 'street.py': 'class M:\n    def flush(s, col): pass\nMERGE = M()\n',
-'terrain.py': 'import kit\ndef hill(col): b = kit.Build(col, "ridge"); b.box(-300, 300, 1050, 1100, -5, 60, kit.plain((.3, .35, .5)), 0); b.finish(); x, y = [v.ravel() for v in np.meshgrid(np.arange(-60, 61, 5.), np.arange(320, 561, 5.))]; i = np.arange(49 * 25).reshape(49, 25); mesh(col, "hill", np.c_[x, y, .02 + .01 * np.sin(y / 3)], [np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)], [kit.plain((.8, .84, .95), .8)])\n',
+'terrain.py': 'import kit\n' + TOY_LIFT + 'def hill(col): b = kit.Build(col, "ridge"); b.box(-300, 300, 1050, 1100, -5, 60, kit.plain((.3, .35, .5)), 0); b.finish(); x, y = [v.ravel() for v in np.meshgrid(np.arange(-60, 61, 5.), np.arange(320, 561, 5.))]; i = np.arange(49 * 25).reshape(49, 25); mesh(col, "hill", np.c_[x, y, .02 + .01 * np.sin(y / 3)], [np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)], [kit.plain((.8, .84, .95), .8)])\n',
 'hero.py': '''import bpy, math, kit
 def team(col):
     red = kit.plain((.5, .02, .02)); b = kit.Build(col, 'sleigh'); b.box(-.7, .7, -1, 1, .3, 1.2, red, .03); b.box(-.3, .3, -.4, .2, 1.2, 2.2, red, .03); b.finish(); A = []
@@ -1020,7 +1074,7 @@ def selftest(d, only='all', budget='100000'):
     import random; d = os.path.abspath(d); P = d + '/proj'; B = P + '/blender'; W = d + '/work'; log = lambda *a: print('TEST', *a, flush=True); rows = dict(b900=[('942', -13, 396, 8, (.4, .1, .08)), ('912', -13, 443, 5, (.1, .3, .15)), ('902', -13, 462, 6, (.5, .4, .3)), ('929', 13, 411, 7, (.3, .3, .4)), ('917', 13, 431, 7, (.5, .15, .1)), ('911', 13, 450, 7, (.35, .3, .2)), ('903', 13, 464, 6, (.2, .3, .4))], b800l=[('842', -13, 501, 9, (.45, .2, .1))], b800r=[('843', 13, 505, 9, (.2, .25, .3))], b700=[('744', -13, 614, 9, (.3, .1, .1))], b500=[('644', -13, 300, 9, (.3, .3, .1))])
     if not os.path.exists(d + '/ready'):
         shutil.rmtree(P, ignore_errors=True); os.makedirs(B + '/blocks'); os.makedirs(P + '/scripts'); os.makedirs(P + '/build'); os.symlink(os.path.realpath(ROOT + '/build/assets'), P + '/build/assets')
-        for f in 'film.py lean.py fast.py keys.py warp.py grade.py herolayer.py kit.py village.py'.split() + [f for f in os.listdir(ROOT + '/blender') if f.endswith('.c')]: shutil.copy2(f'{ROOT}/blender/{f}', B)
+        for f in 'film.py lean.py fast.py keys.py warp.py grade.py herolayer.py kit.py village.py liftlayer.py'.split() + [f for f in os.listdir(ROOT + '/blender') if f.endswith('.c')]: shutil.copy2(f'{ROOT}/blender/{f}', B)
         t = open(B + '/film.py').read(); assert "'644': 730" in t; t = t.replace("'644': 730", "'644': 300"); t, k = re.subn(r'(?m)^VIEW = .*$', 'VIEW = dict(lincoln=[(0, 999)], aspen=[(0, .9)], home=[], oldtown=[], valley=[])', t); assert k == 1; open(B + '/film.py', 'w').write(t)      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
         for f, t in TOY.items(): open(f'{B}/{f}', 'w').write(t)
         for n in {a.name for q in ast.walk(ast.parse(open(B + '/film.py').read())) if isinstance(q, ast.ImportFrom) and q.module == 'blocks' for a in q.names}:      # parts of the town the toy knows nothing of: they do nothing
@@ -1059,11 +1113,11 @@ def selftest(d, only='all', budget='100000'):
     if only in ('all', 'module') and 'module' not in note and left() > 0:
         b = state(); edit('blocks/b500.py', r'300, 9, \(.*?\)', '300, 9, (0.9, 0.1, 0.%d)'); r, out, s = run(); n = state(); assert r == 0 and n == b, count(set(n) - set(b)); edit('blocks/valley.py', r'HILLS = \d+', 'HILLS = %d'); r, out, s = run(); assert r == 0 and state() == b, 'a quarter that is not in the picture'; log('changed a house that is never in the picture, and a quarter of the town that no stretch sees: nothing was made again')
         edit('blocks/b800r.py', r'505, 9, \(.*?\)', '505, 9, (0.7, 0.1, 0.%d)'); r, out, s = run(); n = state(); assert r == 0, out[-5:]; assert set(n) - set(b); log(f'changed a house that is seen from everywhere, {s:.0f} s: made again', count(set(n) - set(b)))
-        b = n; edit('grade.py', r'2 \*\* [.\d]+', '2 ** .7%d'); r, out, s = run(); n = state(); assert r == 0, out[-5:]; c = count(set(n) - set(b)); assert c.get('frames') and not set(c) & {'town', 'keys', 'light', 'layers', 'hero'}, c; log(f'changed the grading, {s:.0f} s: made again', c); done('module')
+        b = n; edit('grade.py', r'2 \*\* [.\d]+', '2 ** .7%d'); r, out, s = run(); n = state(); assert r == 0, out[-5:]; c = count(set(n) - set(b)); assert c.get('frames') and not set(c) & {'town', 'keys', 'light', 'layers', 'hero', 'slope', 'chairs'}, c; log(f'changed the grading, {s:.0f} s: made again', c); done('module')
     if only in ('all', 'damage') and 'damage' not in note and left() > 0:
         r, out, s = run(); assert r == 0, out[-5:]; q = len(state()); v = subprocess.run(cmd('clean'), env=env, capture_output=True, text=True).stdout.strip(); b = state(); r, out, s = run(); assert r == 0 and state() == b, 'clean took something that is needed'; log(f'clean: {q - len(b)} of {q} items were of earlier versions, {v}; the film is still complete')
         pick = lambda k, e: sorted(f'{W}/{k}/{f}' for f in os.listdir(f'{W}/{k}') if f.endswith(e)); hurt = {}
-        for k, e, how in (('keys', '.exr', 'flip'), ('layers', '_hero.exr', 'cut'), ('frames', '.png', 'flip'), ('clips', '.mp4', 'gone'), ('light', '.npz', 'cut')):
+        for k, e, how in (('keys', '.exr', 'flip'), ('layers', '_hero.exr', 'cut'), ('chairs', '_lift.exr', 'cut'), ('frames', '.png', 'flip'), ('clips', '.mp4', 'gone'), ('light', '.npz', 'cut')):
             p = pick(k, e); j = read_json(W + '/state/settings.json'); p = p[len(p) // 2]; q = open(p, 'rb').read(); hurt[k] = os.path.basename(p)
             if how == 'gone': os.remove(p)
             else: open(p, 'wb').write(q[:len(q) // 2] if how == 'cut' else q[:len(q) // 2] + bytes([q[len(q) // 2] ^ 255]) + q[len(q) // 2 + 1:])
@@ -1078,7 +1132,7 @@ def selftest(d, only='all', budget='100000'):
         b = state(M); r, out, s = run(M); n = state(M); assert r == 0, out[-5:]; import numpy as np; from PIL import Image; A, C = shot(), shot(M); common = [k for k in A if k in C]; e = [np.abs(np.asarray(Image.open(A[k]), 'f4') - np.asarray(Image.open(C[k]), 'f4')) for k in common[::7]]
         log(f'folders copied together, {s:.0f} s more: made', count(set(n) - set(b)), f'; {len(common)} frames, against the single machine: mean difference {np.mean([v.mean() for v in e]):.3f}, largest {max(v.max() for v in e):.0f} of 255'); assert max(v.max() for v in e) < 60 and max(v.mean() for v in e) < .1, 'the same frame comes out differently on another machine or in another turn'; done('parts')
     if only in ('all', 'thin') and 'thin' not in note and left() > 0:
-        files = lambda k: len([f for f in os.listdir(f'{W}/{k}') if f.endswith('.exr')]); r, out, s = run(W, '--thin'); b = state(); assert r == 0 and not files('keys') and not files('layers'), out[-5:]; r, out, s = run(); assert r == 0 and {k: v for k, v in state().items()} == b, out[-5:]
+        files = lambda k: len([f for f in os.listdir(f'{W}/{k}') if f.endswith('.exr')]); r, out, s = run(W, '--thin'); b = state(); assert r == 0 and not files('keys') and not files('layers') and not files('chairs'), out[-5:]; r, out, s = run(); assert r == 0 and {k: v for k, v in state().items()} == b, out[-5:]
         p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); [os.remove(p[i]) for i in (20, 70)]; r, out, s = run(W, '--thin'); n = state(); assert r == 0 and set(n) == set(b), out[-5:]; log(f'--thin threw away all key and sleigh pictures and the film stayed finished; two lost frames, {s:.0f} s: made again', count([k for k in n if n[k] != b[k]])); done('thin')
     if only in ('all', 'copied') and 'copied' not in note and left() > 0:      # a work folder that comes from another place and another processor
         r, out, s = run(); d2 = [f'{W}/state/{f}' for f in os.listdir(W + '/state') if f.startswith('src-')]; assert r == 0 and len(d2) == 1, out[-5:]; b = state(); q = d2[0]; open(q + '/build/warp.so', 'w').write('not for this processor'); open(q + '/ready', 'w').write('elsewhere')

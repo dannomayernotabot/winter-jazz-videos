@@ -45,7 +45,7 @@ def chooser(p):
         elif os.environ.get('FILM_WINDOW'): s.targets = set(above([c for _, _, q in pieces(s) for c in q]))
     return choose
 def plan(s, n):
-    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'frames', 'clips')))
+    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'chairs', 'frames', 'clips')))
 def pack(s, p, out):
     T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
     assert not os.path.exists(out) or not os.listdir(out), f'{out} is not empty'; os.makedirs(f'{out}/deps'); [shutil.copy2(f'{W}/deps/{q}', f'{out}/deps/{q}') for q in os.listdir(W + '/deps')]; shutil.copy2(W + '/state/settings.json', out + '/settings.json')
