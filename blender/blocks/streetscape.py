@@ -69,7 +69,7 @@ def layout():
             bad = lambda s, g: any(q == sd and abs(s - p) < 3.2 + g for q, p in SHELTER) or any(q == sd and p < s < e for q, p, e in NOTREE) or any(q == sd and abs(s - p) < 1.5 + g for q, p in POLES); s = c0 + 18.5 + r.random() * 2
             while s < c1 - 15:
                 l = min(ls, key=lambda q: abs(q - s)); s += 0 if abs(l - s) > 2.3 else 2.4 - (s - l)
-                if not bad(s, 1.2): T.append((s, sd, r.randrange(4), r.random() < .5, r.uniform(.88, 1.08)))
+                if not bad(s, 1.2): v = r.randrange(4); T.append((s, sd, (v + 1 + len(T) % 3) % 4 if T and T[-1][1:3] == (sd, v) else v, r.random() < .5, r.uniform(.88, 1.08)))
                 u = s + r.uniform(3.2, 4.4)
                 if r.random() < .5 and not bad(u, 1) and min(abs(q - u) for q in ls) > 3.4: B.append((u, sd))
                 s += r.uniform(8.2, 10.2)

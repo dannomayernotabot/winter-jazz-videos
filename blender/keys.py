@@ -19,7 +19,16 @@ def shoot(S, cam, path, spp=4, scale=2., noise=.03):
     import fast; fast.far_bulbs([r[3] for r in cam['M'][:3]])
     C = S.cycles; o = S.camera; o.matrix_world = Matrix(cam['M']); o.data.lens = cam['lens']; o.data.dof.use_dof = False; S.view_layers[0].use_pass_z = True; S.render.resolution_x, S.render.resolution_y, S.render.resolution_percentage = round(cam['W'] * scale), round(cam['H'] * scale), 100; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'
     C.samples, C.use_denoising, C.use_adaptive_sampling, C.adaptive_threshold, im.color_depth, im.exr_codec = spp, True, True, noise, '16', 'DWAA'
-    S.render.filepath = os.path.abspath(path); import bpy; bpy.ops.render.render(write_still=True)
+    import bpy; r = S.render; w, hh = r.resolution_x, r.resolution_y; n = math.ceil(w * hh / 2.2e6)
+    if n < 2: r.filepath = os.path.abspath(path); bpy.ops.render.render(write_still=True); return
+    # a large key in strips that overlap by 64 rows: cleaning a whole 3840x2160 picture at once took 12 GB, four strips take 9.5 GB in the same time
+    import warp, OpenEXR; lap = 32; cut = [round(hh * i / n) for i in range(n + 1)]; C_, D_, u = np.zeros((hh, w, 3), 'f4'), np.empty((hh, w), 'f4'), np.zeros((hh, 1, 1), 'f4'); r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x = 0, 1
+    try:
+        for i in range(n):
+            a, b = max(cut[i] - lap, 0), min(cut[i + 1] + lap, hh); r.border_min_y, r.border_max_y = 1 - b / hh, 1 - a / hh; q = f'{os.path.abspath(path)}.{i}.exr'; r.filepath = q; bpy.ops.render.render(write_still=True); e = warp.exr(q); os.remove(q); y = np.arange(a, b); assert e['Depth'].shape == (b - a, w), (e['Depth'].shape, a, b)
+            k = np.minimum(1 if a == 0 else np.clip((y - a + .5) / (2 * lap), 0, 1), 1 if b == hh else np.clip((b - y - .5) / (2 * lap), 0, 1)) * np.ones(b - a, 'f4'); C_[a:b] += e['Combined'][..., :3] * k[:, None, None]; u[a:b] += k[:, None, None]; D_[cut[i]:cut[i + 1]] = e['Depth'][cut[i] - a:cut[i + 1] - a]; del e
+    finally: r.use_border = r.use_crop_to_border = False
+    OpenEXR.File({'compression': OpenEXR.DWAA_COMPRESSION, 'type': OpenEXR.scanlineimage}, {**{'Combined.' + c: (C_ / u)[..., i].astype('f2') for i, c in enumerate('RGB')}, 'Depth.V': D_}).write(os.path.abspath(path))
 def hide_sleigh():
     import bpy
     for n in ('hero', 'Hero'):
