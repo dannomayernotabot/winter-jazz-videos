@@ -2,7 +2,7 @@
 
 M is the number of the machine, P its part of 24; both are in the message that started the session. The machine is its own (4 cores, about 14 GB).
 
-1. SET UP: run scripts/setup_machine.sh in the background and wait for it. Then "python3 scripts/film_part.py check" must say exactly: programs 38 files 752ed4bb776e, town 10 files f23cec6697f6, assets 378 files abdbc9f97142, all ea0e22bc9915. If one line differs, do not render; tell me which. Change nothing in blender/ or scripts/ (the code "all" would change and your part could not be joined).
+1. SET UP: run scripts/setup_machine.sh in the background and wait for it. Then "python3 scripts/film_part.py check" must say exactly: programs 38 files b5fa21513178, town 10 files f23cec6697f6, assets 378 files abdbc9f97142, all cbf4156e5e88. If one line differs, do not render; tell me which. Change nothing in blender/ or scripts/ (the code "all" would change and your part could not be joined).
 
 2. RENDER, in the background (a background command may live 2 hours at most: timeout 7200000, then start it again; everything finished stays valid, stop and start as you like with SIGINT, best just after a key picture is finished, i.e. a new .json in build/film/keys):
    NORMAL:  python3 scripts/film_part.py run P/24 --work build/film --alone --set size=1920x1080 crf=21 clip=120
@@ -19,3 +19,5 @@ M is the number of the machine, P its part of 24; both are in the message that s
 MESSAGES to me (send_message to @parent), short and plain: the check line when you start the render; after the first round the seconds per key / sleigh picture / frame and the hours left; anything that is wrong; the end. No other messages. If the machine was restarted, start the same command again.
 
 RULES: commit and push ONLY to your branch. No pull request. The repository is public: never write a house number, or anything about people living or staying anywhere, into code, commits or file names. No model names in commits (attribution lines as your setup asks). Report failures honestly, with numbers.
+
+VERSIONS that may be joined together (compared piece by piece; what one of them changes is found by the fingerprints): FILM_CODES=ea0e22bc9915,df7a34a4e2a9,cbf4156e5e88. The second one changes only the sleigh pictures 1632 to 1799 and 3732 to 3931, the third also 503 to 651.
