@@ -1,6 +1,6 @@
 # Howelsen Hill: comparison and correction
 
-Base: `a1cee4c`. Only `blender/terrain.py` changes (`terrain.diff`). Coordinates: s along Lincoln, d across it towards the hill, z above the 8th Street sidewalk datum, all in metres.
+Base: `d65ab6a`. Only `blender/terrain.py` changes (complete file, and `terrain.diff` against that commit). Coordinates: s along Lincoln, d across it towards the hill, z above the 8th Street sidewalk datum, all in metres.
 
 **No photograph was compared.** None could be opened from this environment (list at the end). The check uses measured and mapped data instead: USGS lidar with a 1 m grid, OpenStreetMap objects, the January satellite image already in the project, and short text facts from web search results. Positions are therefore well founded. Appearance (colours, building shapes, lamps) is not.
 
@@ -17,6 +17,8 @@ Base: `a1cee4c`. Only `blender/terrain.py` changes (`terrain.diff`). Coordinates
 | Ground at the jumps | up to about 4 m off, landings blurred | lidar | lidar heights every 4 m, stored in the file (2.7 kB), faded out at the rim |
 | Carpets | missing | two mapped carpets | added |
 | Lodge | no rear wing | mapped outline has one | wing added |
+| Inruns | raised wooden ramps | lidar: all five are graded ground, level across; the big three fall steadily at 32 to 35 degrees | shaped ground with a snow track, low boards and light strings |
+| Light on the jumps | dark beside the ski face | - | even soft light, strongest on the landings, fading into outrun and forest |
 | Judges' tower | wooden look | text source: steel tower, 1975 | grey steel colours, same mapped position |
 | Light masts | some would stand in the corrected landings | no data | moved between the lanes, three added for the HS127 |
 
@@ -38,7 +40,7 @@ Derived by me:
 Still a guess:
 - lanes of HS45 and HS30
 - all light masts: number, place, height, colour
-- inrun construction, side boards, light strings, start houses (sources call it a natural hillside complex, so the raised wooden inruns may be too much)
+- side boards, light strings and start huts of the inruns. The lidar shows bare ground, so a structure standing on it would not appear there
 - floors and windows of the judges' tower, look of the lodge
 - number and spacing of chairs, height of towers and ropes
 - species of the leafless trees
@@ -54,19 +56,24 @@ Still a guess:
 - Mapped near the rodeo ground: a horse rental yard at s 758-828, d 405-453, parking at s 758-880, d 376-411, a round building at (732, 410).
 - The river and the rodeo ring were not checked.
 
-## Checks
+## Light on the jumps
 
-- `testdrive.py` on a full film scene, steps of 0.25 s. 215 to 262 s: 178 positions, no problems. 182 to 215 s, on the same scene: `SUMMARY 137 positions, up to 1646476 triangles at a time; no problems`
-- That scene was built before one last fix, the roof winding of the new lodge wing. Nothing else changed after it.
-- Closest approach from 140 to 280 s, calculated: chairlift 11.7 m to the sleigh and 14.9 m to the camera, Poma 15.5 m and 11.7 m, light masts 19.0 m and 17.1 m.
-- Memory while rendering frame 6660: 4.85 GB, before 4.81 GB. Scene after building: 3.80 GB, before 3.84 GB. Render time 74 s, before 78 s (16 samples).
+Rows of soft lamps 34 m above the ground, 18 m apart, so that the pools run together. The masts at the jumps are only visible, they do not light. The lit blocks of `d65ab6a` in the lamp heads are kept.
+
+Brightness (0 to 255) in a view from the air: ski face 187 to 190; landings HS127 185 to 195, HS100 186, HS75 185, small ones 177; outrun 175; between the landings 138; forest edge 123. The HS127 row was then lowered by 9 % to keep it under the ski face. That last step was not measured again.
+
+## Checks, on a new full film scene for 180 to 262 s
+
+- `testdrive.py`, steps of 0.25 s: `SUMMARY 323 positions, up to 1674398 triangles at a time; no problems`
+- Sleigh tracks on the crest: 16.0 m from the centre line of the chairlift at the nearest point on the map, 45.3 m from the Poma. They do not touch.
+- Blinking, pictures 4608 to 4612 (192 s): 38 lamp heads tracked. All that are in plain view keep their peak brightness within 12 of 255 from picture to picture. The larger changes belong to lamps hidden behind the sleigh or forest. The glow of small lamps varies, mostly by less than 25 %. The thin light strings along the inruns shimmer a little at 12 samples.
+- Render time about 95 s per picture (12 samples), up to 7.8 GB with the scene kept in memory between pictures. Single pictures needed 4.85 GB in the first round; not measured again.
 
 ## Pictures
 
-All 1280x720.
-- `resting_before.png`, `resting_after.png`: frame 6660, full film scene, graded, 16 samples.
-- `face_before.png`, `face_after.png`: the face from the air, terrain only, `look_terrain.py`, 14 samples.
-- `climb_190s_before.png`, `climb_190s_after.png`: film camera at 190 s, terrain only. This is where the jumps, lodge and lift show best in the film.
+- `climb_190s.png`, `climb_205s.png`, `resting_277s.png` (frame 6660): film scene, graded, 1280x720.
+- `blink_192s/`: the five neighbouring pictures.
+- `face.png`: the face from the air, terrain only.
 
 ## Sources
 
@@ -81,7 +88,9 @@ All 1280x720.
 | [Chairlift update](https://sswsc.org/news-blog/clubnews/newchairliftupdate1) | Steamboat Springs Winter Sports Club | not stated | search excerpt only |
 | [History of Howelsen Hill](https://www.steamboatchamber.com/blog/post/the-history-of-howelsen-hill/) | Steamboat Springs Chamber | all rights reserved | page read; no layout facts |
 
-`CREDITS.md` should gain a line for the USGS lidar. I did not edit it.
+Line for `CREDITS.md` (not edited):
+
+> Ground heights at the Howelsen Hill ski jumps: USGS 3D Elevation Program, 1 m elevation model, project CO_CONMGaps_D24, tile x34y449, public domain, https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_CONMGaps_D24/TIFF/USGS_1M_13_x34y449_CO_CONMGaps_D24.tif
 
 Not usable from here:
 - answered "too many requests" three times, then left alone: commons.wikimedia.org
