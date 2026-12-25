@@ -1,7 +1,7 @@
 """Real land around Lincoln Avenue: Howelsen Hill with its lit runs and ski jumps, the Yampa, the rest of town, Mt. Werner.
 x = d (metres right of the Lincoln centreline), y = s (metres along it), z = elevation - 2048.2.
 hill(col) forest(col) lights(col) jumps(col) river(col) town(col, exclude=()) mountains(col); Z(s) = street height; H(s, d) = finished ground height."""
-import bpy, math, os, sys, random, functools, numpy as np
+import bpy, math, os, sys, random, functools, zlib, base64, numpy as np
 from mathutils import Vector, Matrix
 from mathutils.geometry import tessellate_polygon
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, maximum_filter
@@ -51,8 +51,11 @@ def field():
     for (s0, d0), (s1, d1), zz in bridges():   # road embankments up to the bridge ends
         t = ((S - s0) * (s1 - s0) + (D - d0) * (d1 - d0)) / math.hypot(s1 - s0, d1 - d0) ** 2; L = math.hypot(s1 - s0, d1 - d0); off = np.abs((S - s0) * (d1 - d0) - (D - d0) * (s1 - s0)) / L; o = np.maximum(-t, t - 1) * L; k = ss(off, 13, 7) * ss(o, 45, 0) * (o > -8); h = h * (1 - k) + np.maximum(h, zz) * k
     q, zw = rivdist(S, D); bank = zw + .2 + .5 * np.maximum(q, 0) + .4 * np.exp(-((q - 4) / 2.) ** 2); h = np.where(q < 14, np.where(q > 0, np.minimum(np.maximum(h, zw + .75 * ss(q, 0, 4)), bank), zw - 1. * ss(-q, 0, 3)), h)
-    for a, wd, _, prof in jump_specs():        # shaped landing hills
-        A = resample(a, 1.)[0]; T = cKDTree(A); r, i = T.query(np.stack([S, D], -1)); k = ss(r, wd * 1.9, wd * .9); m = k > 0; h[m] = h[m] * (1 - k[m]) + prof(A[i[m], 1]) * k[m]
+    z, w = jumpland(S, D); h = h * (1 - w) + z * w
+    for a, wd, _, prof, *_ in jump_specs():    # shaped landing hills
+        A = resample(a, 1.)[0]; T = cKDTree(A); r, i = T.query(np.stack([S, D], -1)); k = ss(r, wd + 3.5, wd); m = k > 0; h[m] = h[m] * (1 - k[m]) + prof(A[i[m], 1]) * k[m]
+    for q, half, zi in inruns():               # graded inruns, level across
+        r, i = cKDTree(q).query(np.stack([S, D], -1)); k = ss(r, half + 3.2, half + .6); m = k > 0; h[m] = h[m] * (1 - k[m]) + zi[i[m]] * k[m]
     return h
 AVE = (330., 1000., -72., 74.)      # stretch covered by blocks/streetscape.ground
 def H(s, d, under=False):
@@ -73,12 +76,25 @@ def bridges():
     for b in out:
         if all(math.hypot(b[0][0] - c[0][0], b[0][1] - c[0][1]) > 25 and math.hypot(b[0][0] - c[1][0], b[0][1] - c[1][1]) > 25 for c in u): u.append(b)
     return u
+# Shape of the ski jump complex, measured: USGS 3DEP 1 m lidar (CO_CONMGaps_D24, public domain), every 4 m from s 396, d 428, in decimetres.
+JZ = 'c-nPXZIko14FoA!@?GxwG|5aSeV@+sTl)WhSCjO4IZGl+EEXhXJEyTurX>ml7mEeHm#H2zKC@h8!N-mjpKCi_>hUJu)#J5Zz1HJRev&`SkM;OT{#vj8DSxZiKg)mQ-|{c{hx}dsf^j?lNxrX7T<UwWNIfS}-Sws)_56YJRzD&|OFe7-OX7bC*4c=ElQ#Z%<xi#dKVj_9Z}nr>Hur?lqmJbIJ>xmM@~6xPmwL{UIJ1pr-cjmP_E+l1N9=chcY%dESf2*_5`O6;@y+hE`F)m~eubrOi+?`XUoIl_z(fzGI=0s1!d2$>{)7?xcBtE&2K(%{9rK3W-Fxvpoxa6-(#hj{_2~!ZDC!>E>f2_##s18LGweQe0*)?NW#-s{Ic+UFEp@L7JYSlnMY|QTvuUs_oiGrd?l_P-$6mc^2-{)TQZ3E!q3yoeVDnt?&ZQ#z+N_>1N1>krv%7{T?QH9?RUF#A*LS+x8Y}ClEb6{GaOEgZ@}Xa<XLtBd+G^d-Qe(ty%)sciUWE@PdM!1S#2X5tN*D)84!w_?H0*oqazY#)JbV_PcLCxq*l)Ac?%nD=7kVhuU*_oxM&|0%MLc3My;$g>13M7DIJj>`W8cS^9wW+Q&^e>1W83d=9?P&K!3xLbO*i@@<M*9$mc`FD_gcAahW#;`ngzath2C(irWTd{Okmg7vXd(UBa<Y?uC$qhU6j1ER=d7bOU>RzX53-Onu%(~b*_8=cG|Pd8GW}svWo^I6huK9IBMrQgio5+JZf@_Ghd}gfv-(9kUaqf-|GI~z)sFIQ@d}ccjoHRE9O^?HD{uB!|a0CIcRI(%p!lob%F1U>+C7Z7>C9>1bCWgjq{DodjM;W;u*fPv9Dl!f2I&Efp67SKH(h;*WR&VcWvO&jGgp%_o$MAhZJ}`fXoAyCgxPnDfazZ-@mCNY25z=OQrtyE7qK7iCrDcJ@)=r`2*&%933%};NPj{j~(~#^k%`DRmTiz>-iu$-O`En&CD({4$pNvBF5*5I1$`s-uN$fV`6+qoVZ<Uwba?-N*o9GP1xzoQ6&@htXH%&-Z>Bthq@xkE#H}6-8ToZq+IWG$G(<VH|C`bECg2wGtEWb!TJlBO1Mrx%tyglnK>get25WZJ+~FT5J8TMY0weQ6<LC<gt=#oRbj^Sxm^!sBE!e0ic^c#E21uubCs3^cHOTY;YZ8#%E-82SEMmYFi5b4`!_fHl~^floeLt`5gu$DS}k<ZS~<#QegTh7h|Qh+<X$lQH_V$)3M6xvdk&XDXN}p*cX}c3I-X0*d!>3Qi$`R5)OYlk`o>R0aZ%H=9+@kZ*4{AEbAHit4oVMk71<!pxgmAMn>>Pg+#N)El28IdF5DS;lYG`6sLpN1SM0sx!0<0kId+64IV<IesWEd#WbKUa8Eapm@)!8U_R}nMZSIVs)KIbC&bO|beP<IfZ5b*P)l<EG$GS_~`!i>rRdTxXrAV+tFn*8Dp67iPUs}%VsEK()bNoit=TBa!NPM>U>VsIFYJTd^XMg9ljJUW*Y=Vlj+`fQw-PVm6c?Xjzc;q+WBQv@)ES<?3v%FFrj7mfv>WpWWK8|SHQ_mt9Z}6zPHfAv9+^7hxZj0=_AtwiG9?;lVWVs7$ePxt7JCAk*F30Q9i=kagQ+uAxgy>(Pffu}GYk6=}M}yK<=NON=kE#OfKF9PGsDD9p3ToO>H$VF9oK@Uo2X%5+%dW>KXypYlGJ^qJCkZpBJz<sIJ1oA{Z#UK`H_Us34)iK&MYdmQt<Ao&Chkh;8PcR_h{#l-OAn2@T96H<7E3ePW@>o)P>YNIRqHlt_#GM9tiEAiTmxPin}*A4^<`nbuu9~hZfSa8P(9VsI;hxm@_T3C%&e8gRjOg(SE#&FtC2qf5oY5~Hjj6>a!9NJd_|7?wdFw7`-($OmAgFj9zvgwk@$=yO2c-B*84?YpgTj)CV24z#Jtt>4K>@>iiXIUR%^YSkeN<AH&)AM_K&Ng=T-FDLRy@brYtk^%+79td)%uTkHHBUcCA*<z;cqPIX_fRJ65#&@61?9dY>W`px=>Y?5b$1XgnJoR7jyq9czVb>D?UfOPDtPtQ&r@s^r2w$Y80Pjw)^Jjy&JTvCq`^JT&(?0~PJMuQT6*|E^*EZr7O`^XQIBf36BTlQkybB%d<-?{oTnFJ$EU@qZuhjByN|7+0SQIsC@`J-||v?Cc9!+`pk_NbDy%R?-8ncYDSz$%y2!=02~cw9Ks9eH|5nGwsCg)K?Yef?hopb}8OvCJ&guJ>ohJ$0$v|o6F^i<$B6){_Pn0madFvRxO6T71>i;wIi)2oq>^0tj=9a73725m?^TVv>sJDWvemnpQEPlyK=|1DP6B}V;{dGUmlD-_wo%YaA95&c2CaSnVO>SHk4tOdnS91?dWX^c*ZNzy;UU9l`&3wVYeZ-UUHUD(+kz@Jm71Lbhj}NpJ1DFM`hI7sy)L-UFq3#ZdHsneb95U{T_PgAo~ZK3bKA=;jW1Dg9?f2E&2r!8PS#UoPY4Vv&Ini5NC8gSN15pigM*ts1pti-BvVu2j5UvIkuf0t`gZv+0jdP{l(rt_PVmPecd$=y~^n4*<2HS>36SWqM1GKsm-UX*0yR}#8E=mMz!d<bJm$eBtMDgF;+6MGxjvnz(N~GbJI^7`pXAdu-6x<b>9zmq4ri?2s&w7>ln<E?t1W}vX{ZPBfIAz-lHz}*!A3<hfHt3Tx6n6b7K^d=saYiewL`}3VSvqwrqv}2e&Y4^Z'
+@once
+def _jz(): return np.cumsum(np.cumsum(np.frombuffer(zlib.decompress(base64.b85decode(JZ)), '<i2').reshape(40, 84), 0), 1) / 10.
+def jumpland(s, d):
+    """Lidar height around the jumps and how much it counts (0..1, fading out at the rim of the patch)."""
+    s, d = np.broadcast_arrays(np.asarray(s, float), np.asarray(d, float)); z = map_coordinates(_jz(), [np.atleast_1d(s - 396) / 4, np.atleast_1d(d - 428) / 4], order=1, mode='nearest').reshape(s.shape); return z, ss(np.minimum(np.minimum(s - 396, 552 - s), np.minimum(d - 428, 760 - d)), 0, 18)
 @once
 def jump_specs():
-    """(landing line, half width, take-off d, profile z(d)) for the HS127 and the HS75, following the real slope."""
+    """(landing line, half width, take-off d, profile z(d), inrun top (s, d), inrun half width, K-point distance on the map). HS127, HS100, HS75 as the lidar shows them, HS100 and HS75 also mapped in OpenStreetMap; the exact lanes of HS45 and HS30 are a guess on the small hill the lidar shows there."""
     out = []
-    for ln, wd, lip in (([(470, 592), (477, 467), (480, 401)], 11, 597), ([(452, 562), (462, 470), (468, 417)], 8, 566)):
-        d = np.arange(400, 680, 1.); a = np.array(ln, float); s = np.interp(d, a[::-1, 1], a[::-1, 0]); z = gaussian_filter1d(near(s, d), 5); out.append((a, wd, lip, functools.partial(np.interp, xp=d, fp=z)))
+    for ln, wd, lip, top, half, k in (([(496, 652), (503, 540), (507, 467), (510, 401)], 13, 652, (492, 736), 2.1, 98), ([(470, 592), (477, 467), (480, 401)], 8, 594, (466, 665), 2., 78), ([(453, 555), (462, 470), (468, 417)], 7, 556, (446, 613), 1.7, 59), ([(441, 527), (444, 480), (446, 440)], 4, 527, (438, 566), 1.3, 36), ([(430, 500), (431, 470), (434, 446)], 3, 500, (428, 528), 1.1, 24)):
+        d = np.arange(400, 680, 1.); a = np.array(ln, float); s = np.interp(d, a[::-1, 1], a[::-1, 0]); z, w = jumpland(s, d); z = gaussian_filter1d(near(s, d) * (1 - w) + z * w, 2.5); out.append((a, wd, lip, functools.partial(np.interp, xp=d, fp=z), top, half, k))
+    return out
+@once
+def inruns():
+    """(points from take-off to top, half width, height): in the lidar all five inruns are benches cut or filled into the hill, level across, the big ones at 32 to 35 degrees before they flatten towards the take-off."""
+    out = []
+    for ln, wd, lip, prof, top, half, k in jump_specs(): q = resample([ln[0], top], 1.)[0]; out.append((q, half, gaussian_filter1d(jumpland(q[:, 0], q[:, 1])[0], 1.5, mode='nearest')))
     return out
 
 # ---- masks --------------------------------------------------------------------------------------------------------
@@ -127,7 +143,8 @@ def runs():
     for r, q in lines('land', ('downhill',)):
         if r['name'] and not r['name'].startswith('Emerald'): q = resample(gaussian_filter1d(resample(q, 4)[0], 2, axis=0, mode='nearest'), 3)[0]; v = np.gradient(q, axis=0); P.append(q); V.append(v / np.maximum(1e-6, np.hypot(*v.T))[:, None])
     return np.concatenate(P), np.concatenate(V)
-LIFT = ((600., 463.), (581., 780.))
+# Lifts as mapped in OpenStreetMap: the Barrows triple chair with its towers, the Schnackenberg Poma (really ends at (600, 826); cut short here because the sleigh lands there) and two carpets.
+LIFT = ((698., 443.), (689., 511.), (680., 578.), (671., 650.), (655., 767.), (649., 818.), (643., 859.)); POMA = ((535., 451.), (590., 766.)); CARPETS = (((431., 445.), (412., 559.)), ((447., 417.), (433., 422.)))
 FACE = np.array([(500, 455), (742, 448), (728, 560), (708, 640), (676, 770), (640, 838), (598, 832), (597, 700), (594, 622), (520, 592), (498, 560)], float)
 def inside(poly, s, d):
     s, d = np.asarray(s, float), np.asarray(d, float); c = np.zeros(s.shape, bool)
@@ -138,7 +155,7 @@ def facemask(): s = np.arange(S0, S1 + 1, HS); d = np.arange(D0, D1 + 1, HS); re
 def groom(s, d):
     """Groomed 0..1, distance across the groomer's track and distance along it."""
     P, V = runs(); r, i = cKDTree(P).query(np.stack([s, d], -1)); e = np.stack([s, d], -1) - P[i]; ac = e[..., 0] * -V[i, 1] + e[..., 1] * V[i, 0]; al = i * 3. + e[..., 0] * V[i, 0] + e[..., 1] * V[i, 1]; g = ss(r, 13, 9); f = map_coordinates(facemask(), [np.atleast_1d(np.asarray(s, float) - S0) / HS, np.atleast_1d(np.asarray(d, float) - D0) / HS], order=1, mode='nearest').reshape(np.shape(s)); j = np.zeros_like(g)
-    for a, wd, _, _ in jump_specs(): j = np.maximum(j, ss(cKDTree(resample(a, 2)[0]).query(np.stack([s, d], -1))[0], wd + 4, wd))
+    for a, wd, *_ in jump_specs(): j = np.maximum(j, ss(cKDTree(resample(a, 2)[0]).query(np.stack([s, d], -1))[0], wd + 4, wd))
     return np.maximum(np.maximum(g, f), j * .999), np.where((f > .02) | (j > .5), s + .13 * d, ac), np.where((f > .02) | (j > .5), d, al)
 @once
 def woods():
@@ -264,7 +281,7 @@ def gattr(S, D):
 def hill(col):
     d = np.unique(np.r_[60, 66, 73, 74.1, np.arange(77, 108, 3), np.arange(108, 204, 1.5), np.arange(204, 1150.1, 2.5), 1150]); return sheet(col, 'hill', np.arange(100, 1250.1, 2.5), d, snowfield(), attrs=gattr)
 def clear(s, d):
-    P = np.r_[np.array([p[:2] for p in poles()]), resample(LIFT, 4)[0]]; I = np.r_[resample([(466, 672), (470, 592)], 3)[0], resample([(446, 620), (453, 555)], 3)[0]]; return (groom(s, d)[0] < .15) & (cKDTree(I).query(np.stack([s, d], -1))[0] > 13) & (at(rasters()[2], s, d) < .3) & (cKDTree(P).query(np.stack([s, d], -1))[0] > 8)
+    P = np.r_[np.array([p[:2] for p in poles()]), resample(LIFT, 4)[0], resample(POMA, 4)[0], *[resample(c, 4)[0] for c in CARPETS]]; I = np.concatenate([resample([e[4], e[0][0]], 3)[0] for e in jump_specs()]); return (groom(s, d)[0] < .15) & (cKDTree(I).query(np.stack([s, d], -1))[0] > 13) & (at(rasters()[2], s, d) < .3) & (cKDTree(P).query(np.stack([s, d], -1))[0] > 8)
 def forest(col):
     """Conifers where the satellite sees them, thin aspens at the edges, cottonwoods along the Yampa."""
     s, d, R = jitter(S0 + 20, S1 - 20, 215, D1 - 5, 3.6, 1); w = map_coordinates(woods(), [(s - S0) / HS, (d - D0) / HS], order=1); k = (R.random(len(s)) < w * .95) & clear(s, d); s, d, w = s[k], d[k], w[k]; h = (8 + 9 * R.random(len(s)) ** 1.2) * (.72 + .4 * w); scatter(col, 'fir', 'spruce', np.c_[d, s, H(s, d) - .1], h, 14.); n = len(s)
@@ -273,11 +290,13 @@ def forest(col):
     c = R.random(len(s)) < .8; scatter(col, 'cot', 'cotton', np.c_[d, s, H(s, d) - .1][c], R.uniform(6, 15, c.sum()), 13., 4); scatter(col, 'rfir', 'spruce', np.c_[d, s, H(s, d) - .1][~c], R.uniform(5, 11, (~c).sum()), 14., 5); return n + len(s)
 def poles():
     """Floodlight poles: (s, d, aim s, aim d, real light?)."""
-    P = [(s, d, s - 62 + max(0, d - 640) * .06, d + 8, 30000) for s, d in ((706, 455), (714, 500), (712, 545), (706, 590), (696, 635), (688, 680), (678, 725), (667, 770), (655, 812))] + [(s, d, s + 44, d + 10, 24000) for s, d in ((583, 475), (581, 520), (579, 565), (577, 610), (576, 655), (575, 700), (574, 745), (573, 788))] + [(520, 470, 552, 480, 14000), (520, 530, 550, 540, 14000), (524, 590, 552, 598, 12000), (770, 440, 735, 470, 0)]
-    P += [(495, 440, 476, 452, 9000), (494, 480, 474, 492, 9000), (492, 520, 471, 528, 9000), (489, 560, 468, 566, 9000), (483, 600, 468, 606, 6000), (479, 640, 467, 645, 4000), (440, 470, 460, 478, 9000), (434, 515, 457, 520, 9000), (432, 566, 452, 570, 6000)]
+    P = [(s, d, s - 62 + max(0, d - 640) * .06, d + 8, 30000) for s, d in ((706, 455), (714, 500), (712, 545), (706, 590), (696, 635), (688, 680), (678, 725), (668, 770), (664, 812))] + [(s, d, s + 44, d + 10, 24000) for s, d in ((583, 475), (581, 520), (579, 565), (577, 610), (578, 655), (572, 700), (573, 745), (573, 788))] + [(520, 470, 552, 480, 0), (520, 530, 550, 540, 0), (524, 590, 552, 598, 0), (770, 440, 735, 470, 0)]
+    P += [(492, 440, 476, 452, 0), (489, 480, 474, 492, 0), (487, 520, 471, 528, 0), (484, 560, 468, 566, 0), (483, 600, 468, 606, 0), (479, 640, 467, 645, 0), (437, 466, 460, 478, 0), (435, 515, 457, 520, 0), (432, 566, 452, 570, 0), (522, 505, 504, 513, 0), (520, 558, 502, 566, 0), (517, 612, 499, 618, 0)]
     q = next(q for r, q in lines('land', ('downhill',)) if r['name'] == 'Mile Run'); q, t = resample(q, 1); v = np.gradient(q, axis=0)
     for i in range(70, len(q) - 20, 52): n = np.array([-v[i, 1], v[i, 0]]) / np.hypot(*v[i]); c = q[i] + n * 12; P.append((*c, *(q[min(len(q) - 1, i + 14)]), 11000))
     return P
+# Light over the jumps: lines (s, d) along which soft lamps hang, and their strength; the masts there are only seen.
+JUMPLIGHT = (([(492, 436), (487, 520), (484, 600), (490, 668)], 4200), ([(453, 440), (450, 500), (447, 560), (453, 618)], 3800), ([(522, 450), (520, 540), (517, 640)], 4600), ([(428, 446), (425, 520)], 2200))
 def lights(col, power=1.):
     """Night skiing: masts with warm-white floods along the face, the jumps and Mile Run. One real spot per mast."""
     B = Quads(); g = (.12, .11, .10); n = 0; ps = poles()
@@ -286,45 +305,94 @@ def lights(col, power=1.):
     for row in (ps[:9], ps[9:17]):          # the two mast lines of the open face: the light is spread along the line, high and wide, so the pools run into one another instead of scalloping
         q, t = resample([p[:2] for p in row], 20.); T = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array([p[:2] for p in row]), axis=0).T))]; f = lambda k: np.interp(t, T, [p[k] for p in row])
         for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, a, b, float(H(s, d)) + 34., w * len(row) / len(q), 140); n += 1
+    for ln, w in JUMPLIGHT:                 # the same for the landings, fading out at both ends
+        q, u = resample(ln, 18.); u = u / u[-1]
+        for (s, d), x in zip(q, u): spot(s, d, s, d + 4, float(H(s, d)) + 34., w * (.3 + .7 * float(ss(x, 0, .45) * ss(x, 1.05, .75))), 140); n += 1
     for i, (s, d, a, b, real) in enumerate(ps):
         z = float(H(s, d)); t = z + 14.5; v = np.array([b - d, a - s]); v = v / np.hypot(*v); w = np.array([-v[1], v[0]]); B.beam((d, s, z - 1), (d, s, t), .13, g); B.beam((d - w[0] * 1.5, s - w[1] * 1.5, t - .3), (d + w[0] * 1.5, s + w[1] * 1.5, t - .3), .06, g)
         for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
         if real and i > 16: spot(s + v[1] * .6, d + v[0] * .6, a, b, t + 7., real); n += 1
     B.done(col, 'masts', townmat(), False); return n
+CHAIRS, STEP = 60, 10                     # chairs on the rope; places each moves on during the resting shot, so that its last picture is its first
+@functools.lru_cache(None)
+def lift_rope():
+    """The chairlift's rope as one closed line P (x, y, z): up on one side, round the top wheel, down on the other, round the bottom wheel; l = length along it.
+    Also where the towers stand along it (at) and what jumps() needs to build them."""
+    ts, td = np.array(LIFT).T; n = len(ts); (sa, da), (sb, db) = LIFT[0], LIFT[-1]; t = (td - da) / (db - da); g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]])
+    k = [round(w) for w in np.diff(td)]; fr = np.r_[np.concatenate([i + np.arange(m) / m for i, m in enumerate(k)]), n - 1]; at = np.r_[0, np.cumsum(k)]; zz = np.interp(fr, np.arange(n), tz) - np.diff(td)[np.minimum(fr.astype(int), n - 2)] * .018 * np.sin(PI * (fr % 1)); cd, cs = np.interp(fr, np.arange(n), td), np.interp(fr, np.arange(n), ts); zz = gaussian_filter1d(np.maximum(zz, H(cs, cd) + 4.2), 1.3, mode='nearest')      # a point every metre, rounded over the towers as the row of wheels there does
+    side = lambda o: np.c_[cd + px[0] * o, cs + px[1] * o, zz]; a = np.linspace(0, PI, 25)[1:-1, None]; turn = lambda d, s, z, o: np.c_[np.array([d, s]) + gau * o * (px * np.cos(a) + lx * np.sin(a)), np.full(len(a), z)]
+    P = np.r_[side(gau), turn(db, sb, zz[-1], 1), side(-gau)[::-1], turn(da, sa, zz[0], -1), side(gau)[:1]]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; m = len(cd); return dict(ts=ts, td=td, g=g, tz=tz, lx=lx, px=px, gau=gau, n=n, P=P, l=l, at=np.sort(np.r_[l[at[1:-1]], l[(2 * m + len(a) - 1) - at[1:-1]]]))
+def chairmat():
+    """Paint that travels with the chair: nothing in it depends on the place in the world."""
+    return mat('chairmat', lambda N: N.out(haze(N, principled(N, Base_Color=N.attr('c').outputs['Color'], Roughness=.6, Specular_IOR_Level=.35))))
+def lift_chairs():
+    """Collection 'lift_chairs': CHAIRS triple chairs, copies of three meshes (bare seat, thin snow, deep snow). It is hidden from renders, so every picture
+    of the still town is without them; liftlayer.py draws them. A chair's own axes: grip at 0, y = the way it travels and faces, x = its right."""
+    C = bpy.data.collections.get('lift_chairs') or bpy.data.collections.new('lift_chairs')
+    if C.name not in bpy.context.scene.collection.children: bpy.context.scene.collection.children.link(C)
+    C.hide_render = True; steel, dark, pad = (.20, .21, .22), (.05, .05, .055), (.035, .06, .05); w = .88; M = []
+    for sn in (0, .05, .11):
+        B = Quads(); line = lambda q, r, c: [B.beam(a, b, r, c) for a, b in zip(q[:-1], q[1:])]; B.box((-.05, -.14, -.06), (.1, 0, 0), (0, .28, 0), (0, 0, .13), dark)
+        line([(-.02, 0, 0), (-.20, 0, -.10), (-.22, 0, -.55), (0, 0, -.92), (0, 0, -1.62)], .038, steel); line([(-w, -.16, -2.74), (-w, -.10, -1.78), (-w + .14, -.05, -1.62), (w - .14, -.05, -1.62), (w, -.10, -1.78), (w, -.16, -2.74)], .030, steel)
+        B.box((-w, -.16, -2.80), (2 * w, 0, 0), (0, .56, .05), (0, 0, .08), pad); B.box((-w, -.24, -2.66), (2 * w, 0, 0), (0, .06, .01), (0, -.13, .46), pad); [B.beam((x, -.16, -2.76), (x, -.36, -2.22), .022, steel) for x in (-w / 3, w / 3)]
+        line([(-w + .05, -.13, -2.15), (-w + .05, -.50, -1.86), (w - .05, -.50, -1.86), (w - .05, -.13, -2.15)], .02, steel)      # the safety bar, swung up behind
+        if sn: B.box((-w + .04, -.12, -2.73), (2 * w - .08, 0, 0), (0, .47, .045), (0, 0, sn), SNOWC); B.box((-w + .02, -.39, -2.205), (2 * w - .04, 0, 0), (0, .10, 0), (0, 0, sn * .7), SNOWC); B.box((-w + .16, -.085, -1.59), (2 * w - .32, 0, 0), (0, .07, 0), (0, 0, sn * .5), SNOWC)
+        B.done(C, f'liftchair{len(M)}', chairmat()); o = C.objects[-1]; M.append(o.data); bpy.data.objects.remove(o)
+    for i in range(CHAIRS): o = bpy.data.objects.new(f'liftchair.{i:02d}', M[(2, 1, 2, 0, 2, 1, 1, 2, 0, 1)[i % STEP]]); o.rotation_mode = 'QUATERNION'; o['chair'] = i; C.objects.link(o)      # the pattern repeats every STEP chairs, like everything that tells two chairs apart
+    lift_pose(0.)
+def lift_places(t):
+    """Where all chairs are at film second t: place of the grip, heading, sideways sway, nod (radians). The picture at t and at t + 60 is the same: every chair stands where the
+    one STEP places ahead stood, and what differs between chairs depends on i % STEP. 15.0 m apart, 2.5 m/s, one every 6 s."""
+    from journey import LOOP
+    T = 60.; R = lift_rope(); P, l = R['P'], R['l']; k = (t - LOOP[0]) / T; gap = l[-1] / CHAIRS; v = STEP * gap / T; i = np.arange(CHAIRS); u = (i + STEP * k) % CHAIRS * gap; p = np.stack([np.interp(u, l, P[:, j]) for j in range(3)], 1)
+    f = np.stack([np.interp((u + .4) % l[-1], l, P[:, j]) - np.interp((u - .4) % l[-1], l, P[:, j]) for j in (0, 1)], 1); r = np.random.default_rng(4).uniform(0, 2 * PI, (3, STEP))[:, i % STEP]; w = 2 * PI * k
+    x = (u[:, None] - R['at'][None]) % l[-1]; bump = (np.exp(-x / (4.5 * v)) * np.sin(2 * PI * x / (3.3 * v))).sum(1)      # a push at every tower that dies away behind it
+    return p, np.arctan2(-f[:, 0], f[:, 1]), np.radians(.45 * np.sin(17 * w + r[0]) + .3 * np.sin(20 * w + r[1])), np.radians(.25 * np.sin(18 * w + r[2]) + 1.3 * bump)
+def lift_pose(t):
+    """Puts all chairs where they are at film second t; they hang plumb but for a slight sway."""
+    from mathutils import Matrix
+    p, yaw, sway, nod = lift_places(t)
+    for o in bpy.data.collections['lift_chairs'].objects:
+        i = o['chair']; q = (Matrix.Rotation(yaw[i], 3, 'Z') @ Matrix.Rotation(nod[i], 3, 'X') @ Matrix.Rotation(sway[i], 3, 'Y')).to_quaternion(); q.make_compatible(o.rotation_quaternion); o.location = p[i]; o.rotation_quaternion = q
 def jumps(col):
-    """Both big ski jumps with inrun, take-off and start house, judges' tower, Howelsen Lodge and the chairlift."""
+    """The five ski jumps with inrun, take-off and start house, judges' tower, Howelsen Lodge, chairlift, Poma and carpets."""
     B = Quads(); wood, dark, pale, steel = (.16, .095, .055), (.05, .038, .03), (.42, .33, .24), (.16, .17, .18)
-    for (ln, wd, lip, prof), top, half in zip(jump_specs(), ((466, 668), (446, 616)), (2.1, 1.7)):
-        s0 = float(np.interp(lip, ln[::-1, 1], ln[::-1, 0])) if lip < ln[0, 1] else ln[0, 0]; n = 46; d = np.linspace(lip - 2, top[1], n); s = np.interp(d, (lip, top[1]), (s0, top[0])); g = H(s, d); t = (d - lip) / (top[1] - lip); z = gaussian_filter1d(g, 3, mode='nearest') + 1.3 + 2.1 * np.exp(-np.maximum(t, 0) / .12) + 3.6 * ss(t, .55, 1); z[:4] = z[3] - .11 * (np.arange(3, -1, -1)) * (d[1] - d[0]); L = np.c_[d, s - half, z]; R_ = np.c_[d, s + half, z]
+    for ln, wd, lip, prof, top, half, kp in jump_specs():
+        big = kp > 50
+        n = 46; d = np.linspace(lip - 2, top[1], n); s = np.interp(d, (lip, top[1]), (ln[0, 0], top[0])); z = H(s, d) + .32; z[:3] = z[2] - .19 * (np.arange(2, -1, -1)) * (d[1] - d[0]); L = np.c_[d, s - half, z]; R_ = np.c_[d, s + half, z]
         q = lambda a, b, c, e: np.stack([a, b, c, e], 1); up = np.array([0, 0, 1.]); B.add(q(L[:-1], L[1:], R_[1:], R_[:-1])[:, ::-1], SNOWC); B.add(q(L[:-1] - up * .35, L[1:] - up * .35, R_[1:] - up * .35, R_[:-1] - up * .35), wood)
-        for E, o in ((L, -1), (R_, 1)):                          # side boards, snow-capped, with a string of lights
-            y = np.array([0, o * .12, 0]); B.add(q(E[:-1] - up * .4, E[1:] - up * .4, E[1:] + up * .62, E[:-1] + up * .62), pale); B.add(q(E[:-1] + y - up * .4, E[1:] + y - up * .4, E[1:] + y + up * .62, E[:-1] + y + up * .62)[:, ::-1], wood); B.add(q(E[:-1] + up * .62 - y * .3, E[1:] + up * .62 - y * .3, E[1:] + y * 1.3 + up * .62, E[:-1] + y * 1.3 + up * .62)[:, ::-o], SNOWC)
-            for i in range(0, n, 3): e = E[i] + y; f = H(e[1], e[0]); B.beam((e[0], e[1], float(f) - 1), e, .09, dark); i + 3 < n and B.beam((e[0], e[1], float(f)), E[i + 3] + y - up * .3, .05, dark)
-            for i in range(n - 1): p = (E[i] + E[i + 1]) / 2 + y * 1.2 + up * .45; B.box(p - .05, (.1, 0, 0), (0, .1, 0), (0, 0, .1), (1, .8, .5), 14.)
+        for E, o in ((L, -1), (R_, 1)):                          # low side boards standing on the ground, snow-capped, with a string of lights
+            y = np.array([0, o * .1, 0]); B.add(q(E[:-1] - up * .7, E[1:] - up * .7, E[1:] + up * .38, E[:-1] + up * .38), pale); B.add(q(E[:-1] + y - up * .7, E[1:] + y - up * .7, E[1:] + y + up * .38, E[:-1] + y + up * .38)[:, ::-1], wood); B.add(q(E[:-1] + up * .38 - y * .3, E[1:] + up * .38 - y * .3, E[1:] + y * 1.3 + up * .38, E[:-1] + y * 1.3 + up * .38)[:, ::-o], SNOWC)
+            for i in range(n - 1): p = (E[i] + E[i + 1]) / 2 + y * 1.4 + up * .3; B.box(p - .05, (.1, 0, 0), (0, .1, 0), (0, 0, .1), (1, .8, .5), 14.)
         for k in (-.55, .55): c = np.c_[d, s + k, z + .02]; w = np.array([0, .09, 0]); B.add(q(c[:-1] - w, c[1:] - w, c[1:] + w, c[:-1] + w)[:, ::-1], (.55, .66, .85))   # iced inrun grooves
         e = np.array([lip - 2, s[0], z[0]]); g0 = float(H(s[0], lip - 2)); B.box((lip - 1.8, s[0] - half - .1, g0 - 1), (1.6, 0, 0), (0, 2 * half + .2, 0), (0, 0, z[0] - .36 - g0 + 1), wood)
-        td, ts, tz = top[1], top[0], z[-1]; gt = float(H(ts, td + 3)); hh = 3.2       # start house on legs
-        for a in (0, 4.6):
-            for b in (-half - .8, half + .8): B.beam((td + a, ts + b, gt - 3), (td + a, ts + b, tz), .16, dark)
-        B.box((td, ts - half - 1.2, tz - .3), (5, 0, 0), (0, 2 * half + 2.4, 0), (0, 0, .3), wood, top=SNOWC); B.box((td + 2, ts - half - 1, tz), (3, 0, 0), (0, 2 * half + 2, 0), (0, 0, hh), wood, top=SNOWC); B.add([[(td + 1.97, ts + b * .8 + .5, tz + z_), (td + 1.97, ts + b * .8 - .5, tz + z_), (td + 1.97, ts + b * .8 - .5, tz + z_ + 1.1), (td + 1.97, ts + b * .8 + .5, tz + z_ + 1.1)] for b in (-1.6, 0, 1.6) for z_ in (1.3,)], (1, .66, .33), 3.2, True); B.box((td + 1.5, ts - half - 1.5, tz + hh), (4, 0, 0), (0, 2 * half + 3, 0), (0, 0, .35), SNOWC)
-        for i in range(12): k = i / 12; B.box((td + 5 + i * .8, ts + half + .2, gt - 1 + (tz - gt + 1) * (1 - k) - .2), (.8, 0, 0), (0, 1.1, 0), (0, 0, .12), wood, top=SNOWC)
-        for dd, cc in ((lip - 62, (.03, .10, .5)), (lip - 78, (.03, .10, .5)), (lip - 92, (.6, .03, .02)), (lip - 104, (.02, .07, .03))):   # hill lines and pine-twig marks across the landing
-            ds = np.linspace(-wd * .8, wd * .8, 25); sc = float(np.interp(dd, ln[::-1, 1], ln[::-1, 0])) + ds; a = np.c_[np.full(25, dd - .25), sc, H(sc, dd - .25) + .12]; b = np.c_[np.full(25, dd + .25), sc, H(sc, dd + .25) + .12]; B.add(q(a[:-1], b[:-1], b[1:], a[1:]), cc)
+        for dd, cc in ((lip - .63 * kp, (.03, .10, .5)), (lip - .8 * kp, (.03, .10, .5)), (lip - .94 * kp, (.6, .03, .02)), (lip - 1.06 * kp, (.02, .07, .03))):   # hill lines and pine-twig marks across the landing
+            ds = np.linspace(-wd * .8, wd * .8, 25); sc = float(np.interp(dd, ln[::-1, 1], ln[::-1, 0])) + ds; a = np.c_[np.full(25, dd - .25), sc, H(sc, dd - .25) + .2]; b = np.c_[np.full(25, dd + .25), sc, H(sc, dd + .25) + .2]; B.add(q(a[:-1], b[:-1], b[1:], a[1:]), cc)
+        if not big: continue
+        td, ts = top[1], top[0] + half + 1.2; g0 = float(np.min(H([ts, ts + 3], [td - 3, td])))       # a small start hut beside the top of the track, on the ground
+        B.box((td - 3, ts, g0 - .5), (3.4, 0, 0), (0, 3, 0), (0, 0, 3.2), wood); B.add([[(td - 3.03, ts + 2.2, g0 + 1.1), (td - 3.03, ts + .8, g0 + 1.1), (td - 3.03, ts + .8, g0 + 2.1), (td - 3.03, ts + 2.2, g0 + 2.1)]], (1, .66, .33), 3.2, True); B.box((td - 3.5, ts - .4, g0 + 2.7), (4.4, 0, 0), (0, 3.8, 0), (0, 0, .4), SNOWC)
     # judges' tower on its real footprint between the two hills
     s, d = 443.5, 545.; g = float(H(s, d)); fl = 3.; X, Y = np.array([7.4, 0, 0]), np.array([0, 4.6, 0]); w = lambda *q: B.add([q], (1, .72, .42), 2.6, True)
     for k in range(4):
-        z0 = g + 1.5 + k * fl; B.box((d, s, z0), X, Y, (0, 0, fl - .25), (.17, .11, .07) if k % 2 else (.12, .15, .13)); B.box((d - .5, s - .5, z0 + fl - .25), X + (1, 0, 0), Y + (0, 1, 0), (0, 0, .25), pale, top=SNOWC); lo, hi = z0 + .95, z0 + 2.3; [w((d + .6 + i * 2.3 + 1.7, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, hi), (d + .6 + i * 2.3 + 1.7, s + 4.63, hi)) for i in range(3)]; [w((d - .03, s + 2.1 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, hi), (d - .03, s + 2.1 + i * 2.1, hi)) for i in range(2)]
+        z0 = g + 1.5 + k * fl; B.box((d, s, z0), X, Y, (0, 0, fl - .25), (.20, .21, .22) if k % 2 else (.13, .15, .16)); B.box((d - .5, s - .5, z0 + fl - .25), X + (1, 0, 0), Y + (0, 1, 0), (0, 0, .25), pale, top=SNOWC); lo, hi = z0 + .95, z0 + 2.3; [w((d + .6 + i * 2.3 + 1.7, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, hi), (d + .6 + i * 2.3 + 1.7, s + 4.63, hi)) for i in range(3)]; [w((d - .03, s + 2.1 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, hi), (d - .03, s + 2.1 + i * 2.1, hi)) for i in range(2)]
     B.box((d, s, g - 2), X, Y, (0, 0, 3.6), dark)
     lodge(B)
-    # chairlift: bull wheels, towers, two ropes, chairs going up and coming down
-    (sa, da), (sb, db) = LIFT; n = 9; t = np.linspace(0, 1, n); ts, td = sa + (sb - sa) * t, da + (db - da) * t; g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]]); q = np.linspace(0, 1, 97); zz = np.interp(q, t, tz) - 1.3 * np.sin(PI * ((q * (n - 1)) % 1)); cd, cs = da + (db - da) * q, sa + (sb - sa) * q; zz = np.maximum(zz, H(cs, cd) + 4.2)
+    # chairlift: bull wheels, towers and rope; the chairs are things of their own, see lift_chairs
+    R = lift_rope(); ts, td, g, tz, lx, px, gau, n = (R[k] for k in ('ts', 'td', 'g', 'tz', 'lx', 'px', 'gau', 'n'))
     for i in range(1, n - 1): B.beam((td[i], ts[i], g[i] - 1), (td[i], ts[i], tz[i] + .6), .28, steel); B.beam((td[i] - px[0] * 3.1, ts[i] - px[1] * 3.1, tz[i] + .35), (td[i] + px[0] * 3.1, ts[i] + px[1] * 3.1, tz[i] + .35), .15, steel, top=SNOWC); [B.beam((td[i] + px[0] * k - lx[0] * 1.3, ts[i] + px[1] * k - lx[1] * 1.3, tz[i] + .1), (td[i] + px[0] * k + lx[0] * 1.3, ts[i] + px[1] * k + lx[1] * 1.3, tz[i] + .1), .13, dark) for k in (-gau, gau)]
-    for k in (-gau, gau):
-        for i in range(96): B.beam((cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]), (cd[i + 1] + px[0] * k, cs[i + 1] + px[1] * k, zz[i + 1]), .035, dark)
-        for i in range(2, 95, 4):
-            i = i + (k > 0) * 2; c = np.array([cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]]); l3, p3 = np.r_[lx, 0], np.r_[px, 0]; f = l3 * (1 if k > 0 else -1); B.beam(c, c - up * 2., .035, steel); B.beam(c - up * 2. - p3 * .85, c - up * 2. + p3 * .85, .035, steel); [B.beam(c - up * 2. + p3 * e, c - up * 2.75 + p3 * e, .03, steel) for e in (-.85, .85)]; r = c - up * 2.75; B.beam(r - p3 * .85, r + p3 * .85, .06, dark); B.box(r - p3 * .85 - (0 if k > 0 else 1) * l3 * .5, l3 * .5, p3 * 1.7, up * .07, dark, top=SNOWC); B.beam(r - f * .05 - p3 * .85 + up * .45, r - f * .05 + p3 * .85 + up * .45, .05, dark)
-    for (s, d), sg in ((LIFT[0], -1), (LIFT[1], 1)): g0 = float(H(s, d)); a = 2 * PI * np.arange(16) / 16; r = np.c_[d + 2.6 * np.cos(a), s + 2.6 * np.sin(a), np.full(16, g0 + 4.4)]; r2 = np.roll(r, -1, 0); B.add(q_(r, r2, r2 + up * .3, r + up * .3), steel); B.beam((d, s, g0 - 1), (d, s, g0 + 5.2), .4, steel); B.box((d - 3, s - 1.6, g0 + 5), (6, 0, 0), (0, 3.2, 0), (0, 0, 1.4), (.05, .10, .08), top=SNOWC); B.box((d + sg * 7 - 1.6, s - 6, g0 - 1), (3.2, 0, 0), (0, 3, 0), (0, 0, 3.6), wood, top=SNOWC); B.add([[(d + sg * 7 - 1.63, s - 3.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 2.1), (d + sg * 7 - 1.63, s - 3.5, g0 + 2.1)]], (1, .7, .4), 3., True)
-    B.done(col, 'jumps', townmat()); return len(B.v)
+    [B.beam(a, b, .035, dark) for a, b in zip(R['P'][:-1], R['P'][1:])]
+    for (s, d), sg in ((LIFT[0], -1), (LIFT[-1], 1)): g0 = float(H(s, d)); a = 2 * PI * np.arange(16) / 16; r = np.c_[d + 2.6 * np.cos(a), s + 2.6 * np.sin(a), np.full(16, g0 + 4.4)]; r2 = np.roll(r, -1, 0); B.add(q_(r, r2, r2 + up * .3, r + up * .3), steel); B.beam((d, s, g0 - 1), (d, s, g0 + 5.2), .4, steel); B.box((d - 3, s - 1.6, g0 + 5), (6, 0, 0), (0, 3.2, 0), (0, 0, 1.4), (.05, .10, .08), top=SNOWC); B.box((d + sg * 7 - 1.6, s - 6, g0 - 1), (3.2, 0, 0), (0, 3, 0), (0, 0, 3.6), wood, top=SNOWC); B.add([[(d + sg * 7 - 1.63, s - 3.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 2.1), (d + sg * 7 - 1.63, s - 3.5, g0 + 2.1)]], (1, .7, .4), 3., True)
+    # Poma: single posts with a crossarm, two ropes, sticks with a platter on the way up
+    a, b = np.array(POMA); L = math.hypot(*(b - a)); v = (b - a) / L; w = np.array([v[1], -v[0]]); f = lambda x, o: a + v * x + w * o; m = 9; X = np.linspace(0, L, m); zt = np.array([float(H(*f(x, 0))) for x in X]) + np.r_[3.6, np.full(m - 2, 6.2), 3.6]; P3 = lambda x, o, z: (f(x, o)[1], f(x, o)[0], z); hz = lambda x: float(np.interp(x, X, zt) - .7 * math.sin(PI * ((x / L * (m - 1)) % 1)))
+    for x, z in zip(X, zt): B.beam(P3(x, 0, z - 7.4), P3(x, 0, z), .13, steel); B.beam(P3(x, -.9, z), P3(x, .9, z), .07, steel, top=SNOWC)
+    for o in (-.8, .8):
+        x = np.linspace(0, L, 65); [B.beam(P3(p, o, hz(p)), P3(e, o, hz(e)), .025, dark) for p, e in zip(x[:-1], x[1:])]
+        for p in np.arange(9, L - 6, 13): z = hz(p); B.beam(P3(p, o, z), P3(p - 1., o, z - 2.3), .025, steel); B.box(np.array(P3(p - 1., o, z - 2.4)) - .16, (.32, 0, 0), (0, .32, 0), (0, 0, .06), dark)
+    s, d = POMA[0]; g0 = float(H(s, d)); B.box((d - 6, s - 1.5, g0 - 1), (3, 0, 0), (0, 3, 0), (0, 0, 3.5), wood, top=SNOWC)
+    for (s0, d0), (s1, d1) in CARPETS:                       # carpets: a dark belt between two low snow-dusted side boards
+        q = resample([(s0, d0), (s1, d1)], 4)[0]; u = np.array([s1 - s0, d1 - d0]) / math.hypot(s1 - s0, d1 - d0); w = np.array([-u[1], u[0]]); z = H(q[:, 0], q[:, 1]) + .22; e = [np.c_[(q + w * o)[:, ::-1], z] for o in (-.45, .45)]; A = q_(e[0][:-1], e[0][1:], e[1][1:], e[1][:-1]); A = A if np.cross(A[0, 1] - A[0, 0], A[0, 2] - A[0, 0])[2] > 0 else A[:, ::-1]; B.add(A, (.07, .07, .08))
+        for y in e: [B.beam(p - up * .25, r - up * .25, .13, steel, top=SNOWC) for p, r in zip(y[:-1], y[1:])]
+    B.done(col, 'jumps', townmat()); lift_chairs(); return len(B.v)
 q_ = lambda a, b, c, e: np.stack([a, b, c, e], 1)
 def gable(B, P, X, Y, w, l, z0, e, r, wall, over=.6, thick=.32, bulbs=None):
     """Pitched, snow-covered roof on a w x l box whose corner is P (x, y); X across, Y along the ridge (unit vectors)."""
@@ -342,20 +410,30 @@ def windows(B, a, b, z0, z1, R, on=.6, storefront=False, floor=3.1):
     """Rows of windows on the wall from a to b (x, y), seen from its right-hand side."""
     a, b = np.asarray(a, float), np.asarray(b, float); L = np.hypot(*(b - a))
     if L < 2.2: return
-    v = (b - a) / L; n = np.array([v[1], -v[0]]) * .04; fl = max(1, int((z1 - z0 + .4) / floor)); nw = max(1, int(L / (3.4 if not storefront else 3.8)))
-    for k in range(fl):
-        shop = storefront and k == 0; w, hgt, zz = (2.7, 2.1, .55) if shop else (1.25, 1.45, .95)
+    st = R.__dict__.get('house')            # one household: its panes, how far apart, how warm and how bright its lamps are, how many rooms are in use
+    if st is None: W = random.Random(repr((round(a[0], 1), round(a[1], 1)))); st = R.house = dict(R=W, pane=W.choice(((1.25, 1.45, .95), (.9, 1.5, .9), (1.7, 1.25, 1.05), (2.2, 1.5, .8), (1.0, 1.0, 1.3), (1.1, 1.8, .6))), gap=W.uniform(2.9, 5.2), hue=W.choice(((1, .56, .24), (1, .62, .31), (1, .68, .40), (1, .76, .52), (1, .86, .68), (.94, .93, .90))), power=W.uniform(.6, 1.5), use=W.choice((.12, .5, .8, 1.0, 1.25, 1.5)))
+    W = st['R']; v = (b - a) / L; n = np.array([v[1], -v[0]]) * .04; fl = max(1, int((z1 - z0 + .4) / floor)); nw = max(1, int(L / (3.4 if not storefront else 3.8)))
+    for k in range(fl):                     # the draws that R made here before, so that everything else about the houses stays as it was
         for i in range(nw):
-            c = a + v * L * (i + .5) / nw + n; z = z0 + k * floor + zz; lit = R.random() < (on + .3 if shop else on)
-            if not shop and R.random() < .12: continue
-            cc = R.choice(((1, .60, .28), (1, .66, .36), (1, .74, .48), (1, .54, .22))) if lit else (.02, .03, .05); p, q = c - v * w / 2, c + v * w / 2; m = n * .4; fr = .11; B.add([[(*(p - v * fr - m), z - fr), (*(q + v * fr - m), z - fr), (*(q + v * fr - m), z + hgt + fr), (*(p - v * fr - m), z + hgt + fr)]], (.5, .49, .47)); B.add([[(*p, z), (*q, z), (*q, z + hgt), (*p, z + hgt)]], cc, R.uniform(.8, 2.7) * (1.2 if shop else 1) if lit else 0, True)
+            lit = R.random() < (on + .3 if storefront and k == 0 else on)
+            if not (storefront and k == 0) and R.random() < .12: continue
+            lit and (R.choice((0, 1, 2, 3)), R.uniform(.8, 2.7))
+    for k in range(fl):
+        shop = storefront and k == 0; w, hgt, zz = (2.7, 2.1, .55) if shop else st['pane']; m_ = max(1, int(L / (3.8 if shop else max(st['gap'], w + 1.1)))); hgt = min(hgt, max(.8, z1 - z0 - k * floor - zz - .25)); same = W.random() < .5; room = 0
+        for i in range(m_):
+            u = (i + .5) / m_ + (0 if shop else W.uniform(-.12, .12) / m_); c = a + v * L * u + n; z = z0 + k * floor + zz; room = room if i and W.random() < .45 else W.random(); lit = room < (min(on + .2, .95) if shop else on * st['use'])
+            if not shop and W.random() < .15: continue
+            t = W.random(); cc, pw = ((.50, .64, 1.), W.uniform(.25, .7)) if t < .05 and not shop else (st['hue'] if same or t < .7 else W.choice(((1, .60, .28), (1, .74, .48), (1, .88, .72))), st['power'] * (W.uniform(.9, 1.9) if t < .55 else W.uniform(.22, .8)) * (1.35 if shop else 1)); cc = cc if lit else (.02, .03, .05)      # a television, a lamp, or light from the next room
+            p, q = c - v * w / 2, c + v * w / 2; m = n * .4; fr = .11; B.add([[(*(p - v * fr - m), z - fr), (*(q + v * fr - m), z - fr), (*(q + v * fr - m), z + hgt + fr), (*(p - v * fr - m), z + hgt + fr)]], (.5, .49, .47)); B.add([[(*p, z), (*q, z), (*q, z + hgt), (*p, z + hgt)]], cc, pw if lit else 0, True)
 def lodge(B):
     """Howelsen Lodge: long log building under a big snowy gable, glass towards the hill, deck and lit eaves."""
     R = random.Random(8); s0, s1, d0, d1 = 562., 592., 412., 428.; g = float(np.min(H([s0, s1, s0, s1], [d0, d0, d1, d1]))) - .3; log = (.20, .105, .05); z0, e, r = g, g + 6.4, g + 10.6; c = [(d0, s0), (d1, s0), (d1, s1), (d0, s1)]
     for a, b in zip(c, c[1:] + c[:1]): B.add([[(*a, z0 - 1), (*b, z0 - 1), (*b, e), (*a, e)]], log); windows(B, a, b, z0 + .3, e, R, .9, True)
     gable(B, (d0, s0), (1, 0), (0, 1), d1 - d0, s1 - s0, z0, e, r, log, 1.3, .5, WHITE)
     gable(B, (d0 - 3, 581.), (0, -1), (1, 0), 9, 12, z0, e, r - .4, log, .9, .45, WHITE); B.box((d0 - 2.8, 572.2, z0 - 1), (3, 0, 0), (0, 8.6, 0), (0, 0, e - z0 + 1), log); windows(B, (d0 - 2.8, 580.8), (d0 - 2.8, 572.2), z0 + .3, e + 1, R, 1., True)
-    B.box((d1, s0, z0 - 1), (7, 0, 0), (0, s1 - s0, 0), (0, 0, 1.6), (.14, .09, .06), top=SNOWC); B.beam((d0 + 4, s0 + 6, r - 2), (d0 + 4, s0 + 6, r + 1.6), .6, (.2, .16, .13), top=SNOWC)
+    gable(B, (d1 - 1, 591.5), (0, -1), (1, 0), 14, 20, z0, e, r - .9, log, .9, .45, WHITE); q = [(d1, 577.5), (d1 + 19, 577.5), (d1 + 19, 591.5), (d1, 591.5)]      # rear wing, as in the mapped footprint
+    for a, b in zip(q, q[1:]): B.add([[(*a, z0 - 1), (*b, z0 - 1), (*b, e), (*a, e)]], log); windows(B, a, b, z0 + .3, e, R, .9, True)
+    B.box((d1, s0, z0 - 1), (7, 0, 0), (0, 15, 0), (0, 0, 1.6), (.14, .09, .06), top=SNOWC); B.beam((d0 + 4, s0 + 6, r - 2), (d0 + 4, s0 + 6, r + 1.6), .6, (.2, .16, .13), top=SNOWC)
 
 # ---- the river ----------------------------------------------------------------------------------------------------
 def water():
@@ -480,14 +558,15 @@ def visible(S, D, h, lift=12.):
 def landmat():
     def f(N):
         g = N.n('NewGeometry').outputs['Position']; p = N.n('SeparateXYZ', Vector=g); uv = N.n('CombineXYZ', X=N.n('MapRange', {'clamp': False}, i0=p.outputs[0], i1=E0, i2=E1).outputs[0], Y=N.n('MapRange', {'clamp': False}, i0=p.outputs[1], i1=M0, i2=M1).outputs[0]); _, _, fo, br, li = cover(); t = N.n('SeparateColor', i0=N.n('TexImage', {'image': picture('landmap', np.stack([fo, li, br], -1)), 'extension': 'EXTEND'}, Vector=uv).outputs[0]); fr, lt, bw = t.outputs
-        k = N.step(N.m('ADD', fr, N.m('MULTIPLY', N.m('SUBTRACT', N.noise(.06, 4, .7, g), .5), .9)), .42, .72); c = N.mix(N.step(N.noise(.004, 5, .6, g), .3, .7), (.76, .82, .92, 1), (.86, .9, .965, 1)); c = N.mix(N.m('MULTIPLY', k, N.m('SUBTRACT', .88, N.m('MULTIPLY', bw, .34))), c, N.mix(bw, (.024, .026, .032, 1), (.10, .078, .066, 1))); b = principled(N, Base_Color=c, Roughness=.8, Specular_IOR_Level=.2, Normal=N.n('Bump', Strength=.5, Distance=6., Height=N.noise(.02, 5, .6, g)).outputs[0])
+        k = N.step(N.m('ADD', fr, N.m('MULTIPLY', N.m('SUBTRACT', N.noise(.06, 4, .7, g), .5), 1.15)), .30, .98); c = N.mix(N.step(N.noise(.004, 5, .6, g), .3, .7), (.76, .82, .92, 1), (.86, .9, .965, 1)); c = N.mix(N.m('MULTIPLY', k, N.m('SUBTRACT', .88, N.m('MULTIPLY', bw, .34))), c, N.mix(bw, (.024, .026, .032, 1), (.10, .078, .066, 1))); b = principled(N, Base_Color=c, Roughness=.8, Specular_IOR_Level=.2, Normal=N.n('Bump', Strength=.5, Distance=6., Height=N.noise(.02, 5, .6, g)).outputs[0])
         N.out(cheap(N, haze(N, N.n('AddShader', i0=b, i1=N.n('Emission', Color=(1, .84, .62, 1), Strength=N.m('MULTIPLY', lt, .55))))))
     return nosample(mat('landmat', f))
 def mountains(col, trees=300000):
     """Real relief 14 km out with Mt. Werner, forest and ski runs from the satellite, only where the route can see it."""
     s, d = np.arange(M0, M1, MS), np.arange(E0, E1, MS); S, D = np.meshgrid(s, d, indexing='ij'); h = far(S, D); v = visible(S, D, h); e = np.minimum(np.minimum(S - S0, S1 - S), np.minimum(D - D0, D1 - D)); hh = np.where(e > MS * 1.1, h - 60, h - np.where(e > -MS, .4, 0)); i = np.arange(S.size).reshape(S.shape); keep = maximum_filter(v, 5) & (e < MS * 3); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1); q = q[keep[:-1, :-1] | keep[1:, 1:]]; u, inv = np.unique(q, return_inverse=True); mesh(col, 'mountains', np.stack([D, S, hh], -1).reshape(-1, 3)[u], [inv.reshape(-1, 4)], [landmat()], smooth=True)
-    R = np.random.default_rng(9); fo = samp(cover()[2], S, D); r = np.hypot(S - 700, D - 300); W = fo * maximum_filter(v, 3) * (e < -4) * ss(r, 11500, 9000); near_ = (r < 2600); n1 = int((W * near_).sum() * MS * MS / 42); n2 = min(trees, int((W * ~near_).sum() * MS * MS / 90))      # real tree models close by, tiny cones beyond
-    def pick(w, n): w = w.ravel() / w.sum(); k = R.choice(len(w), n, p=w); a, b = S.ravel()[k] + R.uniform(-.5, .5, n) * MS, D.ravel()[k] + R.uniform(-.5, .5, n) * MS; g = R.random(n) < samp(cover()[2], a, b) * 1.4; return a[g], b[g]
+    R = np.random.default_rng(9); fo = samp(cover()[2], S, D); r = np.hypot(S - 700, D - 300); W = fo * maximum_filter(v, 3) * (e < -4) * ss(r, 11500, 9000); near_ = (r < 2600); W = .72 * W + .28 * gaussian_filter(W, 2.6) * (e < -4) * maximum_filter(v, 3); n1 = int((W * near_).sum() * MS * MS / 42); n2 = min(trees, int((W * ~near_).sum() * MS * MS / 90))      # real tree models close by, tiny cones beyond
+    soft_ = gaussian_filter(cover()[2], 4.)               # woods thin out towards their edges instead of ending in a line
+    def pick(w, n): w = w.ravel() / w.sum(); k = R.choice(len(w), n, p=w); a, b = S.ravel()[k] + R.uniform(-.5, .5, n) * MS, D.ravel()[k] + R.uniform(-.5, .5, n) * MS; g = R.random(n) < .06 + samp(soft_, a, b) * 1.4; return a[g], b[g]
     a, b = pick(W * near_, min(n1, 26000)); scatter(col, 'hillfir', 'spruce', np.c_[b, a, far(a, b) - .3], R.uniform(8, 17, len(a)), 14., 31); n = len(a)
     a, b = pick(W * ~near_, n2); n2 = len(a); z = far(a, b) - .5; ht = R.uniform(11, 21, n2); ra = ht * R.uniform(.20, .27, n2); th = R.uniform(0, 6.3, n2); w = np.stack([np.c_[b + np.cos(th + k * PI / 2) * ra, a + np.sin(th + k * PI / 2) * ra, z] for k in range(4)] + [np.c_[b, a, z + ht]], 1); br = samp(cover()[3], a, b); c = np.array([.016, .032, .026]) * R.uniform(.6, 1.5, (n2, 1)); c = np.where((R.random(n2) < br)[:, None], np.array([.10, .078, .066]), c); c = c + R.random((n2, 1)) ** 3 * .16; j = 5 * np.arange(n2)[:, None, None]
     m = mat('farfir', lambda N: N.out(haze(N, principled(N, Base_Color=N.attr('c').outputs['Color'], Roughness=.9, Specular_IOR_Level=.1)))); mesh(col, 'farfir', w.reshape(-1, 3), [(np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])[None] + j).reshape(-1, 3)], [m], attrs=dict(c=np.repeat(c, 5, 0))); return n, n2
