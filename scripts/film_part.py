@@ -26,9 +26,11 @@ def above(items):
         i = todo.pop()
         if id(i) not in T: T[id(i)] = i; todo += i.up
     return T
+REAL = dict(town=.7, light0=.6, light=1.5, keys=.855, layers=.54, frames=.56)      # measured at 1920x1080 on 4 cores with nothing beside it, against make_film's first guess, which counts what runs beside it: 285 s a key, 12.5 s a sleigh picture, 2.9 s a frame
+def secs(s, i): return s.st.model(i.kind) * i.weight * REAL.get(i.kind, 1)
 def divide(s, n):
     P = pieces(s); assert len(P) >= n, f'only {len(P)} pieces of video for {n} parts'; seen, cost = set(), []
-    for a, b, c in P: t = [i for k, i in above(c).items() if k not in seen]; seen |= {id(i) for i in t}; cost.append(sum(i.est() for i in t))
+    for a, b, c in P: t = [i for k, i in above(c).items() if k not in seen]; seen |= {id(i) for i in t}; cost.append(sum(secs(s, i) for i in t))
     out, i, left = [], 0, sum(cost)
     for j in range(n):      # equal shares; what one part gets too much or too little is spread over the ones that follow
         want = left / (n - j); k, v = i, 0.
@@ -43,7 +45,7 @@ def chooser(p):
         elif os.environ.get('FILM_WINDOW'): s.targets = set(above([c for _, _, q in pieces(s) for c in q]))
     return choose
 def plan(s, n):
-    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  {sum(i.est() for i in T.values()) / 3600:5.1f} h of work one after another  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'frames', 'clips')))
+    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'frames', 'clips')))
 def pack(s, p, out):
     T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
     assert not os.path.exists(out) or not os.listdir(out), f'{out} is not empty'; os.makedirs(f'{out}/deps'); [shutil.copy2(f'{W}/deps/{q}', f'{out}/deps/{q}') for q in os.listdir(W + '/deps')]; shutil.copy2(W + '/state/settings.json', out + '/settings.json')
