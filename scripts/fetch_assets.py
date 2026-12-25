@@ -9,6 +9,12 @@ def api(p): return json.load(urllib.request.urlopen(urllib.request.Request('http
 def get(url, path):
     if os.path.exists(path) and os.path.getsize(path): return 0
     os.makedirs(os.path.dirname(path), exist_ok=True); d = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300).read(); open(path + '.part', 'wb').write(d); os.replace(path + '.part', path); return len(d)
+FONT = 'alfaslabone/AlfaSlabOne-Regular bebasneue/BebasNeue-Regular bungee/Bungee-Regular greatvibes/GreatVibes-Regular limelight/Limelight-Regular lobster/Lobster-Regular oldstandardtt/OldStandard-Bold'.split()
+def fonts():
+    """Sign lettering, all under the SIL Open Font License; three exact builds are kept in scripts/fonts."""
+    import glob, shutil; d = OUT + '/fonts'; os.makedirs(d, exist_ok=True)
+    for a in FONT: get(f'https://raw.githubusercontent.com/google/fonts/main/ofl/{a}.ttf', f'{d}/{a.split("/")[1]}.ttf')
+    for p in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', '*.ttf')): shutil.copy(p, d)
 def one(kind, a):
     try:
         f = api('files/' + a); n = 0
@@ -24,5 +30,5 @@ def one(kind, a):
         return f'{a} {n / 1e6:.1f}MB'
     except Exception as e: return f'{a} FAILED {e!r}'
 if __name__ == '__main__':
-    jobs = [('tex', a) for a in TEX] + [('model', a) for a in MOD] + [('hdr', a) for a in HDR]
+    fonts(); jobs = [('tex', a) for a in TEX] + [('model', a) for a in MOD] + [('hdr', a) for a in HDR]
     with ThreadPoolExecutor(8) as ex: print(' | '.join(ex.map(lambda j: one(*j), jobs)))
