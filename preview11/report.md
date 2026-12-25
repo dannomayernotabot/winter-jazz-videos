@@ -22,3 +22,6 @@ Shared code is unchanged. The six test pictures of the cure were rendered with t
 PART 5 (55 to 65 s), cure of driver 4 (fault30/warp.c.diff on c503c8c) tried on frames 1320 to 1337, shop window behind the bare tree (part5/window_*.png):
 better, not cured. The displaced copy at the left end of the window is mostly gone, but the edge of the roof, the left end and the lower edge stay torn into specks. Mean error at frame 1329 against the key 1329 itself, graded: window 9.62 before, 8.61 with the cure; tree 4.04 / 4.20; street 3.97 / 4.00; houses 2.14 / 2.14. (Without depth and motion blur in the key.) Change from frame to frame in the window, after alignment: 5.6 before, about 6.4 with the cure (first 14 pairs), so it may shimmer a little more.
 Frame 1329 lies on a key that is clean there, and is torn all the same.
+
+Common version 23ec903, frames 1320 to 1337 (part5/window_23ec903.png): the window is a little better, not cured; change from frame to frame 6.3 (c503c8c: 5.6).
+Tried in a scratch copy: letting the main key count fully at edges when it is close to its own place brings the error at 1329 from 7.21 to 1.52, but changes nothing halfway between keys, so it would probably pulse; not recommended. Even the nearest key alone leaves crumbs there.
