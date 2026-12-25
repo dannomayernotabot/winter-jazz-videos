@@ -13,6 +13,7 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.spatial import cKDTree
 import journey as J, terrain as te
 from kit import mat, plain, principled, glow, scan, SNOW, snow_slab
+from village import Net
 from street import light
 from blocks import aspen, streetscape as sc
 from blocks.streetscape import Mk, shared, inst, place, dim, carmesh, COLORS
@@ -22,7 +23,7 @@ ZONE = (194., 614., -430., 60.)                                      # s0, s1, d
 EXCLUDE = [(140., 340., -480., 70.), (340., 366., -285., 70.), (366., 640., -285., -8.)]
 AV = (330., -72.)                                                    # streetscape.ground begins at this s, and at this d
 RS = .125                                                            # metres per pixel of the ground maps
-FIRS = True                                                          # False: no scanned trees, for tests in little memory
+FIRS = True                                                          # False: no scanned trees, for tests in little memory. Every fourth one near the path is a scan; the others carry visible pads of snow
 WARM = (1, .60, .28); SNOWC = (.86, .90, .97)
 
 # ---- flight ---------------------------------------------------------------------------------------------------------
@@ -193,6 +194,7 @@ class Hs:
                 s.door = (w, sd, u)
         if s.kind == 'shed': w, sd = m, s.face; L = s.wallrun(w, sd)[2]; s.feat.append(('door', w, sd, L / 2, tuple(.6 * v for v in s.wall))) if L > 1.6 else None; return
         shop = s.kind == 'shop'; on = .30 if s.kind == 'garage' else R.uniform(.35, .8) if not shop else R.uniform(.5, .9); st = R.choice((1.0, 1.2, 1.35)); tall = R.choice((1.25, 1.4, 1.5)); cc = R.random()
+        Q = random.Random(s.i * 13 + 5); un = Q.choice((2, 2, 3, 4)); rooms = [Q.choice((1.35, 1.1, .9, .35, .22, 0.)) for _ in range(47)]      # tenants side by side: some at work, some with a night light, some gone home
         for w in main:
             nf = max(1, int((w.h - fl + .55) / 2.62)) if not shop else max(1, int((w.h - fl + .3) / 3.1)); fh = 2.62 if not shop else 3.3
             for sd in 'EWNS':
@@ -206,7 +208,7 @@ class Hs:
                         if R.random() < (.14 if not front else .04) and n > 1: continue
                         ww, hh, z = (2.6, 2.0, fl + .45) if front else (R.choice((st, st, st * 1.5, .7)), tall, fl + .82); u = L * (j + .5) / n; z = z + f * fh; ww = min(ww, L / n - .45); hh = min(hh, w.h - .22 - z)
                         if ww < .5 or hh < .5 or f == 0 and any(k[0] - ww / 2 - .1 < u < k[1] + ww / 2 + .1 for k in ks) or not s.free(w, *spot(w, sd, u), z, z + hh): continue
-                        s.win.append((w, sd, u, z, ww, hh, R.uniform(.7, 1.5) if R.random() < (on + .15 if front else on) else 0., (R.random() * .5 + cc * .5, R.random())))
+                        s.win.append((w, sd, u, z, ww, hh, (R.uniform(.7, 1.5) if R.random() < (on + .15 if front else on) else 0.) * (rooms[(len(rooms) // 2 + 31 * 'EWNS'.index(sd) + 7 * f + j // un) % len(rooms)] if shop else 1.), (R.random() * .5 + cc * .5, R.random())))
                 if w.t in ('gable',) and (sd in 'NS') == (w.ax == 'y') and w.p * L / 2 > 1.9:     # window in the gable
                     gh = min(1.3, w.p * L / 2 * .5); gw = min(1.5, L * .3); z = w.h + .22 if nf * fh + fl < w.h + .9 else w.h + .5
                     if z + gh < w.h + w.p * (L / 2 - gw / 2) - .25 and s.free(w, *spot(w, sd, L / 2), z, z + gh): s.win.append((w, sd, L / 2, z, gw, gh, R.uniform(.7, 1.4) if R.random() < on else 0., (cc, R.random())))
@@ -388,7 +390,9 @@ def groundmat():
         g = N.n('NewGeometry').outputs['Position']; p = N.n('SeparateXYZ', Vector=g); uv = N.n('CombineXYZ', X=N.n('MapRange', {'clamp': False}, i0=p.outputs[0], i1=ZONE[2], i2=ZONE[3]).outputs[0], Y=N.n('MapRange', {'clamp': False}, i0=p.outputs[1], i1=ZONE[0], i2=ZONE[1]).outputs[0]); t = N.n('SeparateColor', i0=N.n('TexImage', {'image': I, 'extension': 'EXTEND', 'interpolation': 'Cubic'}, Vector=uv).outputs[0]).outputs; s = N.n('SeparateColor', i0=N.n('TexImage', {'image': I2, 'extension': 'EXTEND'}, Vector=uv).outputs[0]).outputs[0]
         pack, dirt, ht = N.step(t[0], .12, .42), t[1], t[2]; wear = N.step(t[0], .60, .98); n, nf = N.noise(1.7, 6, .66, g), N.noise(12, 5, .65, g); c, r, b = scan(N, 'snow_02', 1.1, .6, .03); b1 = N.n('Bump', Strength=1., Distance=.24, Height=ht, Normal=b); b2 = N.n('Bump', Strength=.5, Distance=.05, Height=N.noise(5, 5, .6, g), Normal=b1); b3 = N.n('Bump', Strength=.45, Distance=.25, Height=N.noise(1.1, 3, .5, N.n('Mapping', Vector=g, Rotation=(0, 0, .5), Scale=(.7, 2.6, 1.)).outputs[0]), Normal=b2).outputs[0]
         tone = N.mix(N.step(N.noise(.07, 4, .6, g), .3, .7), (.74, .80, .91, 1), (.885, .92, .98, 1)); white = principled(N, Base_Color=N.mix(.80, c, tone), Roughness=.6, Normal=b3, Sheen_Weight=.1, Specular_IOR_Level=.35)
-        grit = N.step(add(mul(n, .55), mul(nf, .45)), .36, .64); road = N.mix(N.step(n, .3, .7), (.36, .385, .43, 1), (.60, .635, .70, 1)); road = N.mix(mul(dirt, grit, .9), road, (.20, .185, .175, 1)); road = N.mix(mul(N.step(add(wear, mul(N.m('SUBTRACT', n, .5), .75), mul(N.m('SUBTRACT', nf, .5), .4)), .50, 1.05), .78), road, (.075, .075, .08, 1)); hard = principled(N, Base_Color=road, Roughness=N.m('SUBTRACT', .55, mul(wear, .26)), Normal=b2.outputs[0], Specular_IOR_Level=.5)
+        grit = N.step(add(mul(n, .55), mul(nf, .45)), .36, .64); road = N.mix(N.step(n, .3, .7), (.36, .385, .43, 1), (.60, .635, .70, 1)); sub = lambda a, q: N.m('MAXIMUM', N.m('SUBTRACT', a, q), 0.); to = N.m('SQRT', add(N.m('POWER', sub(AV[1], p.outputs[0]), 2.), N.m('POWER', sub(AV[0], p.outputs[1]), 2.))); lin = N.step(to, 75., 4.)
+        road = N.mix(mul(lin, .92), road, N.mix(N.step(n, .3, .7), (.70, .735, .80, 1), (.82, .855, .93, 1)))      # paler towards Lincoln, to meet the snow of streetscape.py
+        road = N.mix(mul(dirt, grit, N.m('SUBTRACT', .9, mul(lin, .35))), road, (.20, .185, .175, 1)); road = N.mix(mul(N.step(add(wear, mul(N.m('SUBTRACT', n, .5), .75), mul(N.m('SUBTRACT', nf, .5), .4)), .50, 1.05), N.m('SUBTRACT', .78, mul(lin, .38))), road, (.075, .075, .08, 1)); hard = principled(N, Base_Color=road, Roughness=N.m('SUBTRACT', .55, mul(wear, .26)), Normal=b2.outputs[0], Specular_IOR_Level=.5)
         k = N.m('MAXIMUM', pack, mul(dirt, .55, grit)); base_ = N.mix(k, tone, road); em = N.n('Emission', Color=N.mix(1., base_, (*WARM, 1), 'MULTIPLY'), Strength=mul(s, s, 4.)); N.out(te.cheap(N, te.haze(N, N.n('AddShader', i0=N.n('MixShader', i0=k, i1=white, i2=hard), i1=em))))
     return te.nosample(mat('oldtown_ground', f))
 def ground(col, near=None):
@@ -630,12 +634,18 @@ def fir(col, x, y, s, a, v):
     from kit import put, lib, TRS
     k = 'abc'[v % 3]; z = float(soil(x, y)); wd = dict(a=1.22, b=1.1, c=1.0)[k]; put(col, lib('fir_tree_01')[f'fir_tree_01_{k}_LOD1'], TRS(x, y, z - dict(a=6.4, b=6.2, c=6.2)[k] * s, a, (s * wd, s * wd, s))); t = lib('fir_sapling_medium')['fir_sapling_medium_a_LOD1']; put(col, t, TRS(x, y, z + 2.3 * s, a + 2.7, (1.05 * s, 1.05 * s, .72 * s))); put(col, t, TRS(x, y, z - .15, a + 1, (1.36 * s, 1.36 * s, .8 * s)))
 def clumps():
-    """aspen.snowy() lays the snow on scanned firs in clumps only west of x = -285; my trees need that up to the avenue."""
+    """aspen.snowy() lays the snow on scanned firs in clumps only west of x = -285; my trees need that up to the avenue. From the air the tops of
+    the boughs are what one sees, and they carry more: a second, heavier load north of s = 462, away from the close views on Aspen Street."""
     aspen.snowy()
     for m in bpy.data.materials:
-        if m.get('clumped'):
-            for n in m.node_tree.nodes:
-                if n.type == 'MAP_RANGE' and abs(n.inputs[1].default_value + 285) < .01: n.inputs[1].default_value, n.inputs[2].default_value = -62., -61.
+        if not m.get('clumped'): continue
+        for n in m.node_tree.nodes:
+            if n.type == 'MAP_RANGE' and abs(n.inputs[1].default_value + 285) < .01: n.inputs[1].default_value, n.inputs[2].default_value = -62., -61.
+        if m.get('laden') or 'bark' in m.name or 'branches' in m.name: continue
+        b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); c, no = b.inputs['Base Color'], b.inputs['Normal']; raw = c.links[0].from_socket; N = Net(m.node_tree); G = N.n('NewGeometry'); g = G.outputs['Position']; x, y, z = N.n('SeparateXYZ', Vector=g).outputs; mul = lambda p, q: N.m('MULTIPLY', p, q)
+        here = mul(N.step(x, -61., -62.), N.m('MAXIMUM', N.step(y, 466., 458.), N.step(x, -285., -284.))); pad = N.noise(1., 4, .62, N.n('Mapping', Vector=g, Scale=(1.25, 1.25, 3.2)).outputs[0]); f = mul(here, mul(N.step(pad, .40, .53), .93))
+        n0 = no.links[0].from_socket if no.links else G.outputs['Normal']; up = N.n('VectorMath', {'operation': 'NORMALIZE'}, i0=N.n('VectorMath', {'operation': 'ADD'}, i0=n0, i1=N.n('CombineXYZ', X=0., Y=0., Z=mul(f, 1.6)).outputs[0]).outputs[0]).outputs[0]
+        m.node_tree.links.new(N.mix(f, raw, (.86, .90, .97, 1)), c); m.node_tree.links.new(up, no); m['laden'] = 1
 def polegeo(can): return lambda t: aspen.polegeo(t, can)
 @once
 def lines_():
@@ -734,7 +744,7 @@ def build(col, near=None, say=lambda *a: None):
     nf = 0
     for t in T:
         kind, x, y, s, a, v = t; z = float(soil(x, y)) - .12; far = seen(x, y) > 190
-        if FIRS and kind == 'spruce' and seen(x, y) < 95: nf += 1; fir(col, x, y, s * 1.25, a, v); continue
+        if FIRS and kind == 'spruce' and seen(x, y) < 95 and v == 0: nf += 1; fir(col, x, y, s * 1.25, a, v); continue
         me = [o for k, o in te.species().items() if k.startswith('spruce')][v % 4].data if kind == 'spruce' else [o for k, o in te.species().items() if k.startswith(kind)][v % 2].data if far and kind != 'shrub' else shared((kind, v % (2 if kind == 'shrub' else 3)), lambda: aspen.treemesh(kind, v % (2 if kind == 'shrub' else 3))); inst(col, me, Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Diagonal((s * 1.12, s * 1.12, s, 1)) if kind == 'spruce' else Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Scale(s, 4))
         if t in lit: q = lights_on(kind, 14 * s, Rn) + (x, y, z); c = [WHITE, GOLD, MULTI][int(x) % 3]; P += q.tolist(); C += [c[j % len(c)] for j in range(len(q))]; S += [.045] * len(q); l = light(col, Vector((x, y, z + 4.2 * s)), 60, .8, (1, .6, .28), 'POINT'); l.visible_camera = l.visible_glossy = False
     if nf: clumps()

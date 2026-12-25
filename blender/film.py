@@ -23,11 +23,11 @@ def sky(S):
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; nt = w.node_tree; N = Net(nt); bg = nt.nodes['Background']; im = bpy.data.images.load(kit.A + '/hdri/qwantani_dusk_2_puresky.hdr'); mp = N.n('Mapping', Vector=N.n('TexCoord').outputs['Generated']); mp.inputs['Rotation'].default_value[2] = 1.9; tx = N.n('TexEnvironment', {'image': im}, Vector=mp.outputs[0]); base = N.mix(1., tx.outputs[0], (.45, .62, 1.15, 1), 'MULTIPLY')
     g = N.n('TexCoord').outputs['Generated']; v = N.n('TexVoronoi', {'feature': 'F1'}, Vector=g, Scale=210.); st = N.m('MULTIPLY', N.step(v.outputs['Distance'], .075, .0), N.step(N.n('SeparateXYZ', Vector=g).outputs[2], .16, .5)); st = N.m('MULTIPLY', st, N.step(N.n('SeparateColor', i0=v.outputs['Color']).outputs[0], .5, 1.)); nt.links.new(N.mix(1., base, N.n('CombineColor', i0=st, i1=st, i2=st).outputs[0], 'ADD'), bg.inputs[0]); bg.inputs[1].default_value = .10; w.mist_settings.start = 0; w.mist_settings.depth = 400; w.mist_settings.falloff = 'LINEAR'
 def rooted(base, deep=.6):
-    """The buildings are level but the street climbs 2 to 3 %, so their low end would hang in the air: every upright standing on the ground is carried on below it."""
+    """The buildings are level but the street climbs 2 to 3 %, so their low end would hang in the air: every upright standing on the ground is carried on below it (door frames begin 2 cm up, furniture 4 cm)."""
     bpy.context.view_layer.update(); n = 0
     for o, z in base:
         if o.type != 'MESH' or o.data.users > 1 or not o.data.vertices: continue
-        me = o.data; M = np.array(o.matrix_world); v = np.empty(len(me.vertices) * 3, 'f'); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); w = v @ M[2, :3] + M[2, 3]; low = np.abs(w - z) < .004
+        me = o.data; M = np.array(o.matrix_world); v = np.empty(len(me.vertices) * 3, 'f'); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); w = v @ M[2, :3] + M[2, 3]; low = (w > z - .004) & (w < z + .025)
         if not low.any(): continue
         e = np.empty(len(me.edges) * 2, 'i'); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); up = np.zeros(len(v), bool); d = w[e[:, 1]] - w[e[:, 0]]; up[e[d > .02, 0]] = True; up[e[d < -.02, 1]] = True; q = low & up
         if q.any(): v[q] -= np.linalg.inv(M[:3, :3])[:, 2] * deep; me.vertices.foreach_set('co', v.ravel()); me.update(); n += int(q.sum())
@@ -115,7 +115,7 @@ def pose(S, t):
     if m: m.node_tree.nodes['NOW'].outputs[0].default_value = float(J.at(t)[1])
     if bpy.data.materials.get('smoke'): from blocks import aspen_house; aspen_house.tick(t)
     settle(r, [a for a in bpy.data.objects if 'ph' in a], t, air)
-    c, l, f = J.camera(t); o = S.camera; o.location = c; o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
+    c, l, f = J.camera(t); o = S.camera; o.location = c; import fast; fast.far_bulbs(c); o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
 def frames(out, F):
     F = list(F); import fast; S = bpy.context.scene; fast.apply(S, 'hero'); S.cycles.debug_bvh_type = 'STATIC_BVH'; S.cycles.debug_use_compact_bvh = True; S.cycles.samples = int(os.environ.get('SPP', S.cycles.samples)); S.render.use_persistent_data = len(F) > 4; print('READY', mem(), 'GB', flush=True)
     for f in F: t = time.time(); pose(S, f / J.FPS); S.render.filepath = os.path.abspath(f'{out}/f{f:05d}.exr'); bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t), 's', mem(), 'GB', flush=True)

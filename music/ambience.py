@@ -14,7 +14,7 @@ import numpy as np
 from scipy.signal import oaconvolve
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 from compose import SR, flt, loudness, room
-WIND, RIDE = -45.0, -38.0        # integrated loudness, LUFS
+WIND, RIDE = -47.0, -40.0        # integrated loudness, LUFS
 
 def loopnoise(n, g, lo, hi, order):
     """noise between lo and hi Hz, periodic over n samples: the filters are already running on the end of the loop when it begins"""

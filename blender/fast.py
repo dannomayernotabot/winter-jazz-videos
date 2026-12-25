@@ -56,6 +56,13 @@ def thin_fur(step=2, keep=1.):
         if p.type != 'HAIR': continue
         if 'full' not in p: p['full'] = [float(p.rendered_child_count), p.root_radius, p.tip_radius]
         k, r, t = p['full']; p.render_step = step; p.rendered_child_count = max(1, round(k * keep)); w = k / p.rendered_child_count; p.root_radius, p.tip_radius = r * w, t * w
+def far_bulbs(eye, near=40., power=1.):
+    """Before each picture: tree bulbs beyond `near` metres from the camera grow with distance, equal light, so they stay about a pixel wide and do not boil."""
+    from blocks.streetscape import BULB_STEPS, BULB_GROW; from math import log, dist
+    for o in bpy.context.scene.objects:
+        if 'bulbs_of' in o:
+            i = min(max(round(power * log(max(dist(eye, o.matrix_world.translation) / near, 1)) / log(BULB_GROW)), 0), BULB_STEPS - 1); m = bpy.data.meshes[f"bulbs{o['bulbs_of']}_{i}"]
+            if o.data != m: o.data = m
 SAMPLES = dict(static=24, hero=12)
 def apply(scene, mode='static', samples=None, textures='1024'):
     assert mode in SAMPLES, mode

@@ -1,0 +1,106 @@
+{
+ "about": "Running order of the soundtrack: every tune once in four hours. name, seconds (length asked for) and take go to compose.part(tune, seconds, take, ...); length and the rest describe the result and are for reading only.",
+ "hours": [
+  {
+   "title": "Windows lit",
+   "colour": "warm and well known: trios and quartets, a clarinet now and then",
+   "music_seconds": 3569.9,
+   "tunes": [
+    {"name": "O Christmas Tree", "seconds": 170, "take": 0, "length": 186.96, "key": "F", "bpm": 88, "beats": 3, "lead": "piano", "band": ["piano", "celesta", "bass", "brushes", "strings"], "original": false},
+    {"name": "Joy to the World", "seconds": 145, "take": 0, "length": 169.697, "key": "Eb", "bpm": 100, "beats": 4, "lead": "guitar", "band": ["guitar", "horn", "bass"], "original": false},
+    {"name": "Long Way Round in the Snow", "seconds": 120, "take": 0, "length": 231.038, "key": "Db", "bpm": 78, "beats": 4, "lead": "piano", "band": ["piano", "bass", "brushes"], "original": true},
+    {"name": "Up on the House Top", "seconds": 165, "take": 0, "length": 182.492, "key": "Bb", "bpm": 96, "beats": 4, "lead": "vibes", "band": ["vibes", "clarinet", "piano", "bass", "brushes"], "original": false},
+    {"name": "Cocoa at the Depot", "seconds": 120, "take": 0, "length": 168.248, "key": "F", "bpm": 104, "beats": 4, "lead": "piano", "band": ["piano", "acoustic", "bass"], "original": true},
+    {"name": "Jolly Old Saint Nicholas", "seconds": 170, "take": 0, "length": 194.409, "key": "D", "bpm": 92, "beats": 4, "lead": "guitar", "band": ["guitar", "clarinet", "vibes", "bass", "brushes"], "original": false},
+    {"name": "Flurries After Supper", "seconds": 120, "take": 0, "length": 198.547, "key": "Ebm", "bpm": 88, "beats": 4, "lead": "acoustic", "band": ["acoustic", "piano", "bass"], "original": true},
+    {"name": "Chimney Smoke, No Wind", "seconds": 120, "take": 0, "length": 186.522, "key": "Bb", "bpm": 96, "beats": 4, "lead": "vibes", "band": ["vibes", "clarinet", "guitar", "bass", "brushes"], "original": true},
+    {"name": "Joseph Dearest, Joseph Mine", "seconds": 185, "take": 0, "length": 219.795, "key": "A", "bpm": 88, "beats": 3, "lead": "guitar", "band": ["guitar", "clarinet", "piano", "bass"], "original": false},
+    {"name": "Every Window Lit", "seconds": 120, "take": 0, "length": 187.435, "key": "C", "bpm": 96, "beats": 4, "lead": "piano", "band": ["piano", "clarinet", "bass", "brushes"], "original": true},
+    {"name": "O Little Town of Bethlehem", "seconds": 190, "take": 0, "length": 208.039, "key": "Eb", "bpm": 63, "beats": 4, "lead": "vibes", "band": ["vibes", "piano", "bass", "brushes"], "original": false},
+    {"name": "Trotting Home by Lantern", "seconds": 165, "take": 0, "length": 190.869, "key": "A", "bpm": 88, "beats": 2, "lead": "guitar", "band": ["guitar", "piano", "bass"], "original": true},
+    {"name": "Snowed In by Evening", "seconds": 120, "take": 0, "length": 168.294, "key": "Cm", "bpm": 76, "beats": 3, "lead": "vibes", "band": ["vibes", "clarinet", "piano", "bass", "brushes"], "original": true},
+    {"name": "I Heard the Bells on Christmas Day", "seconds": 210, "take": 0, "length": 221.68, "key": "Db", "bpm": 60, "beats": 4, "lead": "felt", "band": ["felt"], "original": false},
+    {"name": "What Child Is This (Greensleeves)", "seconds": 170, "take": 0, "length": 200.419, "key": "Am", "bpm": 96, "beats": 3, "lead": "vibes", "band": ["vibes", "piano"], "original": false},
+    {"name": "Rooftops Under Snow", "seconds": 120, "take": 0, "length": 222.7, "key": "C", "bpm": 63, "beats": 4, "lead": "felt", "band": ["felt", "guitar", "bass", "brushes"], "original": true},
+    {"name": "Lamplight on Lincoln Avenue", "seconds": 120, "take": 0, "length": 219.843, "key": "Eb", "bpm": 60, "beats": 4, "lead": "piano", "band": ["piano", "acoustic", "bass"], "original": true},
+    {"name": "O Holy Night", "seconds": 120, "take": 0, "length": 212.952, "key": "Db", "bpm": 58, "beats": 4, "lead": "vibes", "band": ["vibes", "guitar", "bass", "brushes"], "original": false}
+   ]
+  },
+  {
+   "title": "On the ice",
+   "colour": "the brightest hour: vibraphone, brushes, waltzes and a skating party",
+   "music_seconds": 3564.5,
+   "tunes": [
+    {"name": "Jingle Bells", "seconds": 150, "take": 0, "length": 164.464, "key": "G", "bpm": 104, "beats": 4, "lead": "piano", "band": ["piano", "bass", "brushes"], "original": false},
+    {"name": "Hark! The Herald Angels Sing", "seconds": 155, "take": 0, "length": 179.672, "key": "F", "bpm": 92, "beats": 4, "lead": "vibes", "band": ["vibes", "piano", "bass", "brushes"], "original": false},
+    {"name": "Mittens on the Radiator", "seconds": 150, "take": 0, "length": 173.324, "key": "B", "bpm": 104, "beats": 4, "lead": "piano", "band": ["piano", "vibes", "bass", "brushes"], "original": true},
+    {"name": "I Saw Three Ships", "seconds": 135, "take": 0, "length": 161.112, "key": "A", "bpm": 120, "beats": 3, "lead": "guitar", "band": ["guitar", "celesta", "piano", "bass", "brushes"], "original": false},
+    {"name": "Magpie on the Fence Rail", "seconds": 120, "take": 0, "length": 166.015, "key": "Gm", "bpm": 102, "beats": 4, "lead": "vibes", "band": ["vibes", "guitar", "bass", "brushes"], "original": true},
+    {"name": "Angels We Have Heard on High", "seconds": 150, "take": 0, "length": 173.224, "key": "C", "bpm": 104, "beats": 4, "lead": "piano", "band": ["piano", "vibes", "bass", "brushes"], "original": false},
+    {"name": "Skaters Gone Home", "seconds": 175, "take": 0, "length": 209.616, "key": "A", "bpm": 92, "beats": 3, "lead": "guitar", "band": ["guitar", "vibes", "bass", "brushes"], "original": true},
+    {"name": "Ding Dong! Merrily on High", "seconds": 160, "take": 0, "length": 179.595, "key": "Bb", "bpm": 100, "beats": 4, "lead": "vibes", "band": ["vibes", "horn", "piano", "bass", "brushes"], "original": false},
+    {"name": "Last Chair, Blue Light", "seconds": 120, "take": 0, "length": 197.123, "key": "Cm", "bpm": 88, "beats": 4, "lead": "guitar", "band": ["guitar", "celesta", "bass", "brushes"], "original": true},
+    {"name": "Tracks Across the Meadow", "seconds": 175, "take": 0, "length": 210.502, "key": "G", "bpm": 92, "beats": 3, "lead": "piano", "band": ["piano", "clarinet", "vibes", "bass", "brushes"], "original": true},
+    {"name": "Deck the Halls", "seconds": 160, "take": 0, "length": 179.964, "key": "F", "bpm": 100, "beats": 4, "lead": "vibes", "band": ["vibes", "guitar", "bass"], "original": false},
+    {"name": "Les Patineurs (The Skaters' Waltz)", "seconds": 150, "take": 0, "length": 171.798, "key": "C", "bpm": 108, "beats": 3, "lead": "piano", "band": ["piano", "vibes", "bass", "brushes"], "original": false},
+    {"name": "First Flakes on Soda Creek", "seconds": 120, "take": 0, "length": 188.063, "key": "Am", "bpm": 92, "beats": 4, "lead": "guitar", "band": ["guitar", "acoustic"], "original": true},
+    {"name": "Powder in the Porch Light", "seconds": 165, "take": 0, "length": 193.112, "key": "F", "bpm": 100, "beats": 3, "lead": "vibes", "band": ["vibes", "piano"], "original": true},
+    {"name": "The Twelve Days of Christmas", "seconds": 165, "take": 0, "length": 182.704, "key": "Ab", "bpm": 88, "beats": 4, "lead": "piano", "band": ["piano", "horn", "bass", "brushes"], "original": false},
+    {"name": "Slow Snow, Warm Room", "seconds": 120, "take": 0, "length": 211.788, "key": "E", "bpm": 84, "beats": 4, "lead": "vibes", "band": ["vibes", "guitar", "bass"], "original": true},
+    {"name": "Go Tell It on the Mountain", "seconds": 120, "take": 0, "length": 203.832, "key": "F", "bpm": 69, "beats": 4, "lead": "piano", "band": ["piano", "guitar", "bass", "brushes"], "original": false},
+    {"name": "Hot Springs at Midnight", "seconds": 120, "take": 0, "length": 226.005, "key": "Db", "bpm": 56, "beats": 4, "lead": "vibes", "band": ["vibes", "piano"], "original": true},
+    {"name": "Coventry Carol", "seconds": 180, "take": 0, "length": 192.608, "key": "E", "bpm": 66, "beats": 3, "lead": "guitar", "band": ["guitar", "acoustic"], "original": false}
+   ]
+  },
+  {
+   "title": "Old stories",
+   "colour": "minor keys and old carols: guitars, clarinet, horn, quiet strings",
+   "music_seconds": 3564.2,
+   "tunes": [
+    {"name": "God Rest Ye Merry, Gentlemen", "seconds": 170, "take": 0, "length": 193.214, "key": "Dm", "bpm": 108, "beats": 4, "lead": "piano", "band": ["piano", "clarinet", "guitar", "bass"], "original": false},
+    {"name": "We Three Kings", "seconds": 155, "take": 0, "length": 185.499, "key": "Bb", "bpm": 104, "beats": 3, "lead": "vibes", "band": ["vibes", "piano", "bass", "brushes"], "original": false},
+    {"name": "White Between the Pines", "seconds": 120, "take": 0, "length": 175.042, "key": "Abm", "bpm": 100, "beats": 4, "lead": "guitar", "band": ["guitar", "piano", "bass", "brushes"], "original": true},
+    {"name": "Shchedryk (Carol of the Bells)", "seconds": 165, "take": 0, "length": 185.837, "key": "Gm", "bpm": 104, "beats": 3, "lead": "piano", "band": ["piano", "guitar", "bass", "brushes"], "original": false},
+    {"name": "Good King Wenceslas", "seconds": 170, "take": 0, "length": 191.872, "key": "A", "bpm": 104, "beats": 4, "lead": "vibes", "band": ["vibes", "clarinet", "piano", "bass", "brushes"], "original": false},
+    {"name": "The Ridge at Dusk", "seconds": 195, "take": 0, "length": 229.005, "key": "Dm", "bpm": 84, "beats": 3, "lead": "guitar", "band": ["guitar", "piano", "bass", "brushes"], "original": true},
+    {"name": "Here We Come A-Wassailing", "seconds": 160, "take": 0, "length": 177.46, "key": "F", "bpm": 96, "beats": 4, "lead": "piano", "band": ["piano", "clarinet", "bass", "brushes"], "original": false},
+    {"name": "Falling, Still Falling", "seconds": 120, "take": 0, "length": 212.295, "key": "Bm", "bpm": 80, "beats": 4, "lead": "vibes", "band": ["vibes", "guitar", "bass", "brushes", "strings"], "original": true},
+    {"name": "Sussex Carol", "seconds": 140, "take": 0, "length": 165.681, "key": "G", "bpm": 104, "beats": 3, "lead": "piano", "band": ["piano", "bass"], "original": false},
+    {"name": "Moonrise Over the Aspens", "seconds": 185, "take": 0, "length": 213.135, "key": "Gbm", "bpm": 90, "beats": 4, "lead": "guitar", "band": ["guitar", "celesta", "acoustic"], "original": true},
+    {"name": "Good Christian Men, Rejoice", "seconds": 180, "take": 0, "length": 213.765, "key": "Eb", "bpm": 66, "beats": 4, "lead": "vibes", "band": ["vibes", "clarinet", "piano", "bass", "brushes"], "original": false},
+    {"name": "Pat-a-Pan", "seconds": 185, "take": 0, "length": 211.031, "key": "Cm", "bpm": 92, "beats": 4, "lead": "guitar", "band": ["guitar", "horn", "piano", "bass"], "original": false},
+    {"name": "Quilt and Candle", "seconds": 120, "take": 0, "length": 263.346, "key": "Gb", "bpm": 68, "beats": 4, "lead": "piano", "band": ["piano", "acoustic", "bass"], "original": true},
+    {"name": "The Holly and the Ivy", "seconds": 170, "take": 0, "length": 186.175, "key": "D", "bpm": 88, "beats": 3, "lead": "guitar", "band": ["guitar", "clarinet", "piano", "bass", "strings"], "original": false},
+    {"name": "Lo, How a Rose E'er Blooming", "seconds": 120, "take": 0, "length": 169.509, "key": "Ab", "bpm": 66, "beats": 4, "lead": "piano", "band": ["piano", "horn", "bass", "brushes"], "original": false},
+    {"name": "Yampa Under Ice", "seconds": 120, "take": 0, "length": 186.933, "key": "Em", "bpm": 72, "beats": 3, "lead": "vibes", "band": ["vibes", "guitar", "bass"], "original": true},
+    {"name": "O Come, O Come, Emmanuel", "seconds": 120, "take": 0, "length": 177.561, "key": "Fm", "bpm": 66, "beats": 4, "lead": "guitar", "band": ["guitar", "clarinet", "acoustic", "strings"], "original": false},
+    {"name": "One Far Bell", "seconds": 120, "take": 0, "length": 226.885, "key": "Gm", "bpm": 56, "beats": 4, "lead": "vibes", "band": ["vibes", "piano", "bass", "brushes", "strings"], "original": true}
+   ]
+  },
+  {
+   "title": "Embers",
+   "colour": "lullabies: felt piano, two guitars, little or no drums",
+   "music_seconds": 3548.1,
+   "tunes": [
+    {"name": "The First Noel", "seconds": 145, "take": 0, "length": 170.131, "key": "E", "bpm": 88, "beats": 3, "lead": "guitar", "band": ["guitar", "clarinet", "piano", "bass", "brushes"], "original": false},
+    {"name": "O Come, All Ye Faithful", "seconds": 120, "take": 0, "length": 154.171, "key": "D", "bpm": 76, "beats": 4, "lead": "vibes", "band": ["vibes", "piano", "bass", "brushes"], "original": false},
+    {"name": "Banked Embers", "seconds": 145, "take": 0, "length": 159.284, "key": "Bbm", "bpm": 86, "beats": 4, "lead": "acoustic", "band": ["acoustic", "piano", "bass", "strings"], "original": true},
+    {"name": "Auld Lang Syne", "seconds": 180, "take": 0, "length": 212.639, "key": "G", "bpm": 66, "beats": 4, "lead": "guitar", "band": ["guitar", "piano", "bass", "brushes"], "original": false},
+    {"name": "Angels from the Realms of Glory", "seconds": 120, "take": 0, "length": 168.059, "key": "E", "bpm": 84, "beats": 4, "lead": "vibes", "band": ["vibes", "felt"], "original": false},
+    {"name": "Frost on the Window Seat", "seconds": 120, "take": 0, "length": 261.217, "key": "D", "bpm": 66, "beats": 4, "lead": "guitar", "band": ["guitar", "clarinet", "vibes", "bass", "brushes"], "original": true},
+    {"name": "It Came Upon the Midnight Clear", "seconds": 150, "take": 0, "length": 179.563, "key": "Ab", "bpm": 108, "beats": 3, "lead": "piano", "band": ["piano", "guitar", "bass"], "original": false},
+    {"name": "Twelve Below", "seconds": 170, "take": 0, "length": 186.59, "key": "Fm", "bpm": 72, "beats": 4, "lead": "guitar", "band": ["guitar", "acoustic"], "original": true},
+    {"name": "In the Bleak Midwinter", "seconds": 205, "take": 0, "length": 226.445, "key": "Db", "bpm": 58, "beats": 4, "lead": "piano", "band": ["piano", "horn", "vibes", "bass", "brushes"], "original": false},
+    {"name": "Warm Hands, Full Table", "seconds": 180, "take": 0, "length": 213.076, "key": "Gb", "bpm": 66, "beats": 4, "lead": "felt", "band": ["felt"], "original": true},
+    {"name": "Away in a Manger", "seconds": 165, "take": 0, "length": 177.511, "key": "Bb", "bpm": 72, "beats": 3, "lead": "acoustic", "band": ["acoustic", "piano", "bass", "strings"], "original": false},
+    {"name": "The Quiet After the Plow", "seconds": 120, "take": 0, "length": 230.95, "key": "Dbm", "bpm": 60, "beats": 4, "lead": "guitar", "band": ["guitar", "acoustic"], "original": true},
+    {"name": "Cradle Song (Brahms's Lullaby)", "seconds": 165, "take": 0, "length": 176.765, "key": "C", "bpm": 72, "beats": 3, "lead": "vibes", "band": ["vibes", "piano"], "original": false},
+    {"name": "Once in Royal David's City", "seconds": 160, "take": 0, "length": 171.442, "key": "G", "bpm": 60, "beats": 4, "lead": "felt", "band": ["felt", "acoustic", "bass", "strings"], "original": false},
+    {"name": "Hush, Says the Snow", "seconds": 180, "take": 0, "length": 194.068, "key": "E", "bpm": 66, "beats": 3, "lead": "vibes", "band": ["vibes", "piano"], "original": true},
+    {"name": "The Valley Asleep", "seconds": 120, "take": 0, "length": 233.032, "key": "B", "bpm": 54, "beats": 4, "lead": "felt", "band": ["felt"], "original": true},
+    {"name": "Silent Night", "seconds": 175, "take": 0, "length": 207.036, "key": "C", "bpm": 72, "beats": 3, "lead": "guitar", "band": ["guitar", "acoustic", "strings"], "original": false},
+    {"name": "Goodnight, Howelsen Hill", "seconds": 120, "take": 0, "length": 226.094, "key": "Ab", "bpm": 58, "beats": 4, "lead": "piano", "band": ["piano", "bass", "brushes"], "original": true}
+   ]
+  }
+ ]
+}

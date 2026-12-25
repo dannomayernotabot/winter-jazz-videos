@@ -20,7 +20,7 @@ EXTRA_Q = {
 ME = 'original, written for this project, 2026'
 
 TUNES_ORIGINALS = [
- dict(name='Lamplight on Lincoln Avenue', bpm=60, beats=4, form='AaBc', lead=['piano', 'piano'], solo=['vibes'],
+ dict(name='Lamplight on Lincoln Avenue', short=True, bpm=60, beats=4, form='AaBc', lead=['piano', 'piano'], solo=['vibes'],
   key='Eb', swing=.57, structure='AABA', by=ME,
   motif='After a beat of silence: a step up, then a reach of a fourth to a colour tone, sighing back down (Bb C F | Eb D Bb). Repeated a tone lower at once.',
   why_not_known='The rest-step-fourth reach landing on the ninth, answered a tone lower with the same rhythm, was built from the lamp-to-lamp picture; I know of no song that opens this way.',
@@ -68,18 +68,18 @@ TUNES_ORIGINALS = [
   C=("A4:1.5 D5:1.5 F5:1 | E5:2 D5:2 | E5:1.5 D5:1.5 B4:1 | C5:3 r:1 | D5:1.5 C5:1.5 A4:1 | B4:2 G#4:2 | A4:4 | C5:1.5 B4:2.5",
      "Dm7 | G7 | Cmaj7 | Fmaj7 | Dm7 | E7b9 | Dm6 | Am6")),
 
- dict(name='Hot Springs at Midnight', bpm=56, beats=4, form='AaBc', lead=['vibes', 'vibes'], solo=['piano'],
+ dict(name='Hot Springs at Midnight', short=True, bpm=56, beats=4, form='AaBc', lead=['vibes', 'vibes'], solo=['piano'],
   key='Db', swing=.57, intro='pedal', structure='AABA', by=ME,
   motif='A long high note that drops a sixth, then floats back up (F . . Ab | Db C). The bridge breathes in, then spills slowly down a chord, three times, each a step lower; the last bar turns the drop into a rise.',
   why_not_known='The opening is a held third falling a major sixth, then up a fourth and down a semitone, then up a tritone to restart. That wide, slow outline matches no ballad I know.',
   A=("F5:3 Ab4:1 | Db5:1 C5:2 r:1 | Gb5:3 Bb4:1 | F5:2 Eb5:1 r:1 | Ab4:1 C5:1 D5:1 F5:1 | Gb5:2 F5:1 Db5:1 | Eb5:3 Db5:1 | Ab4:3 r:1",
-     "Dbmaj7 | Bbm7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 | Gbm6 | Db6 Ab7sus"),
+     "Dbmaj7 | Gbmaj7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 | Gbm6 | Db6 Ab7sus"),
   a=("F5:3 Ab4:1 | Db5:1 C5:2 r:1 | Gb5:3 Bb4:1 | F5:2 Eb5:1 r:1 | Ab4:1 C5:1 D5:1 F5:1 | Gb5:2 F5:1 Db5:1 | C5:2 Eb5:2 | Db5:3 r:1",
-     "Dbmaj7 | Bbm7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 | Ab7 | Db6"),
+     "Dbmaj7 | Gbmaj7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 | Ab7 | Db6"),
   B=("r:1 F5:1 Db5:1 Bb4:1 | A4:2 Db5:2 | r:1 Eb5:1 C5:1 Ab4:1 | B4:2 D5:2 | r:1 Db5:1 Bb4:1 Gb4:1 | A4:2 Db5:2 | C5:1 Ab4:1 Db5:2 | Eb5:2 r:2",
      "Gbmaj7 | B7#11 | Fm7 | Bb7b9 | Ebm7 | Gbm6 | Dbmaj7 Bbm7 | Ebm7 Ab7sus"),
   c=("F5:3 Ab4:1 | Db5:1 C5:2 r:1 | Gb5:3 Bb4:1 | F5:2 Eb5:1 r:1 | Ab4:1 C5:1 D5:1 F5:1 | Gb5:2 C5:1 Eb5:1 | Db5:4 | r:1 Ab4:1 F5:2",
-     "Dbmaj7 | Bbm7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 Ab7 | Gbm6 | Db6")),
+     "Dbmaj7 | Gbmaj7 | Ebm7 | Ab7 | Fm7 Bb7b9 | Ebm7 Ab7 | Gbm6 | Db6")),
 
  dict(name='Tracks Across the Meadow', bpm=92, beats=3, form='AaBc', lead=['piano', 'vibes'], solo=['guitar'],
   key='G', structure='AABA', by=ME,
@@ -145,11 +145,11 @@ TUNES_ORIGINALS = [
   motif='A held note, a small curl above it and home again (C . Eb Db Bb | C), rocking like a lullaby; the bridge opens into wide, slow leaps.',
   why_not_known='A lullaby curl around the third, moved through ii, iii and the borrowed iv minor. Lullaby shapes are simple by nature, but this curl and its sequence were written here and match no lullaby I know.',
   A=("C5:2 Eb5:.5 Db5:.5 Bb4:1 | C5:3 r:1 | Bb4:2 Db5:.5 C5:.5 Ab4:1 | Bb4:3 r:1 | Eb5:2 Gb5:.5 F5:.5 Eb5:1 | Db5:3 r:1 | Bb4:2 E5:.5 Db5:.5 Bb4:1 | C5:3 r:1",
-     "Abmaj7 | Fm7 | Bbm7 | Eb7 | Cm7 F7b9 | Bbm7 | Dbm6 | Ab6 Eb7sus"),
+     "Abmaj7 | Cm7 | Bbm7 | Gb7#11 | Cm7 F7b9 | Bbm7 | Dbm6 | Ab6 Eb7sus"),
   B=("r:1 Ab4:1 F5:2 | E5:1 Db5:1 Bb4:2 | r:1 G4:1 Eb5:2 | C5:1 A4:1 Gb4:2 | r:1 F4:1 Db5:2 | Bb4:1 G4:1 E4:2 | Ab4:1 C5:1 D5:1 F5:1 | Db5:2 r:2",
      "Dbmaj7 | Dbm6 | Cm7 | F7b9 | Bbm7 | C7b9 | Fm7 Bb7 | Bbm7 Eb7"),
   c=("C5:2 Eb5:.5 Db5:.5 Bb4:1 | C5:3 r:1 | Bb4:2 Db5:.5 C5:.5 Ab4:1 | Bb4:3 r:1 | Eb5:2 Gb5:.5 F5:.5 Eb5:1 | Db5:2 G4:1 Bb4:1 | Ab4:4 | r:1 Ab4:1 C5:2",
-     "Abmaj7 | Fm7 | Bbm7 | Eb7 | Cm7 F7b9 | Bbm7 Eb7 | Dbm6 | Ab6")),
+     "Abmaj7 | Cm7 | Bbm7 | Gb7#11 | Cm7 F7b9 | Bbm7 Eb7 | Dbm6 | Ab6")),
 ]
 
 # ---------------------------------------------------------------- self-check

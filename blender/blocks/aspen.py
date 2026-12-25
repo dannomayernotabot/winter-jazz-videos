@@ -1,4 +1,4 @@
-"""Aspen Street between 9th and 8th: a quiet residential block of Old Town at snowy dusk, where the film begins.
+"""Aspen Street: a quiet residential street of Old Town at snowy dusk, where the film begins.
 World: x = d (Aspen's centreline is x = -362), y = s, z = height; the road surface is journey.ZA(y).
     te = terrain collection:  terrain.town(te, exclude=aspen.EXCLUDE);  aspen.carve(te)
     aspen.ground(col);  aspen.street(col);  aspen.homes(col)

@@ -6,18 +6,17 @@
 
 outdir is build/music unless given. The clip lengths come from scripts/assemble_video.py plan() and the ride from blender/journey.py, so after a change
 of the route or the assembly run build again (check says so when the file is out of date). Every hour the ride and its dissolve begin in the pause between
-two tunes: which tunes fall in an hour, and the pauses between them, are chosen so that this works out without cutting one. The tunes come round in a new
-order each time and in another performance (compose.py's next take). Sound is streamed ten seconds at a time."""
+two tunes. music/order.json says which tunes make up each hour, in which order, and how long each is asked to be: every tune is heard once in the four hours,
+and the pauses between them are stretched so that each hour comes out exactly. Sound is streamed ten seconds at a time."""
 import inspect, json, math, os, random, re, subprocess, sys, zlib
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'scripts'), os.path.join(HERE, '..', 'blender')]
 import ambience, assemble_video as V
-from compose import SR, credit, decode, ebu, encoder, engine, key, library, loudness, part, programme, stamp
-PER = 185                                # length asked of each tune, as in 'compose.py set'
+from compose import LUFS, SR, credit, decode, ebu, encoder, engine, library, loudness, part, stamp
+ORDER = os.path.join(HERE, 'order.json')  # the running order: hours, each a list of tunes with the length asked for and the take
 OPEN, TAIL, END = 3.0, 1.0, 17.0         # seconds: music starts this long after a ride begins; the last note has gone this long before one; and this long before the end of the film
 GAP = (1.8, 3.6)                         # shortest and longest pause between tunes
 WIND_RIDE = .5                           # the wind bed during the ride, against 1 while resting
-FIRST = ['O Christmas Tree']; RIDES = ['Lamplight on Lincoln Avenue', 'Jingle Bells', 'Deck the Halls', 'Good King Wenceslas']; LAST = ['Goodnight, Howelsen Hill', 'Silent Night']          # what may open the film, open a later hour, and close
 
 # ---------------------------------------------------------------- where things lie
 def film(hours):
@@ -26,45 +25,19 @@ def film(hours):
 def route():
     import journey as J
     return [round(float(v), 4) for v in (J.HOLD, J.TDOWN, J.TLIFT, J.ARR, *J.LOOP)]
-def takes(out, turns, say=False):
-    L = programme(library()); eng = engine(); folder = os.path.join(out, 'parts'); tmp = os.path.join(folder, 'tmp'); os.makedirs(tmp, exist_ok=True); Q = []
-    for k in range(turns):
-        for T in L: f, i = part(T, PER, k, folder, tmp, eng); Q.append(dict(T=T, name=T['name'], turn=k, file=os.path.relpath(f, out), n=i['samples'])); say and print(k, T['name'], stamp(i['samples'] / SR), flush=True)
-    return Q
-def turns_for(F): return math.ceil(F['total'] / SR / (len(library()) * PER))
+def takes(out, say=False):
+    """the tunes of order.json, hour by hour, rendered or found in parts/"""
+    L = {T['name']: T for T in library()}; eng = engine(); folder = os.path.join(out, 'parts'); tmp = os.path.join(folder, 'tmp'); os.makedirs(tmp, exist_ok=True); H = []
+    for h in json.load(open(ORDER))['hours']:
+        H.append([])
+        for q in h['tunes']: f, i = part(L[q['name']], q['seconds'], q['take'], folder, tmp, eng); H[-1].append(dict(T=L[q['name']], name=q['name'], turn=q['take'], file=os.path.relpath(f, out), n=i['samples'])); say and print(q['name'], stamp(i['samples'] / SR), flush=True)
+    names = [q['name'] for h in H for q in h]; assert len(names) == len(set(names)), 'a tune is in order.json twice'; return H
 def windows(F):
     """the stretch of each hour that music may fill"""
     s = F['start'] + [F['total']]; return [(a + int(OPEN * SR), b - int((END if b == F['total'] else TAIL) * SR)) for a, b in zip(s, s[1:])]
-def arrange(Q, F, seed=2026, steps=200000):
-    """orders the takes pass by pass (simulated annealing) and returns one list of takes for every hour"""
-    R = random.Random(seed); m = len(library()); W = [(b - a) / SR for a, b in windows(F)]; K = [key(q['T']) for q in Q]; own = ['original' in credit(q['T']).lower() for q in Q]; lead = [q['T']['lead'][q['turn'] % len(q['T']['lead'])] for q in Q]; bpm = [q['T']['bpm'] for q in Q]; beats = [q['T']['beats'] for q in Q]; dur = [q['n'] / SR for q in Q]; name = [q['name'] for q in Q]; N = len(Q)
-    C = [[4 * (K[a][0] == K[b][0]) + .8 * (K[a][1] == K[b][1]) + 1.2 * max(0, 1 - abs(math.log2(bpm[a] / bpm[b])) / .3) + (beats[a] == beats[b]) + 1.6 * (lead[a] == lead[b]) + 1.2 * (own[a] == own[b]) + 1.5 * (bpm[a] < 80 and bpm[b] < 80) for b in range(N)] for a in range(N)]          # neighbours should differ, as in compose.programme
-    def cut(o):
-        hours, i, miss = [], 0, 0
-        for w in W:
-            h, t = [], 0.
-            while i < N and t + dur[o[i]] + GAP[0] * len(h) <= w: t += dur[o[i]]; h.append(o[i]); i += 1
-            miss += max(0, w - t - GAP[1] * (len(h) - 1)); hours.append(h)
-        return hours, miss
-    def cost(o):
-        H, miss = cut(o); s = [i for h in H for i in h]; c = 3 * miss + 10 * (miss > 0) + sum(C[a][b] for a, b in zip(s, s[1:])) + 12 * (name[H[0][0]] not in FIRST) + 12 * (name[s[-1]] not in LAST); firsts = [name[h[0]] for h in H[1:]]; c += 12 * sum(f not in RIDES for f in firsts) + 12 * (len(firsts) - len(set(firsts))); seen, pairs = {}, set()
-        for j, i in enumerate(s):
-            if name[i] in seen: c += 1.5 * max(0, 18 - (j - seen[name[i]]))
-            seen[name[i]] = j
-            if j: p = frozenset((name[s[j - 1]], name[i])); c += 8 * (p in pairs); pairs.add(p)
-        return c, miss
-    o = list(range(N)); [o.__setitem__(slice(a, a + m), R.sample(o[a:a + m], m)) for a in range(0, N, m)]; c, _ = cost(o); best = (c, o[:])
-    for step in range(steps):
-        a = m * R.randrange(N // m); i, j = sorted(a + k for k in R.sample(range(m), 2)); p = o[:]
-        if step % 2: p[i:j + 1] = p[i:j + 1][::-1]
-        else: p[i], p[j] = p[j], p[i]
-        d, _ = cost(p)
-        if d < c or R.random() < math.exp((c - d) / (6 * (1 - step / steps) ** 2 + .02)): o, c = p, d
-        if c < best[0]: best = (c, o[:])
-    H, miss = cut(best[1]); assert miss == 0, f'{miss:.1f} s of an hour could not be filled: try another seed'; print('programme cost', round(best[0], 1)); return [[Q[i] for i in h] for h in H]
 def lay(H, F, seed=7):
     """sample position of every tune: the pauses of an hour add up exactly"""
-    R = random.Random(seed); T = []
+    R = random.Random(seed); T = []; assert len(H) == len(F['start']), f"order.json has {len(H)} hours, the film {len(F['start'])}"
     for h, (a, b) in zip(H, windows(F)):
         room = (b - a) - sum(q['n'] for q in h); g = np.array([R.uniform(1.9, 2.8) for _ in h[1:]]) * SR; lo, hi = GAP[0] * SR, GAP[1] * SR
         for _ in range(200): g = np.clip(g + (room - g.sum()) / len(g), lo, hi)
@@ -104,7 +77,7 @@ def air(out):
     with np.load(f) as z: return z['ride'], json.loads(str(z['log'])), z['wind']
 def build(out, hours=4.):
     import journey as J
-    ride, log, w = air(out); F = film(hours); H = arrange(takes(out, turns_for(F)), F); T = lay(H, F); g = breeze(F, J.ARR); path = os.path.join(out, 'soundtrack.flac'); e = encoder(path + '.tmp'); i, top = 0, 0
+    ride, log, w = air(out); F = film(hours); T = lay(takes(out), F); g = breeze(F, J.ARR); path = os.path.join(out, 'soundtrack.flac'); e = encoder(path + '.tmp'); i, top = 0, 0
     for x in even(music(T, F['total'], out), SR * 10):
         n = len(x); x = x.copy(); t = np.arange(0, n + 480, 480); gain = np.interp(np.arange(n), t, g((i + t) / SR)).astype('f4')[:, None]; k = i % len(w); x += np.concatenate([w[k:k + n], w[:max(0, k + n - len(w))]]) * gain
         for s in F['start']:
@@ -115,9 +88,9 @@ def build(out, hours=4.):
     json.dump(dict(film=F, route=route(), hours=hours, wind=len(w), ride=len(ride), log=log, tunes=T), open(os.path.join(out, 'soundtrack.json'), 'w'), indent=1); describe(out, T, F); print('wrote', path, stamp(F['total'] / SR), 'sample peak', round(20 * math.log10(top), 2), 'dBFS')
 def describe(out, T, F):
     """timestamps for the description: the first at zero, one for every tune, the rides named where they begin; and where the tunes come from"""
-    lib = {t['name']: credit(t) for t in library()}; names = list(dict.fromkeys(q['name'] for q in T)); own = [n for n in names if 'original' in lib[n].lower()]; at = [0] + [q['at'] / SR for q in T[1:]]; rides = {min(range(len(T)), key=lambda i: abs(T[i]['at'] - s)) for s in F['start'][1:]}
-    short = lambda n: re.sub(r' \(.*\)', '', n); brief = lambda s: re.split(r'; |, The | \(tune| Lyra', s)[0].strip()
-    s = '\n'.join(f"{stamp(t)} {short(q['name'])}{' (the sleigh sets out again)' if i in rides else ''}" for i, (t, q) in enumerate(zip(at, T))) + '\n\nNew quiet jazz arrangements made for this film.\nOriginal tunes: ' + '; '.join(own) + '.\nPublic-domain melodies: ' + '; '.join(f'{short(n)} ({brief(lib[n])})' for n in names if n not in own) + '.\n'
+    lib = {t['name']: credit(t) for t in library()}; own = lambda n: 'original' in lib[n].lower(); at = [0] + [q['at'] / SR for q in T[1:]]; rides = {min(range(len(T)), key=lambda i: abs(T[i]['at'] - s)) for s in F['start'][1:]}
+    short = lambda n: re.sub(r' \(.*\)', '', n); src = open(os.path.join(HERE, 'SOURCES.md')).read(); lines = [l.strip() for l in src[src.index('## Lines for the video description'):].split('\n\n')[1].splitlines()]
+    s = '\n'.join(f"{stamp(t)} {short(q['name'])}{' *' if own(q['name']) else ''}{' (the sleigh sets out again)' if i in rides else ''}" for i, (t, q) in enumerate(zip(at, T))) + '\n\n* original tune written for this film. All other melodies are in the public domain, in new quiet jazz arrangements made for this film.\n\n' + '\n'.join(lines) + '\n'
     assert len(s) < 4900, len(s); open(os.path.join(out, 'soundtrack.txt'), 'w').write(s); print('description', len(s), 'characters')          # YouTube allows 5000
 
 # ---------------------------------------------------------------- measuring the finished file
@@ -165,7 +138,7 @@ def check(out):
     E = [once(f'meter {h + 1}', lambda: ebu(['-ss', str(a / SR), '-t', str((b - a) / SR), '-i', path])) for h, (a, b) in enumerate(zip(st, st[1:] + [F['total']]))]
     I = once('whole', lambda: float(re.findall(r'I:\s+(-?[\d.]+) LUFS', subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True, check=True).stderr)[-1])); n = int(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'stream=duration_ts', '-of', 'csv=p=0', path]))
     print(f'length {n} samples, {n / SR:.3f} s; the film has {F["total"]}'); n != F['total'] and bad.append('length')
-    print(f'ffmpeg ebur128: {I} LUFS over the whole; hours: ' + '; '.join('{} LUFS, range {} LU, true peak {} dBTP'.format(*m) for m in E)); abs(I + 18) > .5 and bad.append('loudness'); max(m[2] for m in E) > -1.5 and bad.append('true peak')
+    print(f'ffmpeg ebur128: {I} LUFS over the whole; hours: ' + '; '.join('{} LUFS, range {} LU, true peak {} dBTP'.format(*m) for m in E)); abs(I - LUFS) > .5 and bad.append('loudness'); max(m[2] for m in E) > -1.5 and bad.append('true peak')
     rest, rough = max(m['rest'] for m in M), max(m['rough'] for m in M); print(f'every tune is there from its first sample to its last: subtracting them leaves at most {db(rest):.1f} dBFS outside the rides (the wind); its roughest 10 ms are {rough:.1f} times the usual (a click would stand out far more)'); rest > .03 and bad.append('a tune is not where the list says'); rough > 8 and bad.append('possible click in the wind')
     print('largest step from one sample to the next at each join, and against the ordinary steps (99th percentile) of the half second around it (joins under a tune: with the tune taken away):'); S = [s for m in M for s in m['steps']]
     for k in dict.fromkeys(s[0] for s in S): v = [s for s in S if s[0] == k]; a, b = max(v, key=lambda s: s[2]), max(v, key=lambda s: s[3]); print(f'  {k:16s} {len(v):3d}, largest {db(a[2]):6.1f} dBFS at {stamp(a[1] / SR)}, ratio at most {b[3]:.2f}'); (b[3] > 4 or any(q[2] > .003 and q[3] > 1.5 for q in v)) and bad.append(f'step at a join: {k}')
@@ -192,7 +165,7 @@ def beat(x):
     return dict(lag=lag, db=[db(v[m]) for v in (crunch, bell) for m in M], edge=[first(down[0] - 4, down[0] + 4, 1), first(up[1] - 2, up[1] + 6, 0), first(down[1] - 4, down[1] + 4, 1)], gait=[db(bell[mov & (go > a) & (go <= b)]) for a, b in ((0, .35), (.35, .9), (.9, 1))])
 if __name__ == '__main__':
     a = [v for v in sys.argv[1:] if '=' not in v]; k = dict(v.split('=') for v in sys.argv[1:] if '=' in v); out = a[1] if len(a) > 1 else os.path.join(HERE, '..', 'build', 'music')
-    if a[:1] == ['takes']: air(out); takes(out, turns_for(film(float(k.get('hours', 4)))), True)
+    if a[:1] == ['takes']: air(out); takes(out, True)
     elif a[:1] == ['build']: build(out, float(k.get('hours', 4)))
     elif a[:1] == ['check']: sys.exit(check(out))
     else: print(__doc__); sys.exit(2)

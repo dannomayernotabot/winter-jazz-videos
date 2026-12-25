@@ -117,7 +117,7 @@ def table(gait):
     from scipy.optimize import least_squares
     duty, a, lift, down, trunk = GAITS[gait]; out = {}
     def way(k, s):       # hoof against its standing place, s = 0..1 from one touch-down to the next: forward, up, tip
-        if s < duty: t = s / duty; return a * (1 - 2 * t), 0., .10 * (1 - ss(0, .25, t)) - .55 * ss(.72, 1, t)
+        if s < duty: t = s / duty; return a * (1 - 2 * t), 0., .12 - .67 * ss(.72, 1, t)
         u = (s - duty) / (1 - duty); m = -1.1 * a / duty * (1 - duty); return (4 * u ** 3 - 6 * u * u + 1) * -a + (2 * u ** 3 - 3 * u * u + u) * m, lift[k] * math.sin(PI * u) ** 1.3, -.55 - .75 * math.sin(PI * u * 1.25) ** 2 * (u < .8) + .65 * ss(.45, 1, u)
     for leg, at in down.items():
         g = [f'{leg[0]}{i}{leg[1]}' for i in (1, 2, 3, 4)]; hind = leg[0] == 'h'; P = np.array([BONES[g[0]][0][1:]] + [BONES[b][1][1:] for b in g]); D = np.diff(P, axis=0); T = np.zeros((STEPS, 4)); x = np.zeros(4)
@@ -159,7 +159,7 @@ def set_pose(arm, ph, amp=1.0, nod=(0, 0)):
     """ph: trot phase, amp: 0 standing .. 1 trotting, nod: extra neck and head angle. A standing animal keeps its own stance, shifts its weight, turns its head and
     flicks an ear, all as a function of nod: when nod repeats, everything repeats.
     film.gait jumps by up to .14 when the sleigh starts and stops, so nothing moves below that; then the animal falls into a walk, and into a trot at about 1.7 m/s."""
-    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .32, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0]; A['head'] += nod[1]; side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
+    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .32, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
     if g is not None and w > 0:
         for b, a in zip(LEGS, g): A[b] += a * (1 - go)
         n, h, look, turn = arm['hold']; A['neck'] += n * w; A['head'] += h * w; side = .017 * s * w; yaw = (look + turn * s) * w; fl = lambda c: math.exp(-((nod[1] - c) / .0035) ** 2); ear['earL'] += w * (.10 * s + .55 * fl(.022)); ear['earR'] -= w * (.10 * u + .55 * fl(-.017))
@@ -267,7 +267,8 @@ def reindeer(col, seed=0, density=1.0, red=False):
     bpy.ops.object.mode_set(mode='OBJECT')
     if lk: bpy.context.scene.collection.objects.unlink(arm)
     arm.scale = size; arm['rest'] = stance(FEET[seed % 8]); arm['hold'] = [nk, hd, look, turn]; m = o.modifiers.new('arm', 'ARMATURE'); m.object = arm; o.parent = arm
-    hair(o, int(8600 * density), .125, 2, 14, 'fur', .010, .28, .55, (0, -.62, -.30), seed=seed + 1); hair(o, int(1500 * density), .150, 2, 14, 'mane', .022, .45, .60, (0, -.10, -.95), seed=seed + 31, name='mane', dens='maned')
+    # strands are the bulk of the sleigh's memory (1.2 KB each while rendering): the film's layer jobs may use 2.5 GB, so no more of them than this
+    hair(o, int(7600 * density), .125, 2, 9, 'fur', .010, .28, .73, (0, -.62, -.30), seed=seed + 1); hair(o, int(1500 * density), .150, 2, 10, 'mane', .022, .45, .71, (0, -.10, -.95), seed=seed + 31, name='mane', dens='maned')
     def on(q, b): q.parent = arm; q.parent_type = 'BONE'; q.parent_bone = b; q.matrix_parent_inverse = (arm.data.bones[b].matrix_local @ Matrix.Translation((0, arm.data.bones[b].length, 0))).inverted(); return q
     def horn(N):
         t = N.n('Attribute', {'attribute_name': 'tone'}).outputs['Fac']; g = N.n('TexCoord').outputs['Object']; n = N.noise(26, 5, .6, g); c = N.mix(N.m('ADD', N.m('MULTIPLY', t, .8), N.m('MULTIPLY', n, .25)), (.230, .150, .092, 1), (.66, .56, .43, 1)); up = N.n('SeparateXYZ', Vector=N.n('NewGeometry').outputs['Normal']).outputs[2]; c = N.mix(N.m('MULTIPLY', N.step(up, .55, .95), N.step(N.noise(22, 3, .6, g), .50, .62)), c, (.85, .88, .94, 1))
@@ -310,7 +311,7 @@ def sleigh(col):
     # tub, crowned across its width so the lacquer catches long clean reflections
     K = 14; crown = lambda y, z: .075 * max(0., min(1., (-y - .55) / .3)) * (1 - .5 * max(0., (z - 1.15) / .35)); xs = [-1 + 2 * k / K for k in range(K + 1)]
     V = [(u * W(z) * .985, y - crown(y, z) * (1 - u * u), z) for y, z in lo for u in xs]; me = bpy.data.meshes.new('tub'); me.from_pydata(V, [], [(i * (K + 1) + k, i * (K + 1) + k + 1, (i + 1) * (K + 1) + k + 1, (i + 1) * (K + 1) + k) for i in range(len(lo) - 1) for k in range(K)]); me.materials.append(paint); me.shade_smooth(); o = bpy.data.objects.new('tub', me); q = o.modifiers.new('t', 'SOLIDIFY'); q.thickness = .035; col.objects.link(o)
-    tube(col, [Vector((x, -.96 - .06 * (1 - (x / .69) ** 2), 1.5 + .1 * (1 - (x / .69) ** 2))) for x in (-.68, -.55, -.4, -.2, 0, .2, .4, .55, .68)], .026, gold, 4)
+    tube(col, [Vector((x, -.96 - .06 * (1 - (x / .69) ** 2), 1.518 + .035 * (1 - (x / .69) ** 2))) for x in (-.68, -.55, -.4, -.2, 0, .2, .4, .55, .68)], .026, gold, 4)
     back = sorted([(z, y) for y, z in lo if y < -.6 and z < 1.24]); bz, by = [q[0] for q in back], [q[1] for q in back]
     def B(u, z, d=.012): y = float(np.interp(z, bz, by)); return Vector((u * W(z) * .985, y - crown(y, z) * (1 - u * u) - d - .037, z))   # point on the outside of the back panel
     def line(pts, r, cyc=False, d=.006): tube(col, [B(u, z, d) for u, z in pts], r, gold, 3, cyc)
@@ -338,7 +339,7 @@ def sleigh(col):
 # ---------------- santa ----------------
 def fur(col, name, f, lo, hi, n, L=.02, res=.012, comb=(0, 0, -.25), curl=.003, rough=.02, clump=.4, kids=30, seed=1, rnd=.45):
     """White fur or hair: a sculpted form with hair on it."""
-    o = sculpt(name, f, tuple(lo), tuple(hi), res, plain((.80, .78, .74), .95), col); o.data.materials.append(hairmat('whitefur', (.97, .95, .91), rough=.45)); hair(o, n, L, 2, kids, None, rough, clump, .34, comb, rnd, seed=seed, name='trim', curl=curl); return o
+    o = sculpt(name, f, tuple(lo), tuple(hi), res, plain((.80, .78, .74), .95), col); o.data.materials.append(hairmat('whitefur', (.97, .95, .91), rough=.45)); hair(o, n, L, 2, round(kids * .6), None, rough, clump, .44, comb, rnd, seed=seed, name='trim', curl=curl); return o
 def santa(col, O=Vector((-.2, -.2, .93))):
     """Seated and leaning back, facing +y, forearms resting, the reins in his gloves. O is the seat point. Returns where each fist holds its rein, and the empty that turns his head."""
     ox = np.array(O); v_ = np.array
@@ -423,7 +424,7 @@ def sack(col):
         bow(P, M @ Matrix.Translation((0, 0, sz + e)) @ Matrix.Rotation(.6, 4, 'Z'), .024, rb, .062)
     b.finish(); P.finish('bows', col)
 
-def team(col, y0=2.95, gap=2.45, pairs=4, density=1.0, phase=0.0):
+def team(col, y0=3.05, gap=2.6, pairs=4, density=1.0, phase=0.0):
     """The whole rig, sleigh at the origin, heading +y. Returns the reindeer armatures."""
     sleigh(col); H, hub = santa(col); sack(col); A = []; dk = leather('dark', (.040, .022, .014))
     for i in range(pairs):

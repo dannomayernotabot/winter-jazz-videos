@@ -31,11 +31,12 @@ def _shift(sec, semis, names):
     return re.sub(r'([A-G])([#b]?)(\d):', note, sec[0]), re.sub(r'([A-G])([#b]?)(\S*)', chord, sec[1])
 
 
-def _tune(name, by, key, semis, bpm, beats, form, lead, solo, pickup=False, feel=None, **secs):
+def _tune(name, by, key, semis, bpm, beats, form, lead, solo, pickup=False, feel=None, hand=None, **secs):
     names = _SHARP if key in ('G', 'D', 'A', 'E', 'B', 'Em', 'Bm', 'F#m') else _FLAT
     T = dict(name=name, by=by, key=key, bpm=bpm, beats=beats, form=form, lead=lead, solo=solo)
     if pickup: T['pickup'] = True
     if feel: T['feel'] = feel
+    if hand: T['hand'] = hand
     for k, s in secs.items(): T[k] = _shift(s, semis, names)
     return T
 
@@ -129,7 +130,7 @@ TUNES_CAROLS = [
 
     # hymnal key E minor
     _tune('O Come, O Come, Emmanuel', '15th-century French processional (tune "Veni Emmanuel"); T. Helmore, The Hymnal Noted, 1850s',
-          'Fm', 1, 66, 4, 'A', ['guitar', 'vibes'], ['piano'], pickup=True,
+          'Fm', 1, 66, 4, 'A', ['guitar', 'vibes'], ['piano'], hand=12, pickup=True,
           A=("r:3 E4:1 | G4:1 B4:1 B4:1 B4:1 | A4:1 C5:1 B4:1 A4:1 | G4:3 A4:1 | B4:1 G4:1 E4:1 G4:1 | A4:1 F#4:1 E4:1 D4:1 | E4:3 A4:1 | "
              "A4:1 E4:1 E4:1 F#4:1 | G4:2 F#4:1 E4:1 | D4:3 G4:1 | A4:1 B4:1 B4:1 B4:1 | A4:1 C5:1 B4:1 A4:1 | G4:3 D5:1 | "
              "D5:3 B4:1 | B4:3 B4:1 | A4:1 C5:1 B4:1 A4:1 | G4:3 A4:1 | B4:1 G4:1 E4:1 G4:1 | A4:1 F#4:1 E4:1 D4:1 | E4:3 r:1",
@@ -165,7 +166,7 @@ TUNES_CAROLS = [
 
     # hymnal key G
     _tune('O Come, All Ye Faithful', 'John F. Wade (tune "Adeste Fideles"), c. 1743; printed 1751 and 1782',
-          'D', -5, 76, 4, 'A', ['vibes', 'piano'], ['guitar'], pickup=True,
+          'D', -5, 76, 4, 'A', ['vibes', 'piano'], ['guitar'], hand=8, pickup=True,
           A=("r:3 G4:1 | G4:2 D4:1 G4:1 | A4:2 D4:2 | B4:1 A4:1 B4:1 C5:1 | B4:2 A4:1 G4:1 | "
              "G4:2 F#4:1 E4:1 | F#4:1 G4:1 A4:1 B4:1 | F#4:2 E4:1.5 D4:.5 | D4:3 r:1 | "
              "D5:2 C5:1 B4:1 | C5:2 B4:2 | A4:1 B4:1 G4:1 A4:1 | F#4:1.5 E4:.5 D4:1 G4:1 | "

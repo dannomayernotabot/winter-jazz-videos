@@ -255,7 +255,8 @@ def layers(S, root, out, W=1280, H=720, spp=16, shadow_spp=16, shadow_div=3, thr
             if o.visible_camera != p: o.visible_camera = p
     view(True, False); S.view_layers[0].use_pass_vector = vectors; _go(S, out + '_hero.exr', W, H, spp, thr, bd or (0, .02, 0, .02)); S.view_layers[0].use_pass_vector = False
     if ground and patch:
-        gb = border(S, root, .0, ((-5.5, 5.5), (-6.5, 17.), (-.1, .2))); view(False, True); _go(S, out + '_shadow.exr', W // shadow_div, H // shadow_div, shadow_spp, thr, gb or (0, 1, 0, 1)); view(True, False)
+        gb = border(S, root, .01, (GX, GY, (-.1, .2)));   # the whole patch: cut inside its faded rim it left a thin bright line across the road
+        view(False, True); _go(S, out + '_shadow.exr', W // shadow_div, H // shadow_div, shadow_spp, thr, gb or (0, 1, 0, 1)); view(True, False)
 
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
@@ -290,6 +291,10 @@ def edges(q, spp=16, s=.5):
     from scipy.ndimage import gaussian_filter as G
     a = q[..., 3:4].clip(0, 1); g = lambda x: np.stack([G(x[..., i], s) for i in range(x.shape[-1])], -1); C = g(q[..., :3]) / np.maximum(g(a), 1e-3)
     w = .5 * np.sqrt(a * (1 - a) / spp); A = ((q[..., :3] * C).sum(-1, keepdims=True) / np.maximum((C * C).sum(-1, keepdims=True), 1e-6)).clip(0, 1); return np.concatenate([q[..., :3], np.clip(A, a - w, a + w)], -1).astype('f4')
+def rim(q, s=1.2):
+    """Where the snow patch fades out its colour has been denoised and its coverage has not, so the two disagree and specks and a thin line show. Both are softened alike there."""
+    from scipy.ndimage import gaussian_filter as G
+    q = np.concatenate([q[..., :3], q[..., 3:4].clip(0, 1)], -1).astype('f4'); b = np.stack([G(q[..., i], s) for i in range(4)], -1); w = ((.995 - b[..., 3:4]) / .02).clip(0, 1); return q + (b - q) * w
 def composite(plate, hero, shadow=None, plate_depth=None):
     """plate: linear RGB of the still town, plate_depth its distances. hero: passes of _hero.exr. shadow: passes of _shadow.exr (factor for the light on the snow), any size. Returns linear RGB."""
     H, W = plate.shape[:2]; p, q, d, e = _f(plate[..., :3]), _f(hero['Combined']), _f(plate_depth), _f(hero.get('Depth')); o = np.empty_like(p); r = None if shadow is None else _f(np.concatenate([shadow['Combined'][..., :3] + 1 - shadow['Combined'][..., 3:4].clip(0, 1), np.minimum(shadow['Depth'], 1e4)[..., None]], -1)); h, w = r.shape[:2] if r is not None else (0, 0)
@@ -298,6 +303,7 @@ def lay(plate, plate_depth, base, shutter=.5):
     """plate and its distances + base_hero.exr and base_shadow.exr -> finished linear RGB and distances (for haze and falling snow)."""
     h = read(base + '_hero.exr'); g = read(base + '_shadow.exr') if os.path.exists(base + '_shadow.exr') else None
     h['Combined'] = edges(h['Combined'])
+    if g: g['Combined'] = rim(g['Combined'])
     if 'Vector' in h: h['Combined'] = blur(h['Combined'], h['Vector'], shutter)
     d = np.minimum(plate_depth, 1e10); return composite(plate, h, g, d), np.where(h['Combined'][..., 3] > .5, np.minimum(d, h['Depth']), d)
 def sideways(S, root, deg=25):
