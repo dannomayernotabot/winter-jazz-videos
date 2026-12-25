@@ -325,7 +325,7 @@ def breath(V, rgb, t, life=2.6, n=20):
             else: e, v, g = np.array([0, .24, 1.62]), np.array([0, .95, -.15]), .55
             v = v + (r[:3] - .5) * .5; go = (.62 - .017 * j) * (1 - math.exp(-a / .5)) * (.75 + .5 * r[3]); X.append((*(o + M @ (e + v * go) + np.array([.16 * (1 if i > 7 else math.copysign(1, TEAM[i][0][0])), .05, .10]) * a ** 1.3), .016 + .070 * a ** .7 + .03 * a, g * (.6 + .8 * r[4]) * float(ss(a, 0, .3)) * float(ss(a, life, .25)) * math.sin(PI * (j + 1.5) / (n + 2)), a))
     if not X: return
-    q = np.array(X); x, y, z = V.pt(q[:, :3]); v = J.speed(t); q[:, 4] /= 1 + (v / 2.5) ** 2; q[:, 3] += .035 * v * np.minimum(q[:, 5], 1) ** .5; s = q[:, 3] * V.F / np.maximum(z, 1); k = z > 2.5; tau = np.zeros((V.H, V.W), 'f4'); splat(V, tau, x[k], y[k], np.minimum(s, 53)[k], np.minimum(s, 53)[k], (q[:, 4] * .125 / (q[:, 3] / .09) ** 1.1)[k], z[k], soft=.25); veil(V, rgb, tau, (.21, .205, .30))
+    q = np.array(X); x, y, z = V.pt(q[:, :3]); v = J.speed(t); q[:, 4] /= 1 + (v / 2.5) ** 2; q[:, 3] += .035 * v * np.minimum(q[:, 5], 1) ** .5; s = q[:, 3] * V.F / np.maximum(z, 1); k = z > 2.5; tau = np.zeros((V.H, V.W), 'f4'); splat(V, tau, x[k], y[k], np.minimum(s, 53)[k], np.minimum(s, 53)[k], (q[:, 4] * .125 / (q[:, 3] / .09) ** 1.1)[k], z[k], soft=.25); veil(V, rgb, .45 * (1 - np.exp(-tau / .6)), (.21, .205, .30))        # never denser than a third: the head behind it stays visible
 def overlay(rgb, depth, t, cam, only=None):
     """See the top of the file. Returns a new picture; the input stays as it is."""
     rgb = np.array(rgb[..., :3], 'f4'); depth = np.where(np.isfinite(depth) & (depth > 0), depth, 1e9).astype('f4'); V = View(cam, depth); V.t = float(t); tp = round(V.t % PERIOD, 6) % PERIOD
