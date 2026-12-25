@@ -1,5 +1,5 @@
 diff --git a/blender/life.py b/blender/life.py
-index 4712390..7bc17f8 100644
+index b54223d..c81d99f 100644
 --- a/blender/life.py
 +++ b/blender/life.py
 @@ -9,7 +9,7 @@ layer goes on repeating every 60 s under it. In a longer period nothing is simpl
