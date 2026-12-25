@@ -7,9 +7,11 @@ make_film.py status              what is done, what is left, how long that takes
 make_film.py verify              reads every finished file again and throws out damaged ones (run also notices files that changed)
 make_film.py merge DIR ...       takes finished items from other machines' work folders (copying those folders over this one does the same)
 make_film.py clean               deletes results that the present scene and settings no longer use
-make_film.py selftest DIR [step] a toy film of a few seconds through the whole chain, with kills, a changed module and a damaged file
+make_film.py selftest DIR [step] a toy film of a few seconds through the whole chain, with kills, a changed module, damaged files, two machines
 
   --alone          this machine is ours: Blender keeps the render lock as long as it likes (otherwise under 5 minutes a turn)
+  --thin           for a small disk: throws away key pictures and sleigh pictures as soon as every frame made from them is finished (halves the
+                   space needed; but if a grading or blending change comes later, they must all be rendered again)
   --part i/n       only part i of n of the work; every machine needs the same files and settings. Copy the work folders together, then run once more
   --only a-b       only the film between seconds a and b, without the video at the end
   --work DIR       default build/film
@@ -161,7 +163,7 @@ class Store:
         return True
     def check(s, kind, stem, deep=False):
         side = read_json(f'{s.work}/{kind}/{stem}.json')
-        if side and 'id' in side and s.good(kind, stem, side, deep, kind == 'town'): return side
+        if isinstance(side, dict) and {'id', 'files', 'info'} <= set(side) and s.good(kind, stem, side, deep, kind == 'town' or side.get('thrown', False)): return side
         if side is not None and not s.ro: print('  damaged, will be made again:', f'{kind}/{stem}', flush=True); s.drop(kind, stem)
     def drop(s, kind, stem):
         for e in ['.json'] + [f[len(stem):] for f in os.listdir(f'{s.work}/{kind}') if f.startswith(stem) and f != stem + '.json']:
@@ -172,7 +174,7 @@ class Store:
     def model(s, kind):
         """Seconds for one item before anything was measured here. The render times are from 4 cores that other jobs were using too."""
         W, H = s.size; px = W * H / 921600; k = px * s.set['key_scale'] ** 2 * s.set['key_spp'] / 16
-        return dict(hero=60, life=40, crest=30, town=140, light0=60, light=8, keys=25 + 90 * k, layers=5 + 5.8 * px * s.set['layer_spp'] / 16, frames=6. * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
+        return dict(hero=60, life=40, crest=30, town=140, light0=60, light=8, keys=25 + 90 * k, layers=5 + 5.8 * px * s.set['layer_spp'] / 16, frames=9. * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
     def learn(s, items):
         """Real seconds replace the model, stage by stage"""
         for k in STAGES:
@@ -210,7 +212,7 @@ class Film:
         # --- code fingerprints
         land = [n for n in ('settle', 'snow') if any(q[0] and n in q[0] for q in C.load('film')[1])]      # film.py stands the team in the snow of the crest, at the very end of the route
         way_end = R.way[1:] - R.J.A_[-1] if land else np.full(R.N + 1, -1e3); crest = way_end >= -62      # how far the end of the route is
-        tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'])), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
+        tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'] + ['far_bulbs'] * any(q[0] == {'far_bulbs'} for q in C.load('fast')[1]))), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
                      layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
                      join=C.text('do_join'), clip=C.text('do_clip'), video=C.text('do_video'), build=(C.text('do_town'), C.part('lean', ['lean'])), hero=C.text('do_hero'))
         build = C.pick('film', ['build']); base = C.imports([q[2] for q in build]) - {'hero', 'journey', 'fast', 'lean', 'film'}; built = C.part('film', ['build'])
@@ -335,7 +337,7 @@ class Film:
     def choose(s, part=None, only=None):
         """Which items to make: everything, one machine's share, or a piece of the film"""
         if only:
-            a, b = (round(float(v) * FPS) for v in only.split('-')); F = s.frames[max(a, 0):b + 1]; s.want(F)
+            a, b = (round(float(v) * FPS) for v in only.split('-')); F = s.frames[max(a, 0):b + 1]; s.want(F); s.targets |= {id(j) for j in s.joins if all(id(u) in s.targets for u in j.up)}      # a join inside this piece is measured too
         if part:
             i, n = map(int, part.split('/')); assert 1 <= i <= n; import numpy as np; c = np.zeros(s.R.N)       # cost along the film, then n equal pieces, cut at the nearest border of two stretches if that is close
             for f in range(s.R.N): c[f] = s.layers[f].est() + s.frames[f].est()
@@ -619,14 +621,20 @@ def free_mb():
 def sources(root): L = sorted([os.path.relpath(os.path.join(d, f), root) for q in ('blender', 'scripts') for d, _, F in os.walk(f'{root}/{q}') for f in F if f.endswith(('.py', '.c', '.sh')) and '__pycache__' not in d and '/.' not in d]); return L, h([(f, filehash(f'{root}/{f}')) for f in L])
 def snapshot(root, work):
     """A copy of the programs as they are now, so that nobody's edits during a long run mix into it. build/ stays shared, except the small compiled helpers."""
-    L, k = sources(root); d = f'{work}/state/src-{k}'
+    L, k = sources(root); d = f'{work}/state/src-{k}'; here = h(os.path.realpath(root), next((l for l in open('/proc/cpuinfo') if l.startswith(('flags', 'Features'))), ''))
     if not os.path.exists(d + '/ready'):
         shutil.rmtree(d, ignore_errors=True)
         for f in L: os.makedirs(os.path.dirname(f'{d}/{f}'), exist_ok=True); shutil.copy2(f'{root}/{f}', f'{d}/{f}')
         os.makedirs(d + '/build')
-        for f in os.listdir(root + '/build'):
-            if not f.endswith('.so') and os.path.realpath(f'{root}/build/{f}') != os.path.realpath(work): os.symlink(os.path.realpath(f'{root}/build/{f}'), f'{d}/build/{f}')
-        open(d + '/ready', 'w').close()
+    elif open(d + '/ready').read() != here:      # the work folder was copied from another machine: its helpers are for that processor
+        for f in os.listdir(d + '/build'):
+            if f.endswith('.so'): os.remove(f'{d}/build/{f}')
+    for f in os.listdir(root + '/build'):      # looked at every time: something may be new in build/, and links of another machine lead nowhere
+        q, t = os.path.realpath(f'{root}/build/{f}'), f'{d}/build/{f}'
+        if f.endswith(('.so', '.part')) or q == os.path.realpath(work) or os.path.islink(t) and os.readlink(t) == q: continue
+        if os.path.lexists(t): os.remove(t)
+        os.symlink(q, t)
+    open(d + '/ready', 'w').write(here)
     for f in os.listdir(f'{work}/state'):
         if f.startswith('src-') and f != f'src-{k}': shutil.rmtree(f'{work}/state/{f}', ignore_errors=True)
     return d
@@ -641,8 +649,24 @@ class Run:
         """True: can be made now. None: must still wait for what it is made from. False: finished, in work or given up."""
         if i._side or id(i) in s.dead or any(id(i) in j['ids'] for j in s.jobs.values()): return False
         if any(u._side is None for u in i.up): return None
-        if id(i) not in s.asked: s.asked.add(id(i)); s.found |= i.done; return not i.done      # its fingerprint is known only now: perhaps it is there from an earlier run or another machine
-        return True
+        if id(i) not in s.asked: s.asked.add(id(i)); s.found |= i.done      # its fingerprint is known only now: perhaps it is there from an earlier run or another machine
+        if i._side: return False
+        return None if any(u._side.get('thrown') for u in i.up) and s.missing(i) else True
+    def missing(s, i):
+        """To make i again, pictures are needed that --thin has thrown away: they become open work once more"""
+        q = [u for u in i.up if u._side.get('thrown') and not s.st.good(u.kind, f'{u.name}.{u.fp}', u._side)]
+        for u in q: s.st.drop(u.kind, f'{u.name}.{u.fp}'); u._side = None; s.f.targets.add(id(u)); u in s.T or s.T.append(u); u in s.open[u.kind] or s.open[u.kind].append(u)
+        s.found |= bool(q); return q
+    def thin(s, items):
+        """Throws away the key and sleigh pictures among these that no unfinished frame or join needs"""
+        if not hasattr(s, 'down'):
+            s.down = {}
+            for i in s.f.items:
+                if i.kind in ('frames', 'joins'): [s.down.setdefault(id(u), []).append(i) for u in i.up]
+        for u in {id(u): u for u in items if u.kind in ('keys', 'layers') and u._side}.values():
+            if all(i._side or i.done for i in s.down.get(id(u), ())):
+                if not u._side.get('thrown'): u._side['thrown'] = True; write_json(u.base + '.json', u._side)      # the note first: a stop in between loses nothing
+                for e in u._side['files']: os.path.exists(u.base + e) and os.remove(u.base + e)
     def can(s, kind): s.open[kind] = [i for i in s.open[kind] if not i._side]; return [i for i in s.open[kind] if s.todo(i)]
     def start(s, lane, do, items, cmd=(), nice=0, mb=500, **par):
         s.n += 1; w = s.st.work; p = f'{w}/state/jobs/{s.n:06d}-{do}.json'; J = []
@@ -669,6 +693,7 @@ class Run:
             if j['do'] == 'views':      # a scene of a gigabyte whose pictures are all there is not needed any more
                 for t in s.f.towns:
                     if t.have and all(i._side or i.done for i in t.keys + t.caps): os.remove(t.base + '.blend')
+            if s.a.thin and j['do'] in ('frames', 'joins'): s.thin([u for i in got for u in i.up])
             if code == 0 and got: os.remove(log); s.fail.pop(key, None); continue
             if j.get('why'): s.cool = time.time() + 20; continue
             hurt = 0      # no success: is one of the files it read damaged?
@@ -702,9 +727,10 @@ class Run:
             elif f.life and s.open['life'] and s.todo(f.life): s.start('small', 'life', [f.life], **par)
             elif f.crest and s.open['crest'] and s.todo(f.crest): s.start('small', 'crest', [f.crest], **par)
             elif light: s.start('small', 'sleigh', light[:20], blend=None, **par)
+            elif pics and s.a.thin and shutil.disk_usage(s.st.work).free < 6e9 and s.can('frames'): s.starved = True      # first use up what is there
             elif pics: s.start('small', 'sleigh', pics[:300 if al else 80], blend=f.hero.base + '.blend', **par)
         px = f.W * f.H; big = px * f.cfg['key_scale'] ** 2; promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
-        for k, do, mb, many in (('video', 'video', 400, 1), ('audio', 'video', 200, 1), ('clips', 'clips', int(300 + 500 * px / 921600), 1), ('joins', 'joins', int(300 + 150 * big / 1e6), 4), ('frames', 'frames', int(600 + 480 * big / 1e6), 48)):
+        for k, do, mb, many in (('video', 'video', 400, 1), ('audio', 'video', 200, 1), ('clips', 'clips', int(300 + 500 * px / 921600), 1), ('joins', 'joins', int(300 + 150 * big / 1e6), 4), ('frames', 'frames', int(600 + 600 * big / 1e6), 48)):
             if lanes.count('cpu') >= s.a.cpu: break
             q = s.can(k)
             if k == 'frames' and q:      # neighbours in one go, because they share key pictures
@@ -718,6 +744,7 @@ class Run:
             s.start('cpu', do, q[:many], nice=10, mb=mb); break
     def go(s):
         for g in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(g, lambda *_: setattr(s, 'stop', True))
+        if s.a.thin: s.thin(s.f.items)
         while not s.stop:
             s.found = False; s.reap(); s.feed(s.guard()); s.st.save()
             if time.time() - s.last > 300:
@@ -776,7 +803,7 @@ def status(f, a, plan=False):
         q = [i for i in I if i.kind == k]
         if q: n = sum(i.done for i in q); av = sum(i.est() for i in q) / len(q); print(f"{k:10s}{n:7d} {len(q):6d}   {av:9.1f} {'(measured)' if k in f.st.pace else '(guess)   '} {hours(sum(i.est() for i in q if not i.done))}")
     e = left_time(f, I, cp, a.alone); print('three things go on side by side:'); [print(f'  {n:34s} {hours(v[0]):>8s}' + (f', {hours(v[1])} with the waiting for the lock seen lately' if v[1] > v[0] * 1.05 else '')) for n, v in (('town scenes, light, key pictures', e['big']), ('sleigh pictures', e['small']), (f'frames and clips, {cp} at a time', e['cpu']), ('sound, video, last check', e['end']))]
-    shared = max(e['big'][1], e['small'][1], e['cpu'][1]) + e['end'][1]; print(f"time left: at least {hours(shared)}, at most {hours(e['big'][1] + e['small'][1] + e['cpu'][1] + e['end'][1])} (they share {os.cpu_count()} cores)"); b = a_disk(f, I); du = shutil.disk_usage(f.st.work if os.path.isdir(f.st.work) else ROOT).free / 1e9; print(f'disk: about {b:.0f} GB more needed, {du:.0f} GB free' + ('   NOT ENOUGH' if b > du else ''))
+    shared = max(e['big'][1], e['small'][1], e['cpu'][1]) + e['end'][1]; print(f"time left: at least {hours(shared)}, at most {hours(e['big'][1] + e['small'][1] + e['cpu'][1] + e['end'][1])} (they share {os.cpu_count()} cores)"); b = a_disk(f, I, a.thin); du = shutil.disk_usage(f.st.work if os.path.isdir(f.st.work) else ROOT).free / 1e9; print(f'disk: about {b:.0f} GB more needed, {du:.0f} GB free' + ('   NOT ENOUGH' + ('' if a.thin else f'; with --thin about {a_disk(f, I, True):.0f} GB') if b > du else ''))
     if a.command == 'status' and not running(f.st.work): print('no run is working at the moment')
     elif a.command == 'status':
         print('a run is working now:')
@@ -786,7 +813,7 @@ def status(f, a, plan=False):
     if f.joins and any(j.done for j in f.joins): print('joins measured (largest patch difference, of 255):', ', '.join(f"{j.par['frame'] / FPS:.1f} s {j.side['info']['shift']:.1f}" for j in f.joins if j.done))
     if f.audio is None: print('there is no soundtrack at', f.cfg['music'], 'yet (music/soundtrack.py build makes it): the video waits for it')
 MB_FRAME = .02      # one encoded picture of 1280x720 with snow: .012 measured on a soft picture, more for a detailed one; the clips themselves count as soon as there are some
-def a_disk(f, I):
+def a_disk(f, I, thin=False):
     """GB still to be written, from the size of what is there"""
     g = dict( keys=16 * f.W * f.H * f.cfg['key_scale'] ** 2 / 3.69e6, light0=5, light=6, layers=1.1 * f.W * f.H / 921600, life=1, frames=1. * f.W * f.H / 921600)       # measured: layers .5 and 1.1, a soft frame .6
     for k in g:
@@ -794,9 +821,11 @@ def a_disk(f, I):
         if q: g[k] = sum(q) / len(q)
     c = [(i.side['files']['.mp4'][0] / 1e6, i.n) for i in f.clips if i.done]; rate = sum(v[0] for v in c) / sum(v[1] for v in c) if c else MB_FRAME * f.W * f.H / 921600
     g['clips'] = rate * sum(i.n for i in f.clips) / len(f.clips); g['video'] = sum(i.side['files']['.mp4'][0] / 1e6 if i.done else rate * i.n for i in f.seq) + f.total / FPS * .032      # the resting loop is in there over and over
-    return sum(g.get(i.kind, 0) for i in I if not i.done) / 1e3 + 2      # and a scene or two
+    v = {k: sum(g.get(k, 0) for i in I if i.kind == k and not i.done) / 1e3 for k in g}
+    if thin: v['keys'], v['layers'] = min(v['keys'], 1), min(v['layers'], 2)
+    return sum(v.values()) + 2      # and a scene or two
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('command', choices='plan run status verify merge clean selftest _step'.split()); p.add_argument('dirs', nargs='*'); p.add_argument('--alone', action='store_true'); p.add_argument('--part'); p.add_argument('--only'); p.add_argument('--work'); p.add_argument('--project', default=ROOT); p.add_argument('--set', nargs='+', action='extend'); p.add_argument('--out'); p.add_argument('--cpu', type=int, default=max(1, os.cpu_count() // 2), help='frame and clip workers beside the rendering'); p.add_argument('--no-big', action='store_true', help='nothing that needs the render lock'); a = p.parse_args()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('command', choices='plan run status verify merge clean selftest _step'.split()); p.add_argument('dirs', nargs='*'); p.add_argument('--alone', action='store_true'); p.add_argument('--thin', action='store_true'); p.add_argument('--part'); p.add_argument('--only'); p.add_argument('--work'); p.add_argument('--project', default=ROOT); p.add_argument('--set', nargs='+', action='extend'); p.add_argument('--out'); p.add_argument('--cpu', type=int, default=max(1, os.cpu_count() // 2), help='frame and clip workers beside the rendering'); p.add_argument('--no-big', action='store_true', help='nothing that needs the render lock'); a = p.parse_args()
     if a.command == '_step': return step(a.dirs[0])
     if a.command == 'selftest': sys.exit(selftest(*a.dirs) or 0)
     root = os.path.abspath(a.project); work = os.path.abspath(a.work or f'{root}/build/film')
@@ -818,11 +847,11 @@ def main():
                 m = re.match(r'(.+?\.[0-9a-f]{12})', q)
                 if not m or f'{k}/{m[1]}' not in keep or k == 'town' and q.endswith('.blend') and all(i.done for t in f.towns if q.startswith(t.name) for i in t.keys + t.caps): p = f'{work}/{k}/{q}'; b += os.path.getsize(p); os.remove(p)
         print('freed', round(b / 1e9, 2), 'GB'); return
-    b, du = a_disk(f, [i for i in f.items if id(i) in f.targets]), shutil.disk_usage(work).free / 1e9
-    if b > du: print(f'note: about {b:.0f} GB will be needed and {du:.0f} GB are free')
+    b, du = a_disk(f, [i for i in f.items if id(i) in f.targets], a.thin), shutil.disk_usage(work).free / 1e9
+    if b > du: print(f'note: about {b:.0f} GB will be needed and {du:.0f} GB are free' + ('' if a.thin else '; --thin needs much less'))
     if a.part: print(f'part {a.part}: film seconds {f.range[0] / FPS:.1f} to {f.range[1] / FPS:.1f}')
     old = f.outdated()
-    if old: print('finished earlier, but no longer fitting the present scene, route or settings, so made again:', ', '.join(f'{v} {k}' for k, v in old.items()), '(clean deletes the old ones; undo the change and they count again)', flush=True)
+    if old: print('finished earlier, but no longer fitting the present scene, route or settings, or waiting for something that must be made again:', ', '.join(f'{v} {k}' for k, v in old.items()), '(clean deletes the old ones; undo the change and they count again)', flush=True)
     f.st.learn(f.items); shutil.rmtree(work + '/tmp', ignore_errors=True); os.makedirs(work + '/tmp'); [os.remove(f'{work}/state/jobs/{q}') for q in os.listdir(work + '/state/jobs')]; r = Run(f, a, f.src); rest = r.go(); P = f.problems()
     for x in P[:20]: print('look at:', x)
     if rest: print('not finished:', ', '.join(f'{v} {k}' for k, v in rest.items()) + ('' if r.stop else '' if f.audio else '; no soundtrack at ' + f.cfg['music'])); sys.exit(130 if r.stop else 1)
@@ -880,6 +909,7 @@ def set_pose(a, ph, amp=1., nod=(0, 0)): a.rotation_euler = (.05 * amp * math.si
 def bake(path): np.savez(path, gain=np.array([1.02, 1., 1.]))
 def overlay(rgb, depth, t, cam): return rgb * np.load(os.environ['LIFE_DATA'])['gain'].astype('f4')
 ''', 'blocks/__init__.py': '', 'blocks/streetscape.py': '''import bpy, kit, numpy as np
+BULB_STEPS, BULB_GROW = 1, 1.25
 def ground(col, s0, s1, fine, Z, trail): b = kit.Build(col, 'road'); b.box(-60, 60, s0, s1, -.3, 0, kit.plain((.8, .84, .95), .8), 0); b.finish()
 def dress(col, s0, s1, Z):
     b = kit.Build(col, 'lamps')
@@ -961,5 +991,13 @@ def selftest(d, only='all', budget='100000'):
         for i in (1, 2): subprocess.run(['cp', '-rn', f'{d}/m{i}/.', M], check=False)
         b = state(M); r, out, s = run(M); n = state(M); assert r == 0, out[-5:]; import numpy as np; from PIL import Image; A, C = shot(), shot(M); common = [k for k in A if k in C]; e = [np.abs(np.asarray(Image.open(A[k]), 'f4') - np.asarray(Image.open(C[k]), 'f4')) for k in common[::7]]
         log(f'folders copied together, {s:.0f} s more: made', count(set(n) - set(b)), f'; {len(common)} frames, against the single machine: mean difference {np.mean([v.mean() for v in e]):.3f}, largest {max(v.max() for v in e):.0f} of 255'); done('parts')
-    if only == 'all' or len([k for k in ('kills', 'again', 'module', 'damage', 'parts') if k in note]) == 5: log('all passed')
+    if only in ('all', 'thin') and 'thin' not in note and left() > 0:
+        files = lambda k: len([f for f in os.listdir(f'{W}/{k}') if f.endswith('.exr')]); r, out, s = run(W, '--thin'); b = state(); assert r == 0 and not files('keys') and not files('layers'), out[-5:]; r, out, s = run(); assert r == 0 and {k: v for k, v in state().items()} == b, out[-5:]
+        p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); [os.remove(p[i]) for i in (20, 70)]; r, out, s = run(W, '--thin'); n = state(); assert r == 0 and set(n) == set(b), out[-5:]; log(f'--thin threw away all key and sleigh pictures and the film stayed finished; two lost frames, {s:.0f} s: made again', count(k for k in n if n[k] != b[k] and k[:5] != 'video')); done('thin')
+    if only in ('all', 'copied') and 'copied' not in note and left() > 0:      # a work folder that comes from another place and another processor
+        r, out, s = run(); d2 = [f'{W}/state/{f}' for f in os.listdir(W + '/state') if f.startswith('src-')]; assert r == 0 and len(d2) == 1, out[-5:]; b = state(); q = d2[0]; open(q + '/build/warp.so', 'w').write('not for this processor'); open(q + '/ready', 'w').write('elsewhere')
+        for f in os.listdir(q + '/build'):
+            if os.path.islink(f'{q}/build/{f}'): os.remove(f'{q}/build/{f}'); os.symlink('/elsewhere/build/' + f, f'{q}/build/{f}')
+        p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); os.remove(p[30]); r, out, s = run(); assert r == 0 and set(state()) == set(b), out[-5:]; log(f'work folder of another machine, with its helpers and links, {s:.0f} s: goes on'); done('copied')
+    if only == 'all' or len([k for k in ('kills', 'again', 'module', 'damage', 'parts', 'thin', 'copied') if k in note]) == 7: log('all passed')
 if __name__ == '__main__': main()
