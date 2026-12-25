@@ -1,5 +1,5 @@
 """Santa's route and the camera, in street coordinates (x = d, y = s, z = metres above the 8th Street sidewalk datum).
-A stop outside a house on Aspen Street, a left-hand sweep over the roofs of Old Town, down Lincoln Avenue on the ground, lift-off at the courthouse, right-hand sweep over the Yampa, up the open face of Howelsen Hill,
+A quiet start in the old residential streets, a left-hand sweep over the roofs of Old Town, down Lincoln Avenue on the ground, lift-off at the courthouse, right-hand sweep over the Yampa, up the open face of Howelsen Hill,
 touch-down on the ridge above it. There Santa rests over the lights of town: from LOOP[0] on the camera stands still, and LOOP repeats without a seam."""
 import math, os, sys, numpy as np
 from scipy.interpolate import CubicSpline, PchipInterpolator
@@ -62,12 +62,12 @@ def K():
 KEY = K(); _k = PchipInterpolator(KEY[:, 0], KEY[:, 1:])
 _m = P[-1] + 4.5 * way(ARR); _r = math.radians(REST_AT)
 REST = (_m - 19 * np.array([math.cos(_r), math.sin(_r), 0]) + np.array([0, 0, 7.]), (math.radians(REST_LOOK), math.radians(-7.5)), 26.)      # the resting camera: place, direction, lens
-OPEN = (np.array([-346.5, 498.5, float(ZA(499)) + 2.3]), (math.radians(145.), math.radians(3.)), 26.)      # at the corner: the house on the left, Santa's team coming down the street on the right
+OPEN = (np.array([-346.5, 498.5, float(ZA(499)) + 2.3]), (math.radians(145.), math.radians(3.)), 26.)      # the standing camera of the opening
 def camera(t):
     b, sd, h, la, lh, lens = _k(min(t, KEY[-1, 0])); f = lambda q: at(np.clip(q, 0, T_[-1]))[0]; c = sm(f, t, .5); v = sm(way, t, 2.2); v[2] *= .45; v /= np.linalg.norm(v); r = np.array([v[1], -v[0], 0]); r /= np.linalg.norm(r)
     p = c - v * b + r * sd + np.array([0, 0, h]); g = float(Z(p[1])) if abs(p[0]) < 14 and p[1] < 960 else float(near(p[1], p[0])[0]); p[2] = max(p[2], g + 1.3); hand = np.array([math.sin(t * .9) + .5 * math.sin(t * 2.3 + 1), 0, math.sin(t * 1.3 + 2)]) * .03; return rest(p, c + v * la + np.array([0, 0, lh]), lens, hand, t)
 def rest(p, g, lens, hand, t):
-    """Eases between the moving camera and the two standing ones: outside the house at the start, on the ridge at the end."""
+    """Eases between the moving camera and the two standing ones: at the start and on the ridge at the end."""
     s5 = lambda k: (lambda k: k ** 3 * (10 - 15 * k + 6 * k * k))(float(np.clip(k, 0, 1))); k, b = max(((1 - s5((t - HOLD - 8) / 12), OPEN), (s5((t - ARR + 13) / 22), REST)), key=lambda e: e[0])
     d = g - p; d /= np.linalg.norm(d); a = math.atan2(d[1], d[0]); a += ((b[1][0] - a + math.pi) % (2 * math.pi) - math.pi) * k; el = math.asin(d[2]) * (1 - k) + b[1][1] * k; q = (p + hand * (1 - k)) * (1 - k) + b[0] * k
     return q, q + 12 * np.array([math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el)]), float(lens * (1 - k) + b[2] * k)
