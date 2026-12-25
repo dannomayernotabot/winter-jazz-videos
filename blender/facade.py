@@ -131,7 +131,7 @@ def interior(f, x0, x1, z0, z1, kind):
     b, col, M = f.b, f.col, f.M
     if f.lod or kind == 'lit':
         c = plain(R.choice([(.55, .36, .2), (.5, .42, .3), (.42, .3, .2)]), .8); b.box(x0, x1, -3.3, -3.25, 0, z1, c, 0); b.box(x0, x1, -3.3, -.3, 0, .05, c, 0); b.box(x0, x1, -3.3, -.3, z1, z1 + .05, c, 0)
-        for i in range(int((x1 - x0) / .5)): h = R.uniform(.6, 1.5); x = x0 + .25 + i * .5; b.box(x - .17, x + .17, -2.2, -1.9, z0 - .1, z0 + h, plain(R.choice([(.3, .05, .04), (.06, .12, .2), (.5, .4, .25), (.08, .16, .08)]), .7), .02)
+        for i in range(int((x1 - x0) / .5)): h = R.uniform(.6, 1.5); x = x0 + .25 + i * .5; b.box(x - .17, x + .17, -2.2, -1.9, .05, z0 + h, plain(R.choice([(.3, .05, .04), (.06, .12, .2), (.5, .4, .25), (.08, .16, .08)]), .7), .02)
         light(col, M @ Vector(((x0 + x1) / 2, -1.5, z1 - .1)), 95 * (x1 - x0), (x1 - x0) * .7, (1, .62, .32), sy=1.4); return
     if kind in ('cafe', 'books', 'bakery', 'gifts', 'wine'): street.interior(b, col, x0, x1, z0, z1, 2.6, kind, M); return
     wall = scanmat(R.choice(['weathered_plank_siding', 'dark_wooden_planks']), R.choice([(.6, .42, .26), (.5, .36, .24), (.62, .56, .46)])); D = -3.4; b.box(x0 - .04, x1 + .04, D, D + .04, 0, z1, wall, 0); b.box(x0 - .04, x0, D, -.2, 0, z1, wall, 0); b.box(x1, x1 + .04, D, -.2, 0, z1, wall, 0); b.box(x0, x1, D, -.2, 0, .04, scanmat('dark_wooden_planks'), 0); b.box(x0, x1, D, -.2, z1, z1 + .04, plain((.55, .5, .42), .8), 0); w = x1 - x0
@@ -149,13 +149,13 @@ def interior(f, x0, x1, z0, z1, kind):
     if kind == 'gallery':
         x = x0 + .7
         while x < x1 - .5: a = R.uniform(.7, 1.3); pic(min(x, x1 - a / 2 - .1), D + .08, 1.1, a, R.uniform(.7, 1.1)); x += a + .5
-        for i in range(max(1, int(w / 1.4))): pic(x0 + w * (i + .5) / max(1, int(w / 1.4)), -.5, z0 + .1, R.uniform(.6, .9), R.uniform(.5, .8))
+        for i in range(max(1, int(w / 1.4))): pic(x0 + w * (i + .5) / max(1, int(w / 1.4)), -.5, z0, R.uniform(.6, .9), R.uniform(.5, .8))
     elif kind in ('clothes', 'west', 'ski'):
         for k in range(2): b.box(x0 + .15, x1 - .15, D + .38, D + .41, 1.15 + k * 1.05, 1.18 + k * 1.05, plain((.5, .5, .5), .3, 1)); [coat(x0 + .4 + i * .17, D + .4, .42 + k * 1.05, .92) if False else b.box(x0 + .3 + i * .1, x0 + .37 + i * .1, D + .12, D + .6, .5 + k * 1.05, 1.13 + k * 1.05, scanmat('knitted_fleece', C[(i // 3 + k * 2 + f.seed) % 8], keep=.1), .02) for i in range(int((w - .6) / .1))]
         n = max(1, int(w / .95))
         for i in range(n):
-            x = x0 + w * (i + .5) / n; coat(x, -.5, z0 + .5, 1.0); b.box(x - .012, x + .012, -.51, -.49, z0 - .05, z0 + .55, plain((.1, .1, .1), .4, .8), 0)
-            if kind == 'west': hat(x, -.5, z0 + 1.36); boot(x - .34, -.42, z0 - .05); boot(x - .22, -.42, z0 - .05); hat(x + .36, -.4, z0 - .03)
+            x = x0 + w * (i + .5) / n; coat(x, -.5, z0 + .5, 1.0); b.box(x - .012, x + .012, -.51, -.49, z0 - .05, z0 + (1.47 if kind == 'west' else .55), plain((.1, .1, .1), .4, .8), 0)
+            if kind == 'west': hat(x, -.5, z0 + 1.36); boot(x - .34, -.42, z0 - .05); boot(x - .22, -.42, z0 - .05); hat(x + .36, -.4, z0 - .055)
             if kind == 'ski':
                 for q in (0, .11): c = R.choice(C); b.box(x + .38 + q, x + .46 + q, -.3, -.285, z0 - .05, min(z1 - .1, z0 + 1.75), plain(c, .15, coat=.6), .004)
     elif kind == 'bar':

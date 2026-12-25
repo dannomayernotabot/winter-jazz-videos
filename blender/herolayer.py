@@ -22,7 +22,7 @@ def hero_objects():
 # ---------- once per stretch of street, with the whole town loaded ----------
 def _exr(S, on=True):
     im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16' if on else '32'; im.exr_codec = 'ZIP'
-def capture(S, root, path, W=1024, spp=32, reach=60., lamps_max=60, reuse=False):
+def capture(S, root, path, W=1024, spp=32, reach=60., far=600., lamps_max=60, reuse=False):
     """Panorama + distances + lamps + snow heights around the sleigh `root` (its matrix gives place and heading). Writes path.exr and path.npz."""
     import bpy, fast; from mathutils import Vector, Matrix; fast.quiet_emitters()
     H = hero_objects(); keep = [(o, o.hide_render, o.hide_viewport) for o in H]
@@ -34,9 +34,9 @@ def capture(S, root, path, W=1024, spp=32, reach=60., lamps_max=60, reuse=False)
         o = it.object
         if o.type != 'LIGHT': continue
         mw = it.matrix_world.copy(); d = o.data; q = (mw.to_translation() - c).length
-        if q > reach or d.energy <= 0: continue
-        L.append(dict(type=d.type, energy=d.energy, color=list(d.color), soft=getattr(d, 'shadow_soft_size', 0), shape=getattr(d, 'shape', ''), sx=getattr(d, 'size', 0), sy=getattr(d, 'size_y', 0), spread=getattr(d, 'spread', math.pi), spot=getattr(d, 'spot_size', 0), blend=getattr(d, 'spot_blend', 0), m=[list(r) for r in mw], ob=o.original.name, near=d.energy / q ** 2))
-    L.sort(key=lambda l: -l['near'])
+        if q > far or d.energy <= 0: continue
+        L.append(dict(type=d.type, energy=d.energy, color=list(d.color), soft=getattr(d, 'shadow_soft_size', 0), shape=getattr(d, 'shape', ''), sx=getattr(d, 'size', 0), sy=getattr(d, 'size_y', 0), spread=getattr(d, 'spread', math.pi), spot=getattr(d, 'spot_size', 0), blend=getattr(d, 'spot_blend', 0), m=[list(r) for r in mw], ob=o.original.name, near=d.energy / q ** 2, q=q))
+    L.sort(key=lambda l: -l['near']); L = [l for l in L if l.pop('q') <= reach or l['near'] > .02 * L[0]['near']]      # the floodlights of the ski slope are strong: on the crest two thirds of their light come from more than 60 m away
     # the panorama leaves the lamps themselves out: they come back as real lamps
     lamps = [o for o in bpy.data.objects if o.type == 'LIGHT']; lv = [o.visible_camera for o in lamps]
     for o in lamps: o.visible_camera = False
@@ -125,13 +125,23 @@ def _relief(cap, name, far=1500.):
     J, I = np.meshgrid(np.arange(m), np.arange(n), indexing='ij'); th = np.pi / 2 - np.stack([J, J + 1, J + 1, J], -1) / m * np.pi; ph = np.pi - np.stack([I, I, I + 1, I + 1], -1) / n * 2 * np.pi    # equirectangular, middle column looks along +y
     P = np.stack([-np.cos(th) * np.sin(ph), np.cos(th) * np.cos(ph), np.sin(th)], -1) * e[..., None] + cap['c']; F = np.arange(m * n * 4).reshape(-1, 4)
     # leave out the piece that the real snow patch replaces
-    Ti = np.linalg.inv(cap['T']); C = P.reshape(-1, 3)[F].mean(1); q = C @ Ti[:3, :3].T + Ti[:3, 3]; g = np.nanmedian(cap['Z']) if np.isfinite(cap['Z']).any() else -1e9; cut = (q[:, 0] > GX[0]) & (q[:, 0] < GX[1]) & (q[:, 1] > GY[0]) & (q[:, 1] < GY[1]) & (np.abs(C[:, 2] - g) < 1.0); F = F[~cut]
+    Ti = np.linalg.inv(cap['T']); C = P.reshape(-1, 3)[F].mean(1); q = C @ Ti[:3, :3].T + Ti[:3, 3]; g = _height(cap, q[:, 0], q[:, 1]); cut = (q[:, 0] > GX[0]) & (q[:, 0] < GX[1]) & (q[:, 1] > GY[0]) & (q[:, 1] < GY[1]) & (np.abs(C[:, 2] - g) < 1.0); F = F[~cut]
     me = bpy.data.meshes.new(name); me.from_pydata(P.reshape(-1, 3).tolist(), [], F.tolist()); return me
-def _ground(cap, name):
-    import bpy; Z = cap['Z']; ok = np.isfinite(Z)
+def _filled(cap):
+    """Heights of the snow patch without holes, or None where there is hardly any ground"""
+    Z = cap['Z']; ok = np.isfinite(Z)
     if ok.mean() < .2: return None
     if not ok.all():
         from scipy.ndimage import distance_transform_edt as edt; i = edt(~ok, return_distances=False, return_indices=True); Z = Z[tuple(i)]
+    return Z
+def _height(cap, x, y):
+    """The patch's height under points given in the sleigh's own directions. On a slope its two ends lie metres apart: one height for all left strips of the panorama standing over the snow"""
+    Z = _filled(cap)
+    if Z is None: return np.full(len(x), -1e9)
+    X, Y = cap['xs'], cap['ys']; i, j = (np.clip(np.rint((v - a[0]) / (a[1] - a[0])), 0, len(a) - 1).astype(int) for v, a in ((x, X), (y, Y))); return Z[j, i]
+def _ground(cap, name):
+    import bpy; Z = _filled(cap)
+    if Z is None: return None
     X, Y = np.meshgrid(cap['xs'], cap['ys']); T = cap['T']; V = np.stack([X * T[0, 0] + Y * T[0, 1] + T[0, 3], X * T[1, 0] + Y * T[1, 1] + T[1, 3], Z], -1).reshape(-1, 3); h, w = Z.shape; I = np.arange(h * w).reshape(h, w); F = np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 4); me = bpy.data.meshes.new(name); me.from_pydata(V.tolist(), [], F.tolist()); me.shade_smooth(); at = me.color_attributes.new('alb', 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('color', np.concatenate([cap['alb'].astype('f4').reshape(-1, 3), np.ones((h * w, 1), 'f4')], 1).ravel()); me.color_attributes.new('inv', 'FLOAT_COLOR', 'POINT'); return me
 def attach(S, a, b=None, mix=0.):
     """Lights the small scene from capture a, or from a blend of a and b while the sleigh travels between them."""

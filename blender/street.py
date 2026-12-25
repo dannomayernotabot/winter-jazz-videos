@@ -93,7 +93,7 @@ def interior(b, col, x0, x1, z0, z1, depth, kind, M):
     while x < x1 - .25:  # window display
         q = R.random()
         if kind in ('bakery', 'cafe') and q < .45: stand(cake, x, B - .28, z0 - .06, 0, 1.25); x += .42
-        elif q < .6: stand(bask, x, B - .28, z0 - .06, R.random(), 1); [stand(cr, x + R.uniform(-.09, .09), B - .28 + R.uniform(-.07, .07), z0 + .03 + .035 * i, R.random() * 6) for i in range(5)]; x += .55
+        elif q < .6: stand(bask, x, B - .28, z0 - .06, R.random(), 1); [stand(cr, x + R.uniform(-.09, .09), B - .28 + R.uniform(-.07, .07), z0 - .03 + .035 * i, R.random() * 6) for i in range(5)]; x += .55
         elif q < .8: 
             s = R.uniform(.16, .3); c = R.choice([(.5, .02, .02), (.02, .2, .07), (.55, .4, .12), (.7, .66, .58)]); b.box(x - s / 2, x + s / 2, B - .28 - s / 2, B - .28 + s / 2, z0 - .06, z0 - .06 + s, plain(c, .35)); rb = plain((.8, .62, .25), .3, .7); b.box(x - .015, x + .015, B - .283 - s / 2, B - .277 + s / 2, z0 - .06, z0 - .055 + s, rb, 0); b.box(x - s / 2 - .003, x + s / 2 + .003, B - .295, B - .265, z0 - .06, z0 - .055 + s, rb, 0); x += s + .12
         else: t = lib('fir_sapling')['fir_sapling_c']; stand(t, x, B - .28, z0 - .06, R.random() * 6, .8); bulbs(col, [M @ Vector((x + R.gauss(0, .09), B - .28 + R.gauss(0, .09), z0 + R.uniform(.05, .45))) for _ in range(22)], GOLD, .008); x += .5
