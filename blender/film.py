@@ -10,8 +10,9 @@ def lock():
     f = open('/tmp/blender-render.lock', 'w'); fcntl.flock(f, fcntl.LOCK_EX); return f
 def mem(): return round(int(open('/proc/self/statm').read().split()[1]) * 4096 / 2 ** 30, 2)
 BLOCKS = 'b900 b800l b800r b700 b500'.split()
-# when each quarter is in the picture, in seconds of the film; measured every 4 s with an object index pass of the complete scene, and widened by a few seconds.
-# From 240 s on the camera turns round on the crest and everything is seen again, from 400 to 1400 m. The route in journey.py decides these times: measure again when it changes.
+# when each quarter is in the picture, in seconds of the film. The route and camera in journey.py decide these times: when they change, run scripts/measure_view.py
+# (whole town, one picture without light per second, whose pixel is whose) and copy its last two lines here; then scripts/measure_memory.py for the stretches.
+# From 240 s on the camera turns round on the crest and everything is seen again, from 400 to 1400 m.
 VIEW = dict(lincoln=[(32, 172), (240, 999)], aspen=[(0, 41), (240, 999)], home=[(0, 28), (240, 999)], oldtown=[(17, 78), (240, 999)], valley=[(35, 79), (146, 201), (240, 999)])
 CLOSE = dict(aspen=(0, 45), oldtown=(0, 80), valley=(146, 201))          # when they are near enough to need their finest ground and scanned trees; otherwise they are seen from 100 m to 1 km
 def parts(t0, t1):
@@ -62,7 +63,7 @@ def quarters(C, use, say, close):
     def fir(col, x, y, k='a', s=1., rot=0.): me = [o for n, o in terrain.species().items() if n.startswith('spruce')]; return aspen.inst(col, me[int(abs(x * 7 + y * 3)) % len(me)].data, Matrix.Translation((x, y, aspen.soil(x, y) - .12)) @ Matrix.Rotation(rot, 4, 'Z') @ Matrix.Scale(.71 * s, 4))
     aspen.fir = F if close['aspen'] else fir          # from the crest the scanned spruces are a dark patch among terrain.py's snowy ones, so there they are the same kind
     if 'aspen' in use: c = C('aspen'); aspen.ground(c, 1. if close['aspen'] else 5.); aspen.street(c); say('aspen street'); aspen.homes(c); say('aspen homes')
-    if 'home' in use: c = C('home'); aspen_house.house(c); aspen_house.yard(c); say('home')
+    if 'home' in use: c = C('home'); aspen_house.house(c); aspen_house.yard(c); smoke(False); say('home')
     if 'oldtown' in use:
         c = C('oldtown'); oldtown.ground(c); say('oldtown ground'); oldtown.build(c, say=say); s0, s1, d0, d1 = oldtown.ZONE
         for o in [o for o in c.objects if o.location.y > 366 and o.location.x > -14] + [o for o in bpy.data.collections['terrain'].objects if o.name.startswith('sidelamp') and s0 < o.location.y < s1 and d0 < o.location.x < -14]: bpy.data.objects.remove(o)      # a lamp of its own beyond Lincoln, where terrain.py's stands, and terrain.py's lights over the posts carve() took away
@@ -78,6 +79,10 @@ def onward(col, y0=262., y1=330.):
     M = sc.groundmat().copy(); M.name = 'avenue_onward'; nt = M.node_tree; o = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'on'; mx = nt.nodes.new('ShaderNodeMixShader'); nt.links.new(a.outputs['Fac'], mx.inputs[0]); nt.links.new(nt.nodes.new('ShaderNodeBsdfTransparent').outputs[0], mx.inputs[1]); nt.links.new(o.inputs[0].links[0].from_socket, mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs[0])
     from terrain import mesh; n, w = x.shape; i = np.arange(n * w).reshape(n, w); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); q = q[(k.ravel()[q].max(1) > 0)]
     o = mesh(col, 'avenue_onward', np.stack([x, y, z + .012], -1).reshape(-1, 3), [q], [M], attrs=dict(on=k.ravel(), bare=bare.ravel(), dirt=dirt.ravel(), lane=(x - J.trail(y1)[0]).ravel(), trail=0 * x.ravel()), smooth=True); o.visible_shadow = False
+def smoke(on):
+    """The sheets of chimney smoke over the opening house: only in pictures that also show the sleigh (previews, stills). In the key pictures of the still town they would stand still."""
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and any(m and m.name == 'smoke' for m in o.data.materials): o.hide_render = not on
 def idle(t, k, on):
     """Slow head movements of a standing reindeer (neck, head angle); whole cycles in J.LOOP, so the resting shot repeats without a jump."""
     w = 2 * math.pi * (t - J.LOOP[0]) / (J.LOOP[1] - J.LOOP[0]); f = 1 + int(k * 97) % 3; dip = max(0, math.cos(w + k * 40)) ** 14; look = max(0, math.cos(w + k * 40 + 2.4)) ** 10
@@ -113,7 +118,7 @@ def pose(S, t):
         if 'ph' in a: q = ph + a['ph']; go = J.gait(t); hero.set_pose(a, q, (1 + .25 * air) * go, idle(t, a['ph'], 1 - go)); a.location.z = .02 * go + .035 * go * math.sin(4 * math.pi * q + .6) + air * .10 * math.sin(t * 1.7 + a['ph'] * 9)
     m = bpy.data.materials.get('crest_tracks')
     if m: m.node_tree.nodes['NOW'].outputs[0].default_value = float(J.at(t)[1])
-    if bpy.data.materials.get('smoke'): from blocks import aspen_house; aspen_house.tick(t)
+    if bpy.data.materials.get('smoke'): from blocks import aspen_house; aspen_house.tick(t); smoke(not all(a.hide_render for a in bpy.data.collections['hero'].all_objects))
     settle(r, [a for a in bpy.data.objects if 'ph' in a], t, air)
     c, l, f = J.camera(t); o = S.camera; o.location = c; import fast; fast.far_bulbs(c); o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
 def frames(out, F):
