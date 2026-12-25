@@ -1,0 +1,14 @@
+Light in the small scene / light in the town, one capture in five, code of 1896670
+second  ratio
+ 20.1   0.98
+ 44.0   1.01   in the air, measured separately
+ 70.5   0.93
+ 88.9   1.00
+107.3   0.99
+125.7   0.98
+144.0   0.99
+157.3   0.98
+179.5   1.00   in the air, measured separately
+204.0   1.00
+221.1   0.99
+247.5   0.99
