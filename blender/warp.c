@@ -6,6 +6,7 @@
 #include <omp.h>
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+static inline float soft(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
 static inline float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 
 #define I(x, y) inv[(size_t)(y) * w + (x)]
@@ -28,11 +29,17 @@ static void surfaces(int w, int h, const float *inv, float tol, unsigned char *l
 static inline int front(int w, const float *inv, const float *g, float tol, size_t i, int p, int q, float o) {
     float c = inv[i], pl = p * g[2 * i] + q * g[2 * i + 1]; return o - c > 3 * tol && o > c * 1.04f && fabsf(o - c - pl) >= 3 * tol + .5f * fabsf(pl);
 }
+// Whose lights are these? Around pixel (x, y), where a nearer surface (twigs, posts) stands before a farther one: how much of the brightness peaks belongs to the near surface (a tree with bulbs on it),
+// how much to the far one (a string of lights, a lamp, a lit window seen through bare twigs). *fv: inverse depth of the strongest far peak close by.
+#define BR(i) MAX(MAX(im[4 * (i)], im[4 * (i) + 1]), im[4 * (i) + 2])
+static inline void lights(int w, int h, const float *im, const float *inv, const unsigned char *pk, int x, int y, float mid, float *sn, float *sf, float *fv) {
+    float best = 0; *sn = *sf = 0; *fv = -1; for (int Y = MAX(y - 6, 0); Y <= MIN(y + 6, h - 1); Y++) for (int X = MAX(x - 6, 0); X <= MIN(x + 6, w - 1); X++) { size_t j = (size_t)Y * w + X; if (!pk[j]) continue; float q = MIN(BR(j), 3) / (4 + (X - x) * (X - x) + (Y - y) * (Y - y)); if (inv[j] > mid) *sn += q; else { *sf += q; if (q > best) best = q, *fv = inv[j]; } }
+}
 // z: view depth rendered at sub x the colour resolution, exact pixel centres. im: colour (rgba). base: metres between keys, sets what counts as a depth step.
-// inv[h*w], corner[h*w*4] (tl tr bl br), conf[h*w]
+// inv[h*w], corner[h*w*4] (tl tr bl br), conf[h*w]. im[.. 3] = 2 marks light from behind that is seen between or on twigs: blend() believes it only if another key sees it too
 void prep(int w, int h, int sub, const float *z, float *im, float F, float base, float *inv, float *corner, float *conf) {
     float tol = .35f / (F * base); int n = sub * sub; size_t N = (size_t)w * h;
-    unsigned char *part = calloc(N, 1), *lk = calloc(N, 1), *ring = calloc(N, 1); float *g = calloc(N * 2, 4), *mv = malloc(N * 4), *nc = malloc(N * 12);
+    unsigned char *part = calloc(N, 1), *lk = calloc(N, 1), *ring = calloc(N, 1); float *g = calloc(N * 2, 4), *mv = malloc(N * 4), *nc = malloc(N * 12); unsigned char *pk = calloc(N, 1), *mark = calloc(N, 1);
     #pragma omp parallel for schedule(static)
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {  // the nearest surface inside the pixel owns the pixel, so wires and twigs keep their colour
         float v[16], mx = 0, mn = 1e9f; int k = 0;
@@ -42,6 +49,8 @@ void prep(int w, int h, int sub, const float *z, float *im, float F, float base,
     }
     // The pixel filter and glow of small lamps reach past their outline. Pixels just outside a nearer thing that look more like it than like
     // their own surface are handed to it; the others next to it get the clean colour of their own surface, so that no outline stays behind when the nearer thing moves off.
+    #pragma omp parallel for schedule(static)
+    for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) { size_t i = (size_t)y * w + x; float l = BR(i), lo = l; if (l < .15f) continue; int top = 1; for (int q = -1; q <= 1 && top; q++) for (int p = -1; p <= 1; p++) if (BR(i + q * w + p) > l) { top = 0; break; } if (!top) continue; for (int q = -3; q <= 3; q++) for (int p = -3; p <= 3; p++) { int X = x + p, Y = y + q; if (X >= 0 && Y >= 0 && X < w && Y < h) { float b = BR((size_t)Y * w + X); lo = MIN(lo, b); } } pk[i] = l > 2 * lo; }
     for (int pass = 0; pass < 2; pass++) {
         surfaces(w, h, inv, tol, lk, g);
         #pragma omp parallel for schedule(static)
@@ -51,19 +60,25 @@ void prep(int w, int h, int sub, const float *z, float *im, float F, float base,
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             size_t i = (size_t)y * w + x; mv[i] = -1; int hit = 0, md = 99; float ne = 0;
             for (int k = 0; k < 9 && hit + 9 - k > 7; k++) if (k != 4) for (int r = 1, p = k % 3 - 1, q = k / 3 - 1; r <= 6; r++) { int X = x + p * r, Y = y + q * r; if (X < 0 || Y < 0 || X >= w || Y >= h) break; float o = I(X, Y); if (front(w, inv, g, tol, i, p * r, q * r, o)) { hit++; if (r < md) md = r, ne = o; break; } }
-            if (hit >= 7) { mv[i] = ne; continue; }  // a small gap, closed in on all sides (between twigs, bulbs of a tree): it travels with what surrounds it
+            int lit = 1; float mn = inv[i], mx = inv[i]; for (int q = -3; q <= 3; q++) for (int p = -3; p <= 3; p++) { int X = x + p, Y = y + q; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; float o = I(X, Y); mn = MIN(mn, o); mx = MAX(mx, o); }
+            if (mx - mn > 3 * tol && mx > mn * 1.04f) {
+                float sn, sf, fv, l = BR(i); lights(w, h, im, inv, pk, x, y, .5f * (mn + mx), &sn, &sf, &fv); lit = sn >= sf && sn > 0;
+                if (!lit && sf > 0 && l > .12f) { float lo = l, top = l; for (int q = -3; q <= 3; q++) for (int p = -3; p <= 3; p++) { int X = x + p, Y = y + q; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; float b = BR((size_t)Y * w + X); lo = MIN(lo, b); top = MAX(top, b); } if (l > 3 * lo && l > .25f * top) { mark[i] = 1; if (inv[i] > .5f * (mn + mx)) mv[i] = fv; continue; } }      // light from behind stays where it is, also where it spreads over a twig
+            }
+            if (hit >= 7 && lit) { mv[i] = ne; continue; }  // a small gap, closed in on all sides (between twigs, bulbs of a tree): it travels with what surrounds it
             if (!ring[i]) continue; float f[3] = {0}, b[3] = {0}, sf = 0, sb = 0, best = 1e9f, bi = 0;
             for (int q = -4; q <= 4; q++) for (int p = -4; p <= 4; p++) {
                 int X = x + p, Y = y + q; if (X < 0 || Y < 0 || X >= w || Y >= h || !(p | q)) continue; size_t j = (size_t)Y * w + X; float d2 = p * p + q * q, k = 1 / (d2 * d2);
                 if (d2 <= 8 && front(w, inv, g, tol, i, p, q, inv[j])) { for (int c = 0; c < 3; c++) f[c] += k * im[4 * j + c]; sf += k; if (d2 < best) best = d2, bi = inv[j]; }
                 else if (!ring[j] && fabsf(inv[j] - inv[i] - p * g[2 * i] - q * g[2 * i + 1]) < 6 * tol + .03f * inv[i]) { for (int c = 0; c < 3; c++) b[c] += k * im[4 * j + c]; sb += k; }
             }
-            if (sf <= 0) continue; if (sb <= 0) { mv[i] = bi; continue; }  // a gap too small to show its own clean colour travels with what surrounds it
+            if (sf <= 0) continue; if (sb <= 0) { if (lit) mv[i] = bi; continue; }  // a gap too small to show its own clean colour travels with what surrounds it
             float u = 0, v = 0; for (int c = 0; c < 3; c++) { float B = logf(1 + 6 * b[c] / sb), A = logf(1 + 6 * f[c] / sf) - B, C = logf(1 + 6 * im[4 * i + c]) - B; u += A * C; v += A * A; }
             if (v < .004f) continue; u /= v; if (u > .5f) mv[i] = bi; else { u = clampf(4 * u, 0, 1); mv[i] = -2; for (int c = 0; c < 3; c++) nc[3 * i + c] = im[4 * i + c] + u * (b[c] / sb - im[4 * i + c]); }
         }
         for (size_t i = 0; i < N; i++) if (mv[i] >= 0) inv[i] = mv[i], part[i] = 1; else if (mv[i] == -2) memcpy(im + 4 * i, nc + 3 * i, 12);
     }
+    for (size_t i = 0; i < N; i++) if (mark[i]) im[4 * i + 3] = 2;
     #pragma omp parallel for schedule(static)
     for (size_t i = 0; i < N; i++) conf[i] = ring[i] == 1 ? .02f : ring[i] == 2 ? .06f : part[i] ? .4f : 1;  // colour next to a nearer, separate surface is mixed with it: trust the other key more
     #pragma omp parallel for schedule(static)
@@ -76,7 +91,7 @@ void prep(int w, int h, int sub, const float *z, float *im, float F, float base,
         if (L(x - 1, y - 1, 1) && in[1]) U(0, 1) if (L(x - 1, y, 1) && in[3]) U(2, 3) if (L(x - 1, y - 1, 2) && in[2]) U(0, 2) if (L(x, y - 1, 2) && in[3]) U(1, 3)
         for (int k = 0; k < 4; k++) if (in[k]) { float s = 0; int c = 0; for (int q = 0; q < 4; q++) if (in[q] && id[q] == id[k]) s += e[q], c++; corner[((size_t)Y[k] * w + X[k]) * 4 + 3 - k] = MAX(0, s / c); }
     }
-    free(part); free(lk); free(g); free(ring); free(mv); free(nc);
+    free(part); free(lk); free(g); free(ring); free(mv); free(nc); free(pk); free(mark);
 }
 
 // Draws one key into the target view. cam_k / cam_t: F, cx, cy; M (3x3) and t take key camera space to target camera space (x right, y up, looking down -z).
@@ -143,14 +158,26 @@ void half(int w, int h, const float *a, float *o) {
 // clean and dark neighbours first: a dim patch is not noticed, a smeared lamp is).
 long blend(int n, const int *w, const int *h, const float **im, const float **m1, const float **map, const float **cf, const float **iv, const float *tw, int W, int H, float px, float *rgb, float *inv) {
     long holes = 0; unsigned char *good = malloc((size_t)W * H);
+    // Lamps that only one key claims to be here are copies out of place (seen through twigs, or beside an edge): lm = brightness of each key in this view, 0 where it is dark, -1 where it sees nothing
+    float *lm[8]; unsigned char *mk[8]; for (int k = 0; k < n; k++) {
+        lm[k] = malloc((size_t)W * H * 4); mk[k] = calloc((size_t)W * H, 1);
+        #pragma omp parallel for schedule(static)
+        for (size_t i = 0; i < (size_t)W * H; i++) { const float *m = map[k] + 4 * i; if (m[0] < 0) { lm[k][i] = -1; continue; } const float *p = im[k] + ((size_t)MIN(MAX((int)m[2], 0), h[k] - 1) * w[k] + MIN(MAX((int)m[1], 0), w[k] - 1)) * 4; lm[k][i] = MAX(MAX(p[0], p[1]), p[2]); mk[k][i] = p[3] > 1.5f; }
+    }
     #pragma omp parallel for schedule(dynamic, 16) reduction(+ : holes)
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-        size_t i = (size_t)y * W + x; float wt[8], s = 0, c[3] = {0}, dz = 0; good[i] = 0;
+        size_t i = (size_t)y * W + x; float wt[8], s = 0, c[3] = {0}, dz = 0, ok[8], all = 0; good[i] = 0;
+        for (int k = 0; k < n; k++) if (lm[k][i] >= 0) all += tw[k];
+        for (int k = 0; k < n; k++) {  // ok: 0 for a copy that no other key confirms (one that sees something nearer here cannot tell); the key that is almost alone at this place of the path is always believed
+            float l = lm[k][i], u = all > 0 ? clampf((.8f - tw[k] / all) / .25f, 0, 1) : 0, best = -1; ok[k] = 1; if (!mk[k][i] || l < .15f || u <= 0) continue;
+            for (int j = 0; j < n; j++) if (j != k && lm[j][i] >= 0 && map[j][4 * i] < map[k][4 * i] * 1.03f + 1e-4f) { float b = 0; for (int Y = MAX(y - 3, 0); Y <= MIN(y + 3, H - 1); Y++) for (int X = MAX(x - 3, 0); X <= MIN(x + 3, W - 1); X++) b = MAX(b, lm[j][(size_t)Y * W + X]); best = MAX(best, b); }
+            if (best >= 0) ok[k] = 1 - u * clampf((.5f - best / l) / .25f, 0, 1);
+        }
         for (int k = 0; k < n; k++) {
             const float *m = map[k] + 4 * i; if (m[0] < 0) { wt[k] = 0; continue; }
-            float q = MAX(1, m[3] / px), v = 1; for (int j = 0; j < n; j++) if (j != k) { float o = map[j][4 * i]; if (o < 0) continue; float g = (o - m[0] * 1.02f - 1e-4f) / (.03f * m[0] + 2e-4f); v *= 1 - clampf(g, 0, 1) * MIN(1, tw[j] * 8); }
+            float q = MAX(1, m[3] / px), v = 1; for (int j = 0; j < n; j++) if (j != k) { float o = map[j][4 * i]; if (o < 0) continue; float g = (o - m[0] * 1.02f - 1e-4f) / (.03f * m[0] + 2e-4f); v *= 1 - clampf(g, 0, 1) * MIN(1, tw[j] * 8) * ok[j] * soft((tw[j] / MAX(tw[k], 1e-6f) - .15f) / .45f); }  // the last factor: near a key its own picture is right, and a neighbour with little weight must not punch holes into it with twigs a little out of place
             int X = MIN(MAX((int)m[1], 0), w[k] - 1), Y = MIN(MAX((int)m[2], 0), h[k] - 1); float rim = MIN(MIN(m[1], w[k] - m[1]), MIN(m[2], h[k] - m[2])) / (.05f * w[k]); rim = clampf(rim, 0, 1); rim *= rim * (3 - 2 * rim);  // fades out towards the border of the key, or a line would show where its picture ends and the other goes on alone
-            wt[k] = (tw[k] * v * rim + 1e-5f) * fabsf(cf[k][(size_t)Y * w[k] + X]) / (q * q * q); s += wt[k]; if (fabsf(cf[k][(size_t)Y * w[k] + X]) > .3f) good[i] = 1;
+            wt[k] = (tw[k] * v * rim * ok[k] + 1e-5f * (.001f + ok[k])) * fabsf(cf[k][(size_t)Y * w[k] + X]) / (q * q * q); s += wt[k]; if (fabsf(cf[k][(size_t)Y * w[k] + X]) > .3f) good[i] = 1;
         }
         if (s <= 0) { inv[i] = -1; rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = 0; holes++; continue; }
         for (int k = 0; k < n; k++) if (wt[k] > .002f * s) {
@@ -170,6 +197,7 @@ long blend(int n, const int *w, const int *h, const float **im, const float **m1
         }
         free(cp);
     }
+    for (int k = 0; k < n; k++) free(lm[k]), free(mk[k]);
     free(good); return holes;
 }
 // Supersampled target to the final size with a Gaussian of sig output pixels. T: F, cx, cy of the supersampled view. mist: mean of distance / far, as the renderer's mist pass
