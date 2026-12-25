@@ -23,7 +23,7 @@ ZONE = (194., 614., -430., 60.)                                      # s0, s1, d
 EXCLUDE = [(140., 340., -480., 70.), (340., 366., -285., 70.), (366., 640., -285., -8.)]
 AV = (330., -72.)                                                    # streetscape.ground begins at this s, and at this d
 RS = .125                                                            # metres per pixel of the ground maps
-FIRS = True                                                          # False: no scanned trees, for tests in little memory
+FIRS = True                                                          # False: no scanned trees, for tests in little memory. Every fourth one near the path is a scan; the others carry visible pads of snow
 WARM = (1, .60, .28); SNOWC = (.86, .90, .97)
 
 # ---- flight ---------------------------------------------------------------------------------------------------------
@@ -743,7 +743,7 @@ def build(col, near=None, say=lambda *a: None):
     nf = 0
     for t in T:
         kind, x, y, s, a, v = t; z = float(soil(x, y)) - .12; far = seen(x, y) > 190
-        if FIRS and kind == 'spruce' and seen(x, y) < 95: nf += 1; fir(col, x, y, s * 1.25, a, v); continue
+        if FIRS and kind == 'spruce' and seen(x, y) < 95 and v == 0: nf += 1; fir(col, x, y, s * 1.25, a, v); continue
         me = [o for k, o in te.species().items() if k.startswith('spruce')][v % 4].data if kind == 'spruce' else [o for k, o in te.species().items() if k.startswith(kind)][v % 2].data if far and kind != 'shrub' else shared((kind, v % (2 if kind == 'shrub' else 3)), lambda: aspen.treemesh(kind, v % (2 if kind == 'shrub' else 3))); inst(col, me, Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Diagonal((s * 1.12, s * 1.12, s, 1)) if kind == 'spruce' else Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Scale(s, 4))
         if t in lit: q = lights_on(kind, 14 * s, Rn) + (x, y, z); c = [WHITE, GOLD, MULTI][int(x) % 3]; P += q.tolist(); C += [c[j % len(c)] for j in range(len(q))]; S += [.045] * len(q); l = light(col, Vector((x, y, z + 4.2 * s)), 60, .8, (1, .6, .28), 'POINT'); l.visible_camera = l.visible_glossy = False
     if nf: clumps()

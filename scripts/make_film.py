@@ -504,10 +504,10 @@ def open_scene(path):
 def do_views(s, job):
     """Key pictures and light of one stretch, from its finished scene; as many as fit in this turn. A key picture is rendered in job['cut'] bands that are kept
     one by one: on a busy machine a whole one can take longer than a turn under the lock may last, and would then never be finished"""
-    import bpy, film, fast, keys, herolayer, journey as J; t = time.time(); open_scene(job['blend']); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static'); load = time.time() - t; print('LOAD', round(load), 's', flush=True); last, warm = {}, 0; first = []; bpy.app.handlers.render_stats.append(lambda *a: not first and any('Sample' in str(q) for q in a) and first.append(time.time())); cut = job.get('cut', 1)
+    import bpy, film, fast, keys, herolayer, journey as J; t = time.time(); open_scene(job['blend']); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static'); load = time.time() - t; print('LOAD', round(load), 's', flush=True); last, warm = {}, None; first = []; bpy.app.handlers.render_stats.append(lambda *a: not first and any('Sample' in str(q) for q in a) and first.append(time.time())); cut = job.get('cut', 1)
     def net(t):
         """Seconds of work since t. Getting the scene ready for the first picture is counted apart: it comes once per turn"""
-        nonlocal warm; w = max(0, first[0] - t) if first and not warm else 0; warm = warm or w; s.load = load + warm; return time.time() - t - w
+        nonlocal warm; w = max(0, first[0] - t) if first else 0; print(f'  {w:.1f} s to get ready, {time.time() - t - w:.1f} s of rendering', flush=True); first.clear(); once = warm is None; warm = w if once else warm; s.load = load + warm; return time.time() - t - w * once
     for it in job['items']:
         est = last.get(it['kind'], it['est'] / (cut if it['kind'] == 'keys' else 1)) * 1.1
         if last and s.time_left(est) < 0: break
@@ -740,8 +740,8 @@ class Run:
             if j['do'] == 'views':      # a scene of a gigabyte whose pictures are all there is not needed any more
                 for t in s.f.towns:
                     if t.have and all(i._side or i.done for i in t.keys + t.caps): os.remove(t.base + '.blend')
-            if j['do'] == 'views' and not got and not j.get('why'):      # no whole picture, but perhaps some bands of one
-                new = [q for i in its[:3] for q in band_files(i.base, s.cut).values() if i.kind == 'keys' and os.stat(q).st_mtime > j['t']]
+            if j['do'] == 'views' and (code == 3 or not got) and not j.get('why'):      # no whole picture, but perhaps some bands of one
+                new = [q for i in its[len(got):len(got) + 3] for q in band_files(i.base, s.cut).values() if i.kind == 'keys' and os.stat(q).st_mtime > j['t']]
                 if code == 3 and not new and s.cut < 8 and not s.a.alone: s.cut *= 2; write_json(f'{s.st.work}/state/cut.json', s.cut); print(f'  a key picture does not fit in a turn of 5 minutes: from now on in {s.cut} bands', flush=True); continue
                 if new: s.fail.pop(key, None); continue
             if s.a.thin and j['do'] in ('frames', 'joins'): s.thin([u for i in got for u in i.up])
@@ -1044,7 +1044,7 @@ def selftest(d, only='all', budget='100000'):
         log(f'folders copied together, {s:.0f} s more: made', count(set(n) - set(b)), f'; {len(common)} frames, against the single machine: mean difference {np.mean([v.mean() for v in e]):.3f}, largest {max(v.max() for v in e):.0f} of 255'); done('parts')
     if only in ('all', 'thin') and 'thin' not in note and left() > 0:
         files = lambda k: len([f for f in os.listdir(f'{W}/{k}') if f.endswith('.exr')]); r, out, s = run(W, '--thin'); b = state(); assert r == 0 and not files('keys') and not files('layers'), out[-5:]; r, out, s = run(); assert r == 0 and {k: v for k, v in state().items()} == b, out[-5:]
-        p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); [os.remove(p[i]) for i in (20, 70)]; r, out, s = run(W, '--thin'); n = state(); assert r == 0 and set(n) == set(b), out[-5:]; log(f'--thin threw away all key and sleigh pictures and the film stayed finished; two lost frames, {s:.0f} s: made again', count(k for k in n if n[k] != b[k] and k[:5] != 'video')); done('thin')
+        p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); [os.remove(p[i]) for i in (20, 70)]; r, out, s = run(W, '--thin'); n = state(); assert r == 0 and set(n) == set(b), out[-5:]; log(f'--thin threw away all key and sleigh pictures and the film stayed finished; two lost frames, {s:.0f} s: made again', count([k for k in n if n[k] != b[k]])); done('thin')
     if only in ('all', 'copied') and 'copied' not in note and left() > 0:      # a work folder that comes from another place and another processor
         r, out, s = run(); d2 = [f'{W}/state/{f}' for f in os.listdir(W + '/state') if f.startswith('src-')]; assert r == 0 and len(d2) == 1, out[-5:]; b = state(); q = d2[0]; open(q + '/build/warp.so', 'w').write('not for this processor'); open(q + '/ready', 'w').write('elsewhere')
         for f in os.listdir(q + '/build'):
