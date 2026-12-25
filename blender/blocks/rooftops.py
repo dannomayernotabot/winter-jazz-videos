@@ -199,8 +199,8 @@ def field(r, X, Y, rims, things, melt):
     """Snow depth over the roof: ripples across the wind, wedges behind the parapets, tails behind everything that stands there, holes round warm pipes."""
     W = np.stack([X, Y], -1) @ r.A.T + r.c; a, b = W @ WIND, W @ np.array((-WIND[1], WIND[0])); k = r.seed % 7; h = .19 + .17 * pn(a, b, .16, k) + .17 * pn(a * .45, b, .42, k + 1) + .07 * pn(a * 1.5, b * .5, .95, k + 2) + .025 * pn(a * 2.2, b * .8, 2.1, k + 6)
     ed = np.full(X.shape, 99.)
-    for (m, t, n, L), (U, H, white), by in zip(r.rims, rims, r.beside):
-        dist = np.maximum(-((X - m[0]) * n[0] + (Y - m[1]) * n[1]), 0); u = (X - m[0]) * t[0] + (Y - m[1]) * t[1]; p = np.interp(u, U, np.clip(H, -.5, 2.2)); lee = float((r.A @ np.array(n)) @ -WIND); reach = 1.1 + .9 * max(lee, 0) + .3 * np.maximum(p, 0); full = np.clip(p, 0, 1.3) * (.62 + .22 * lee) * (1 + .5 * pn(u, u * 0, .35, k + 3)); h = h * (1 - .5 * np.exp(-(dist / reach))) + full * np.exp(-(dist / reach) ** 1.25); h = np.where(by & (p > .3) & (p < 1.3), np.maximum(h, (p - (.36 if white.mean() > .5 else .12) + .05 * pn(u, u * 0, .5, k + 4)) * np.exp(-(dist / .8) ** 1.4)), h)      # against a low wall between two roofs the drift reaches its coping, else a dark strip of brick shows
+    for (m, t, n, L), (U, H, _) in zip(r.rims, rims):
+        dist = np.maximum(-((X - m[0]) * n[0] + (Y - m[1]) * n[1]), 0); u = (X - m[0]) * t[0] + (Y - m[1]) * t[1]; p = np.interp(u, U, np.clip(H, -.5, 2.2)); lee = float((r.A @ np.array(n)) @ -WIND); reach = 1.1 + .9 * max(lee, 0) + .3 * np.maximum(p, 0); full = np.clip(p, 0, 1.3) * (.62 + .22 * lee) * (1 + .5 * pn(u, u * 0, .35, k + 3)); h = h * (1 - .5 * np.exp(-(dist / reach))) + full * np.exp(-(dist / reach) ** 1.25)
         ed = np.where(p < .1, np.minimum(ed, dist), ed) if not r.join[r.rims.index((m, t, n, L))] else ed
     for x, y, rad, top in things:
         q = W - r.at(x, y); l, c = q @ WIND, q @ np.array((-WIND[1], WIND[0])); g = np.exp(-(c / (rad * (.75 + .10 * np.maximum(l, 0)))) ** 2); H = min(.55, .5 * top)
@@ -337,8 +337,6 @@ def build(col, t0=None, t1=None):
                 H = rims[k][1]; ok = (H > .1) & (H < 1.4); sides[k] = side(ray, r, k, float(np.median(H[ok])) if ok.any() else 0.)
         r.open = canopy(ray, r)
         plan.append((r, rims, front, back, sides))
-    for r in roofs:           # a roof of about the same height on the other side of the wall
-        r.beside = [any(o is not r and abs(o.z - r.z) < 1 and (np.abs(o.A.T @ (r.at(m[0] + n[0] * 1.1 + t[0] * u * L, m[1] + n[1] * 1.1 + t[1] * u * L) - o.c)) < (o.w / 2, o.d / 2)).all() for o in roofs for u in (-.3, 0, .3)) for m, t, n, L in r.rims]
     left['arrival'] = min((p[0] for p in plan), key=lambda r: np.hypot(*(r.c - (-27, 420)))); left['done'] = False
     for r, rims, front, back, sides in plan:
         near = 0 if cam is None else float(np.linalg.norm(np.maximum(np.abs(cam[:, :2] - r.c) - np.abs(r.A) @ (r.w, r.d) / 2, 0), axis=1).min()); res = .2 if near < 45 else .32 if near < 120 else .7
