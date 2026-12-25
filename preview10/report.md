@@ -36,3 +36,10 @@ State: running. Setup matches all fingerprints; `film_part.py check` gives all =
 - Every piece decoded and compared picture by picture: brightness steps at most 0.06 of 255 grey levels, no jumps. The original pictures run through the joins without a step (3 joins compared).
 - Every 2 s the change from picture to picture is 0.6 instead of 0.35 grey levels: these are the key pictures of the video encoding (crf 21), not the film. Judged too small to be seen; not checked on a large screen.
 - Looked at closely: single frames of the first 13 s, not every frame.
+
+## Final render, 160 to 165 s (frames 3840 to 3959): safe copy uploaded, one fault still open
+- Version a8c064a, check line: all df7a34a4e2a9. One piece of video in `final/part13` (4.1 MB), decoded: 120 pictures, 1920x1080.
+- Open fault: from frame 3889 to 3890 the reflections in the red back of the sleigh jump. 28 % of the red area changes by more than 10 grey levels, against 6.5 to 13.7 % in the frames around it. Visible in the finished frames. A cure is being tested; about 70 to 80 frames will be made again.
+- Shadow on open ground: good. No black trunks, glare or straight edges seen; `scan_shadow.py` lists nothing (43 shadow pictures). From 3930 the rim of the snow patch is grainy in the shadow picture (up to 12 %), but this grain does not show in the finished frames (correlation at most 0.11).
+- No other one-frame jumps found by comparing all frames in blocks of 24 pixels; the largest steps are at bright things passing. Looked at by eye: single frames, not all.
+- Measured: 21 key pictures in about 80 minutes, 120 sleigh pictures at about 7.7 s each. Highest memory in use 11.93 GB.
