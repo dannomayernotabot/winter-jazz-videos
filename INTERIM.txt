@@ -1,0 +1,1 @@
+Interim state. blender/terrain.py and terrain.diff (against d65ab6a) are the second round and not verified yet: film build, collision check and pictures are running. report.md and the pictures still describe the first round (against a1cee4c).
