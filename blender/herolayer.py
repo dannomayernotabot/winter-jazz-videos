@@ -388,6 +388,15 @@ def rim(q, s=1.2):
     """Where the snow patch fades out its colour has been denoised and its coverage has not, so the two disagree and specks and a thin line show. Both are softened alike there."""
     from scipy.ndimage import gaussian_filter as G
     q = np.concatenate([q[..., :3], q[..., 3:4].clip(0, 1)], -1).astype('f4'); b = np.stack([G(q[..., i], s) for i in range(4)], -1); w = ((.995 - b[..., 3:4]) / .02).clip(0, 1); return q + (b - q) * w
+_rim = rim
+def unlined(c, t=.012):
+    """Cleans thin outlines (single pictures, up to 30 %) out of the shadow pictures of even(). Only for a team high above the snow: there every true shadow is soft, near the ground those of hooves and runners are sharp"""
+    from scipy.ndimage import median_filter, binary_dilation; r = c.copy()
+    for k in range(3): d = c[..., 3] - c[..., k]; q = median_filter(d, 11, mode='nearest'); r[..., k] = np.where(binary_dilation(abs(d - q) > t, iterations=3), c[..., 3] - q, c[..., k])
+    return r
+def calm(on):
+    """From here on lay() cleans the shadow pictures with unlined(), or no longer does"""
+    global rim; rim = (lambda q, s=1.2: _rim(unlined(q), s)) if on else _rim
 def composite(plate, hero, shadow=None, plate_depth=None):
     """plate: linear RGB of the still town, plate_depth its distances. hero: passes of _hero.exr. shadow: passes of _shadow.exr (factor for the light on the snow), any size. Returns linear RGB."""
     H, W = plate.shape[:2]; p, q, d, e = _f(plate[..., :3]), _f(hero['Combined']), _f(plate_depth), _f(hero.get('Depth')); o = np.empty_like(p); r = None if shadow is None else _f(np.concatenate([shadow['Combined'][..., :3] + 1 - shadow['Combined'][..., 3:4].clip(0, 1), np.minimum(shadow['Depth'], 1e4)[..., None]], -1)); h, w = r.shape[:2] if r is not None else (0, 0)

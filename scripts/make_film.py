@@ -31,6 +31,7 @@ DEFAULTS = dict(
 STREETS = ((503, 517, 640, 652),          # climbing away from the first street: a dark speck on the open snow beside a tree
            (1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
+CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
 
@@ -273,7 +274,7 @@ class Film:
                 m = s.between(n, f); ks = [s.keys[n, k] for k, _ in m]; up += [q for k in ks for q in k]; sc.append(dict(keys=ks, u=[v for _, v in m], w=w))
             late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay, ch = s.layers[f], s.chairs.get(f)
             par = dict(frame=real, period=60 * cyc, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, lift=lambda ch=ch: ch and ch.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
-            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H] + [s.lift_look] * bool(ch), up + [lay, s.life, ch], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
+            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H] + [s.lift_look] * bool(ch) + [['calm', C.part('herolayer', ['unlined', 'calm'])]] * (CALM[0] <= real < CALM[1]), up + [lay, s.life, ch], calm=CALM[0] <= real < CALM[1], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
         # --- joins
         s.joins = []
         for n in range(len(s.towns) - 1):
@@ -698,7 +699,8 @@ def picture(it, out):
     if it['life']: os.environ['LIFE_DATA'] = it['life']; import life; o = life.overlay(o.astype('f4'), np.minimum(d, 1e9).astype('f4'), it['frame'] / J.FPS, cam)
     im = grade.finish(o, mist * 400, it['frame'] / J.FPS, J.camera); assert im.shape == (H, W, 3) and im.dtype == np.uint8; Image.fromarray(im).save(out, compress_level=2); im = im.astype('f4'); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < e).mean()), 4), chairs=round(float((e < z).mean()), 5)); return info
 def do_frames(s, job):
-    for it in job['items']: t = time.time(); p = s.tmp + '/f'; i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
+    import herolayer
+    for it in job['items']: t = time.time(); p = s.tmp + '/f'; herolayer.calm(it['calm']); i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
 def do_join(s, job):
     """The same view out of two neighbouring stretches: how much do they differ, as seen in the finished picture. Small patches show grain and lost details (two real joins with 4 samples: 22 at most, with the
     opposite sign at the next join, so grain); patches a tenth of the width show another light or a missing thing (there: 5)"""
