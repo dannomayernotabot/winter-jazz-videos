@@ -75,7 +75,7 @@ def layout():
                 s += r.uniform(8.2, 10.2)
             s = c0 + 17
             while s < c1 - 16:
-                if r.random() < .43 and not any(q == sd and abs(s - p) < 7.5 for q, p in SHELTER): k = r.choices(['suv', 'suvbox', 'wagon', 'sedan', 'pickup'], [4, 1.6, 3, 2.2, 2.6])[0]; C.append((s + r.uniform(-.5, .5), sd, k, r.randrange(len(COLORS)), r.uniform(-.1, .12), r.uniform(-.02, .02), r.randrange(2)))
+                if r.random() < .43 and not any(q == sd and abs(s - p) < 7.5 for q, p in SHELTER): k = r.choices(['suv', 'suvbox', 'wagon', 'sedan', 'pickup'], [4, 1.6, 3, 2.2, 2.6])[0]; k = {'pickup': 'wagon'}.get(k, 'pickup') if C and C[-1][1] == sd and C[-1][2][:3] == k[:3] else k; C.append((s + r.uniform(-.5, .5), sd, k, r.randrange(len(COLORS)), r.uniform(-.1, .12), r.uniform(-.02, .02), r.randrange(2)))
                 s += 6.7
             s = c0 + 24 + r.random() * 8
             while s < c1 - 18: G.append((s, sd)); s += r.uniform(17, 27)

@@ -119,7 +119,7 @@ def spacesign(col, s, d, z):
     for h in fr:
         for a, b, z0, z1, t in ((0, .64, 4.05, 5.32, 'G'), (.65, 1.29, 4.42, 5.72, 'A'), (1.3, 1.94, 4.05, 5.32, 'S')): h.box(a + .035, b - .035, D - .01, D + .02, z0 + .04, z1 - .04, wh, .004); gas_letter(h, (a + b) / 2, (z0 + z1) / 2, t, D + .024)
         h.box(.70, 1.24, D - .01, D + .02, 3.78, 4.35, wh, .004); h.text(c, 4.19, '7TH STREET', .115, 'sans', (.05, .035, .02), y=D + .024, ext=.002); h.text(c, 4.0, 'LIQUOR', .19, 'sans', (.30, .17, .03), y=D + .024, em=.1, ext=.003)
-        brush(h, c, 6.2, 'Space Station', .262, D + .05, lit((.95, .93, .88), .7))
+        brush(h, c + .035, 6.2, 'Space Station', .238, D + .05, lit((.95, .93, .88), .7))
         h.box(c - .5, c + .5, .17, .24, 1.35, 2.75, wh, .01); h.text(c, 2.60, 'UNLEADED', .20, 'sans', (.03, .03, .03), y=.25, ext=.004); h.text(c - .04, 2.27, '2.89', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 2.38, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004); h.text(c, 1.98, 'DIESEL', .19, 'sans', (.01, .2, .04), y=.25, ext=.004); h.text(c - .04, 1.65, '3.29', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 1.76, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004)
         h.done()
     light(col, M @ Vector((0, .9, 4.8)), 14, .5, (1, .85, .7), 'POINT'); light(col, M @ Vector((0, -.9, 4.8)), 14, .5, (1, .85, .7), 'POINT')
@@ -133,7 +133,7 @@ def b644(col, z):
     w, dp = 15.7, 7.3; f = F(col, -1, 728.7, 728.7 + w, 18.2, z, '644can'); z0, z1 = 4.45, 5.72; f.box(.1, w - .1, -dp + .1, -.1, z0 + .1, z0 + .16, wh, 0); f.box(.1, w - .1, -dp + .1, -.1, z1 - .3, z1 - .2, wh, 0); snow_slab(col, f.T(w / 2, -dp / 2, z1 - .2), w - .2, dp - .2, .46, .16, 644, 0)
     sides = [f, flank(f, False, dp), flank(f, True, dp), Fr(col, f.M @ Matrix.Translation((0, -dp, 0)) @ Matrix.Rotation(PI, 4, 'Z'), w, '644back')]
     for g in sides:
-        n = 4; c0 = .162 if g in sides[1:3] else 0; [g.box(c0, g.w - c0, -.16, 0, z0 + .24 + (z1 - z0 - .24) * i / n + .008, z0 + .24 + (z1 - z0 - .24) * (i + 1) / n - .008, blue, .012) for i in range(n)]; g.box(0, g.w, -.12, -.03, z0 + .2, z1 - .02, (.01, .04, .2), 0); g.box(-.03, g.w + .03, -.2, .035, z0, z0 + .22, red, .015); bulbs(col, [g.P(g.w * (i + .5) / int(g.w / .45), .05, z1 - .03) for i in range(int(g.w / .45))], GOLD, .022)
+        n = 4; c0 = .162 if g in sides[1:3] else 0; [g.box(c0, g.w - c0, -.16, 0, z0 + .24 + (z1 - z0 - .24) * i / n + .008, z0 + .24 + (z1 - z0 - .24) * (i + 1) / n - .008, blue, .012) for i in range(n)]; g.box(max(c0, .02) + .01, g.w - max(c0, .02) - .01, -.12, -.03, z0 + .2, z1 - .02, (.01, .04, .2), 0); g.box(-.03, g.w + .03, -.2, .035, z0, z0 + .22, red, .015); bulbs(col, [g.P(g.w * (i + .5) / int(g.w / .45), .05, z1 - .03) for i in range(int(g.w / .45))], GOLD, .022)
     for g, u in ((f, 3.1), (sides[1], dp / 2)): poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.75, .92)], -.02, .10, red, .02); poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.6, .78)], .06, .112, lit((.9, .88, .84), .9)); poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.53, .71)], .06, .122, lit(SRED, .3)); brush(g, u, 5.2, 'Space Station', .275, .135, lit((.95, .93, .88), .7))
     for u in (3.0, 12.6):
         f.box(u - .22, u + .22, -dp / 2 - .22, -dp / 2 + .22, 0, z0 + .1, blue, .03); f.box(u - .24, u + .24, -dp / 2 - .24, -dp / 2 + .24, 0, .75, red, .02)

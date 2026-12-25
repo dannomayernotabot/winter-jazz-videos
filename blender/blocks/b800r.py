@@ -219,7 +219,7 @@ def b817(col, z):
 
 def b821(col, z):
     """821 Lincoln, Allen Building (1941), Schmiggity's: golden brick above, brown stucco piers and dark green shopfront below."""
-    f = G(col, 1, 539.7, 547.7, 16.0, z, '821'); w, h = f.w, 5.7; f.shell(h, 29, 'concrete'); gr, br, ob = (.025, .085, .06), stucco((.20, .075, .028)), ORBLOND(); tn = CHIEF()
+    f = G(col, 1, 539.7, 547.7, 16.0, z, '821'); w, h = f.w, 5.7; f.shell(h, 29, 'concrete'); gr, br, ob = (.025, .085, .06), stucco((.165, .052, .02)), ORBLOND(); tn = CHIEF()
     f.wall(ob, 0, w, 4.16, h); f.dent(ob, 0, w, h - .16, h - .02, out=.02, step=.085, fill=.84); f.dent(ob, 0, w, 4.16, 4.32, out=.02, step=.085, fill=.84); f.box(0, w, -.3, .035, 4.32, 4.37, ob, .004); f.box(0, w, -.3, .035, h - .23, h - .18, ob, .004); f.cope((.03, .20, .15), [(0, h), (w, h)], .09)
     f.wall(tn, 0, w, 3.68, 4.16); f.wall(br, 0, w, 0, 3.68, [(.65, w - .65, 0, 2.66), (.65, w - .65, 2.96, 3.68)]); f.box(.65, w - .65, -.3, .03, 2.66, 2.96, br, .01); f.box(.6, w - .6, -.3, .05, 3.62, 3.70, gr); f.box(.6, w - .6, -.3, .06, 2.95, 3.0, gr)
     for a, b in ((.65, 2.75), (3.05, w - 3.05), (w - 2.75, w - .65)): f.pane(a, b, 2.98, 3.64, gr, y=-.12, depth=1.0, lit=.35, room=(.45, .22, .1))
