@@ -21,3 +21,11 @@ State: running. Setup matches all fingerprints; `film_part.py check` gives all =
 - `stills_new_camera.jpg`. All hooves are in the picture in all six; by calculation the lowest hoof is 28 of 540 lines or more above the edge in all six, and 19 at rest (257 s). Hooves stand in trodden snow with shadows. Town complete, streets and windows lit, no holes or dark patches.
 - About 82 s a picture. Highest memory in use on the machine so far, all runs: 11.93 GB.
 - The first preview (old camera) was stopped at 249.6 s on request; its first seconds are in `sheet_first_seconds.jpg`. A new one, 240 to 249 s from head 6938ea9, is running.
+
+## Moving preview 240 to 249 s, new camera (head 6938ea9; 640x360, 8 samples, 8 pictures a second): clean
+- `preview_240_249.mp4`, `sheet_240.jpg`. 72 pictures in 43 minutes with the building of the scene; about 30 s a picture.
+- Camera turns evenly; the extra tilt cannot be seen as a movement of its own. All hooves stay in the picture.
+- Hoof prints: the snow ahead of the leaders is untouched, the prints begin under them.
+- Light: the mean brightness of upper, middle and lower third steps at most 0.6 of 255 grey levels between pictures; no jumps.
+- Town complete, no dark patches or floating things seen. Fine flicker cannot be judged at 8 samples, 640x360 and 8 pictures a second.
+- Not looked at in motion here: 249 to 258 s (other machine). Not measured: memory of the final render's own key pictures. The previews peaked at 11.93 GB in use on the machine.
