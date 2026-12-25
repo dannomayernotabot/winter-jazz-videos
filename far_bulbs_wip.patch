@@ -1,17 +1,3 @@
-From b00d18183bb34c22bd296f915697366bb09b71a9 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Fri, 25 Dec 2026 03:46:44 +0000
-Subject: [PATCH] Far tree bulbs grow with distance at equal light (work in
- progress, not measured yet)
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Ctcs4HmUFhHEbpryQVN6Ft
----
- blender/blocks/streetscape.py | 8 +++++---
- blender/fast.py               | 7 +++++++
- blender/keys.py               | 1 +
- 3 files changed, 13 insertions(+), 3 deletions(-)
-
 diff --git a/blender/blocks/streetscape.py b/blender/blocks/streetscape.py
 index 63646e4..9b44396 100644
 --- a/blender/blocks/streetscape.py
@@ -59,7 +45,7 @@ index 3117573..c6190e3 100644
  def apply(scene, mode='static', samples=None, textures='1024'):
      assert mode in SAMPLES, mode
 diff --git a/blender/keys.py b/blender/keys.py
-index 1d027eb..210fccf 100644
+index 1d027eb..ae5c954 100644
 --- a/blender/keys.py
 +++ b/blender/keys.py
 @@ -16,6 +16,7 @@ def plan(spacing=2., f0=0, f1=None):
@@ -70,6 +56,12 @@ index 1d027eb..210fccf 100644
      C = S.cycles; o = S.camera; o.matrix_world = Matrix(cam['M']); o.data.lens = cam['lens']; o.data.dof.use_dof = False; S.view_layers[0].use_pass_z = True; S.render.resolution_x, S.render.resolution_y, S.render.resolution_percentage = round(cam['W'] * scale), round(cam['H'] * scale), 100; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'
      C.samples, C.use_denoising, C.use_adaptive_sampling, C.adaptive_threshold, im.color_depth, im.exr_codec = spp, True, True, noise, '16', 'DWAA'
      S.render.filepath = os.path.abspath(path); import bpy; bpy.ops.render.render(write_still=True)
--- 
-2.43.0
-
+@@ -23,7 +24,7 @@ def hide_sleigh():
+     import bpy
+     for n in ('hero', 'Hero'):
+         c = bpy.data.collections.get(n)
+-        if c: c.hide_render = True; [setattr(o, 'hide_render', True) for o in c.all_objects]
++        if c: c.hide_render = True; [setattr(o, 'hide_render', True) for o in list(c.all_objects)]
+ def opts(a): return {k: float(v) if '.' in v else int(v) for k, v in (q.split('=') for q in a if '=' in q)}
+ if __name__ == '__main__':
+     a = [q for q in sys.argv[1:] if '=' not in q]; o = opts(sys.argv[1:]); W, H = o.get('W', 1280), o.get('H', 720)
