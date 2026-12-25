@@ -42,14 +42,36 @@ A flood lamp now peeks over the crest just right of the spruces, small among the
 
 Made on `d65ab6a` plus this lift. On `1e80ff1` only the camera turn above was calculated; nothing was rendered there yet.
 
-- Calculated: every chair at t + 60 s stands where the one 10 places ahead stood, with the same sway and snow. The comparison of finished pictures follows with the clip.
+- Calculated: every chair at t + 60 s stands where the one 10 places ahead stood, with the same sway and snow. In the finished pictures at 0 s and 60 s the largest difference is 16 of 255, in 2 pixels above 8; the mean is 0.0006. Two neighbouring pictures differ by 0.61 on average, and so do the last and the first picture of the loop: no seam.
 - Against a full render with the chairs in the town scene: resting view (camera at 185, 180) 1.5 of 255 brighter on the chairs on average, 5.6 mean difference per pixel. Camera in flight at 190 s: within 0.6 on average, 6.8 per pixel.
 - Moving camera, pictures 4543 to 4558, town warped from two key pictures: four looked at, the chairs stay on the rope.
 - Clearance from 140 s on: chairs to camera 13.7 m, to sleigh and team 10.8 m. Seats at least 2.6 m above the snow away from the stations.
 - `testdrive.py`, 180 to 262 s: 323 positions, no problems.
 - That scene was the full film build of the hill below with its lift replaced, not a second build from zero.
 
+## When layers are needed, and what they cost
+
+Measured with the camera path of `1e80ff1`:
+
+- 164 s to the end without a gap. First chairs at 164.5 s, 600 m away; fewest around 226 s. At rest, 1440 layers serve every repeat.
+- About 43 to 64 s the lift is 520 to 820 m away, all chairs together 50 to 120 pixels at 1280x720. Buildings may hide them; not checked.
+
+Seconds per layer, 1920x1080, 16 samples, 4 cores otherwise idle:
+
+| 166-175 s | 184 s | 190 s | 196 s | 205 s | 214 s | 225 s | 235 s | 245 s | 255 s | at rest |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 7 | 15 | 26 | 15 | 1.3 | 5.5 | 0.7 | 17.5 | 22 | 8.5 | 9.5 |
+
+Estimate: 6.8 h for 164 to 256.5 s and 3.8 h for the resting minute. At rest a 1280x720 layer takes about 4 s. Peak memory at 1280x720 was 1.3 GB. Several processes at once gained nothing here.
+
+## Video and pictures
+
+- `lift_loop_60s.mp4`: the whole resting minute, 1280x720, 24 pictures per second, 1440 pictures, 22.5 MB. One still town picture with a still sleigh under moving chairs and snow.
+- `resting_1080p.png`: frame 6301, 1920x1080, 24 samples.
+- `lift_190s_moving.png`: frame 4550 of the moving-camera test, without the sleigh.
+
 ## Not done
+
 
 - **Moving shadows.** Measured with the hill visible, with and without chairs: about 4 % darker in the resting view, about 10 % in soft spots of some 10 pixels at 190 s. They need a second, much cleaner render per picture, so I left them out.
 - Chair shape, colours, hanger length, tower height and the number of chairs are my choice, not measured.
