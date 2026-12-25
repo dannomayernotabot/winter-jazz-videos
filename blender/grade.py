@@ -1,6 +1,6 @@
 """Camera finish on the linear render: haze, falling snow, lens glow, AgX film curve. usage: grade.py in.exr out.png frame"""
 import sys, math, os, numpy as np, OpenEXR
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import gaussian_filter, median_filter, zoom
 rg = np.random.default_rng(5); NF = 5200; FL = rg.random((NF, 3)); FS = rg.random((NF, 4)); BOX = np.array([26, 32, 11.0])
 def agx(x):
     """AgX base curve (public polynomial fit of Troy Sobotka's transform), linear Rec.709 in, display sRGB out."""
@@ -26,9 +26,9 @@ def grade(src, dst, t=0., cam=STILL):
     ch = {f"{p.header.get('name', '')}|{k}": v.pixels.astype('f4') for p in OpenEXR.File(src).parts for k, v in p.channels.items()}
     def g(k):
         c = {n: v for n, v in ch.items() if k in n}; one = next(iter(c.values())); return one if one.ndim == 3 or len(c) == 1 else np.stack([next(v for n, v in c.items() if n.endswith('.' + q) or n.endswith('|' + q)) for q in 'RGB'], -1)
-    img = g('Combined')[..., :3]; m = g('Mist'); m = m[..., 0] if m.ndim == 3 else m; dist = m * 400; H, W = m.shape
+    img = g('Combined')[..., :3]; m = g('Mist'); m = m[..., 0] if m.ndim == 3 else m; m = gaussian_filter(median_filter(m, 3), .7); dist = m * 400; H, W = m.shape      # this pass is not denoised: single samples on twigs and railings made specks
     # haze: cool distance fog, carrying the scattered glow of the street
-    fg = 1 - np.exp(-(np.minimum(dist, 330) / 210) ** 1.3); fg *= np.where(dist > 395, .55, 1); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
+    fg = 1 - np.exp(-(np.minimum(dist, 330) / 210) ** 1.3); fg *= 1 - .45 * np.clip((dist - 330) / 65, 0, 1); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
     img = flakes(img, dist, cam, t, cam(t)[2])
     # lens glow
     hot = np.minimum(img, 30); lum = hot.max(-1, keepdims=True); hot = hot * np.clip((lum - .8) / 1.2, 0, 1); bl = sum(wt * gaussian_filter(hot, (H * r, H * r, 0)) for r, wt in ((.0025, .16), (.008, .10), (.025, .065), (.07, .04))); img = img + bl; img = img * 2 ** .75
