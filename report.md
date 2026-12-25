@@ -56,12 +56,17 @@ Still a guess:
 
 ## Checks
 
-- `testdrive.py` on a full film scene, 215 to 262 s in steps of 0.25 s: 178 positions, no problems. The roof winding of the new lodge wing was corrected after that build; nothing else changed.
+- `testdrive.py` on a full film scene, steps of 0.25 s. 215 to 262 s: 178 positions, no problems. 182 to 215 s, on the same scene: `SUMMARY 137 positions, up to 1646476 triangles at a time; no problems`
+- That scene was built before one last fix, the roof winding of the new lodge wing. Nothing else changed after it.
 - Closest approach from 140 to 280 s, calculated: chairlift 11.7 m to the sleigh and 14.9 m to the camera, Poma 15.5 m and 11.7 m, light masts 19.0 m and 17.1 m.
+- Memory while rendering frame 6660: 4.85 GB, before 4.81 GB. Scene after building: 3.80 GB, before 3.84 GB. Render time 74 s, before 78 s (16 samples).
 
 ## Pictures
 
-INTERIM: `resting_after.png` is frame 6660 from the full film scene. The matching "before" picture and the aerial pair are still rendering.
+All 1280x720.
+- `resting_before.png`, `resting_after.png`: frame 6660, full film scene, graded, 16 samples.
+- `face_before.png`, `face_after.png`: the face from the air, terrain only, `look_terrain.py`, 14 samples.
+- `climb_190s_before.png`, `climb_190s_after.png`: film camera at 190 s, terrain only. This is where the jumps, lodge and lift show best in the film.
 
 ## Sources
 
