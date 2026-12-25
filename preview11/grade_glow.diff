@@ -1,0 +1,32 @@
+--- a/blender/grade.c
++++ b/blender/grade.c
+@@ -72,20 +72,26 @@
+     DONE
+     free(lut); free(raw); free(g); free(co); free(lo); free(hi); free(pad);
+ }
++// A lamp gives its glow to the haze, the snow and the lens only while it is in the picture. So that the glow does not go out at once when the lamp leaves, what is brighter than .8 counts less and less towards the edge (.12 of the height)
++static inline float fade(int W, int H, int x, int y) { float e = CL((MIN(MIN(x, W - 1 - x), MIN(y, H - 1 - y)) + .5f) / (.12f * H), 0, 1); return e * e * (3 - 2 * e); }
++static Soft glow(int W, int H, const float *img, double s) {
++    float *b = malloc((size_t)W * H * 12); memcpy(b, img, (size_t)W * H * 12); for (int y = 0; y < H; y++) { float *c = b + P3(y); for (int x = 0; x < W; x++, c += 3) { float m = MAX(MAX(c[0], c[1]), c[2]); if (m > .8f) { float k = (.8f + (m - .8f) * fade(W, H, x, y)) / m; c[0] *= k; c[1] *= k; c[2] *= k; } } }
++    Soft q = soft(W, H, b, s); free(b); return q;
++}
+ // img: linear H*W*3, is overwritten. dist: metres H*W. fl: n flakes of 7 (x, y, view depth, direction x, y, streak length, sharpness s) and their strength. gam: exposure and look are fixed here as in grade.py. out: display values 0..1, H*W*3, or with bytes set 0..255
+ void finish(int W, int H, float *img, const float *dist, int n, const float *fl, float gain, float *out, unsigned char *bytes) {
+     size_t S = (size_t)W * H; float *fg = malloc(S * 4), *add = calloc(S, 4), *hot = malloc(S * 12), *t = malloc((W + 8) * 12), *r = malloc((W + 8) * 12), *acc = malloc((W + 8) * 12); static const float SKY[3] = {.030f, .046f, .090f}, SNOW[3] = {.10f, .13f, .20f};
+-    haze(W, H, img, dist, fg); Soft w = soft(W, H, img, H / 9.);
++    haze(W, H, img, dist, fg); Soft w = glow(W, H, img, H / 9.);
+     for (int y = 0; y < H; y++) { row(&w, W, y, r, t); float *c = img + P3(y); const float *f = fg + (size_t)y * W; for (int x = 0; x < W; x++) { float k = f[x] * .82f; for (int q = 0; q < 3; q++) c[3 * x + q] = c[3 * x + q] * (1 - k) + (SKY[q] + r[3 * x + q] * .55f) * k; } }
+     drop(&w);
+     for (int i = 0; i < n; i++) {
+         const float *f = fl + 8 * i; float X = f[0], Y = f[1], z = f[2], dx = f[3], dy = f[4], half = f[5] / 2, s = f[6], a = f[7], q = 1.2f / (s * s); int R = (int)(s * 2.2f + half + 2), cx = (int)X, cy = (int)Y, x0 = MAX(0, cx - R), x1 = MIN(W, cx + R + 1), y0 = MAX(0, cy - R), y1 = MIN(H, cy + R + 1);
+         for (int y = y0; y < y1; y++) { float *o = add + (size_t)y * W; const float *d = dist + (size_t)y * W; float v = y - Y; for (int x = x0; x < x1; x++) { float u = x - X, e = fabsf(u * dx + v * dy) - half, p = v * dx - u * dy; e = MAX(e, 0); float g = d[x] > z ? a * expf(-(e * e + p * p) * q) : 0; o[x] = MAX(o[x], g); } }
+     }
+-    w = soft(W, H, img, H / 14.);
++    w = glow(W, H, img, H / 14.);
+     for (int y = 0; y < H; y++) {
+         row(&w, W, y, r, t); float *c = img + P3(y), *h = hot + P3(y); const float *f = add + (size_t)y * W;
+-        for (int x = 0; x < W; x++) { float k = f[x]; for (int q = 0; q < 3; q++) c[3 * x + q] = c[3 * x + q] * (1 - k) + (r[3 * x + q] * 1.25f + SNOW[q]) * k; float a = MIN(c[3 * x], 30), b = MIN(c[3 * x + 1], 30), d = MIN(c[3 * x + 2], 30), m = MAX(a, b); m = (MAX(m, d) - .8f) / 1.2f; m = CL(m, 0, 1); h[3 * x] = a * m; h[3 * x + 1] = b * m; h[3 * x + 2] = d * m; }
++        for (int x = 0; x < W; x++) { float k = f[x]; for (int q = 0; q < 3; q++) c[3 * x + q] = c[3 * x + q] * (1 - k) + (r[3 * x + q] * 1.25f + SNOW[q]) * k; float a = MIN(c[3 * x], 30), b = MIN(c[3 * x + 1], 30), d = MIN(c[3 * x + 2], 30), m = MAX(a, b); m = (MAX(m, d) - .8f) / 1.2f; m = CL(m, 0, 1); if (m > 0) m *= fade(W, H, x, y); h[3 * x] = a * m; h[3 * x + 1] = b * m; h[3 * x + 2] = d * m; }
+     }
+     drop(&w); static const double SZ[4] = {.0025, .008, .025, .07}; static const float WT[4] = {.16f, .10f, .065f, .04f}; Soft g[4]; for (int i = 0; i < 4; i++) g[i] = soft(W, H, hot, H * SZ[i]);
+     for (int y = 0; y < H; y++) {
