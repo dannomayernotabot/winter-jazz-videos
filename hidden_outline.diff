@@ -1,0 +1,14 @@
+diff --git a/blender/herolayer.c b/blender/herolayer.c
+index 9b1a330..136e15a 100644
+--- a/blender/herolayer.c
++++ b/blender/herolayer.c
+@@ -35,6 +35,8 @@ void hl_comp(int H, int W, const float *plate, const float *pd, const float *q,
+     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+         size_t i = (size_t)y * W + x; float f[3] = {1, 1, 1}, a = clampf(q[4 * i + 3], 0, 1), z[4], k = a;
+         if (r) { take(r, h, w, 4, (y + .5f) * h / H - .5f, (x + .5f) * w / W - .5f, z); if (z[3] < 9e3f) { float on = 1; if (pd) { float e = fabsf(pd[i] - z[3]) - .04f * z[3] - .1f; if (e > 0) on = expf(-e * e * 16); } for (int c = 0; c < 3; c++) f[c] = fmaxf(0, 1 + (z[c] - 1) * on); } }
+-        float show = 1; if (pd && qd && a > 0 && qd[i] < 1e6f && pd[i] < qd[i] - .35f) show = 0;   /* something of the town stands in front */
++        float show = 1; if (pd && qd && a > 0) {      /* something of the town stands in front */
++            float m = qd[i]; if (!(m < 1e6f)) for (int v = y > 2 ? y - 2 : 0; v <= y + 2 && v < H; v++) for (int u = x > 2 ? x - 2 : 0; u <= x + 2 && u < W; u++) m = fminf(m, qd[(size_t)v * W + u]);      /* a pixel at an edge can have colour and no distance: that of its neighbours, or the outline of a hidden leg shines through a snowbank */
++            if (m < 1e6f && pd[i] < m - .35f) show = 0; }
+         for (int c = 0; c < 3; c++) out[3 * i + c] = q[4 * i + c] * show + plate[3 * i + c] * f[c] * (1 - k * show); }
+ }
