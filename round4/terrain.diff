@@ -1,0 +1,13 @@
+diff --git a/blender/terrain.py b/blender/terrain.py
+index 32d2d74..23a712e 100644
+--- a/blender/terrain.py
++++ b/blender/terrain.py
+@@ -285,7 +285,7 @@ def lights(col, power=1.):
+         L = bpy.data.lights.new('flood', 'SPOT'); L.energy = watt * power; L.color = FLOOD; L.spot_size = math.radians(wide); L.spot_blend = 1.; L.shadow_soft_size = 1.2; e = bpy.data.objects.new('flood', L); p = Vector((d, s, h)); e.location = p; e.rotation_euler = (Vector((b, a, float(H(a, b)))) - p).to_track_quat('-Z', 'Y').to_euler(); col.objects.link(e)
+     for row in (ps[:9], ps[9:17]):          # the two mast lines of the open face: the light is spread along the line, high and wide, so the pools run into one another instead of scalloping
+         q, t = resample([p[:2] for p in row], 20.); T = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array([p[:2] for p in row]), axis=0).T))]; f = lambda k: np.interp(t, T, [p[k] for p in row])
+-        for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, a, b, float(H(s, d)) + 34., w * len(row) / len(q), 140); n += 1
++        for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, s + (a - s) * .6, d + (b - d) * .6, float(H(s, d)) + 60., w * len(row) / len(q), 150); n += 1      # high, wide and aimed close in: the light fades out over 60 m behind the masts; from 34 m it ended within 20 m, a hard edge seen from town
+     for i, (s, d, a, b, real) in enumerate(ps):
+         z = float(H(s, d)); t = z + 14.5; v = np.array([b - d, a - s]); v = v / np.hypot(*v); w = np.array([-v[1], v[0]]); B.beam((d, s, z - 1), (d, s, t), .13, g); B.beam((d - w[0] * 1.5, s - w[1] * 1.5, t - .3), (d + w[0] * 1.5, s + w[1] * 1.5, t - .3), .06, g)
+         for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
