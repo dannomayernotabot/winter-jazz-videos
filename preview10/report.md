@@ -29,3 +29,10 @@ State: running. Setup matches all fingerprints; `film_part.py check` gives all =
 - Light: the mean brightness of upper, middle and lower third steps at most 0.6 of 255 grey levels between pictures; no jumps.
 - Town complete, no dark patches or floating things seen. Fine flicker cannot be judged at 8 samples, 640x360 and 8 pictures a second.
 - Not looked at in motion here: 249 to 258 s (other machine). Not measured: memory of the final render's own key pictures. The previews peaked at 11.93 GB in use on the machine.
+
+## Final render, part 23 of 24 (276.5 to 296.5 s, resting view): finished and uploaded
+- Common version 5dca3a7, check line: all ea0e22bc9915. 20 of 20 pieces of video in `final/part23` (68 MB), each with 120 pictures.
+- Measured on 4 cores: key pass 5 to 8 minutes, frame about 1.9 s in batches of 48, piece of video 15 to 20 s. Highest memory in use 13.17 GB (chairs beside the first key), otherwise about 12.4 GB with a key and 4 GB without.
+- Every piece decoded and compared picture by picture: brightness steps at most 0.06 of 255 grey levels, no jumps. The original pictures run through the joins without a step (3 joins compared).
+- Every 2 s the change from picture to picture is 0.6 instead of 0.35 grey levels: these are the key pictures of the video encoding (crf 21), not the film. Judged too small to be seen; not checked on a large screen.
+- Looked at closely: single frames of the first 13 s, not every frame.
