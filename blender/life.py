@@ -45,6 +45,8 @@ def bake(path=DATA, new=None):
     quiet = lambda x, y: (y > QUIET[0]) & (y < QUIET[1]) & (x > QUIET[2]) & (x < QUIET[3]); ch = b[np.isclose(b[:, 3], .38), :3]; ch = ch[~quiet(ch[:, 0], ch[:, 1])]
     if 'oldtown' in new: o = new['oldtown']; hs = o.houses(); bag = o.Bag(); [o.house(bag, h) for h in hs]; ch = np.r_[ch, [p for h in hs for p in h.chim if not quiet(p[0], p[1])]]
     v, c, e, u = np.concatenate(B.v), np.concatenate(B.c)[:, 0], np.concatenate(B.e)[:, 0], np.concatenate(B.u)[:, 1, 0] > .5; w = v[u & (e == 0) & (c[:, 2] > .04)]; w = w[~quiet(w[:, 0, 0], w[:, 0, 1])]
+    if 'aspen' in new:          # what aspen.carve() takes away of terrain.py's houses has neither windows nor smoke
+        a, b_, c0, c1 = new['aspen'].NOTREES; K = new['aspen'].kept(); gone = lambda x, y: (y > a) & (y < b_) & (x > c0) & (x < c1) & ~np.any([(abs(y - f[:, 0].mean()) < np.ptp(f[:, 0]) / 2 + 1.5) & (abs(x - f[:, 1].mean()) < np.ptp(f[:, 1]) / 2 + 1.5) for f in K] or [np.zeros(len(x), bool)], 0); w = w[~gone(*w.mean(1)[:, :2].T)]
     def ground(s, d):
         z = np.array(T.H(s, d))
         if 'valley' in new: x0, x1, y0, y1 = new['valley'].RECT; k = (d > x0) & (d < x1) & (s > y0) & (s < y1); k.any() and z.__setitem__(k, new['valley'].height(d[k], s[k]))

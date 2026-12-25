@@ -63,7 +63,7 @@ def K():
     return np.array([(0, 9.5, 2, 3, 6, 1.4, 27), (HOLD + 7, 10, 2.2, 2.6, 6, 1.4, 27), (HOLD + 14, 12, 4, 3, 7, .8, 26), (HOLD + 24, 13, 5.5, 4.4, 8, -.4, 25), (d - 16, 12, 4.0, 4.2, 9, -.2, 25), (d - 5, 10, 2.2, 3.0, 8, .8, 27), (d + 3, 8.6, 2.6, 3.0, 6, 1.3, 28), (Y(497), 8.0, 3.0, 2.7, 6, 1.4, 28), (Y(571), 9.0, 2.2, 3.7, 7, 1.4, 28), (Y(655), 8.4, -2.4, 3.5, 6, 1.4, 28), (tl - 9, 8.6, -3.0, 2.9, 7, 1.6, 28), (tl + 1.5, 9.5, -3.6, 1.9, 8, 2.2, 26), (tl + 7, 11, -4.0, 2.2, 7, 1.6, 26), (tl + 15, 12, -4.5, 3.6, 6, .4, 27), (tl + 24, 12, -3.0, 4.2, 8, .4, 28), (tl + 34, 11, 2.5, 3.0, 8, 1.4, 28), (e - 20, 9.5, .6, 4.0, 10, .6, 28), (e - 11, 9, 4, 3.4, 2.2, .7, 27), (e - 3, 9, 13, 5, 3, 1., 26), (e + 5, 8, 15, 6, 3, 1., 26)], float)
 KEY = K(); _k = PchipInterpolator(KEY[:, 0], KEY[:, 1:])
 _m = P[-1] + 4.5 * way(ARR); _r = math.radians(REST_AT)
-REST = (_m - 19 * np.array([math.cos(_r), math.sin(_r), 0]) + np.array([0, 0, 7.]), (math.radians(REST_LOOK), math.radians(-7.5)), 26.)      # the resting camera: place, direction, lens
+REST = (_m - 19 * np.array([math.cos(_r), math.sin(_r), 0]) + np.array([0, 0, 7.]), (math.radians(REST_LOOK), math.radians(-8.6)), 26.)      # the resting camera: place, direction, lens; low enough for the hooves of the near leader to stay in the picture
 OPEN = (np.array([-346.5, 498.5, float(ZA(499)) + 2.3]), (math.radians(145.), math.radians(3.)), 26.)      # the standing camera of the opening
 def camera(t):
     b, sd, h, la, lh, lens = _k(min(t, KEY[-1, 0])); f = lambda q: at(np.clip(q, 0, T_[-1]))[0]; c = sm(f, t, .5); v = sm(way, t, 2.2); v[2] *= .45; v /= np.linalg.norm(v); r = np.array([v[1], -v[0], 0]); r /= np.linalg.norm(r)
