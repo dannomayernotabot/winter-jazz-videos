@@ -48,3 +48,5 @@ Deepest point -4.5 cm at 81.0 s; a normal run goes to about -2.5 cm. The rendere
 Pictures: hooves_*.jpg.
 
 Clip: preview_56_84.mp4 (true speed, 8 pictures a second, old commit 1896670, so without the changed hooves). Sheets: one picture a second.
+
+Pictures judged (e20b225): 77.0 s front pair just touching; 78.0 s front pair on the road, second pair touching; 80.5 s both stand slightly in the snow. Nothing hovers that should stand, nothing is buried.
