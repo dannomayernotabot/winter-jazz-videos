@@ -13,3 +13,8 @@ Suggested cure: grade_glow.diff here; light above .8 counts less and less within
 Price: lamps and windows near the edges glow a little less all the time, and all finished frames must be graded anew. Real pictures: see below.
 
 Real pictures with the cure (glow_old_new.png; same render, graded twice at 111.75, 112.125, 112.375, 112.5, 112.625, 112.75 s): mean green at the same place old 107.9, 113.9, 114.1, 98.1, 76.0, 75.7; new 98.4, 90.0, 82.2, 76.6, 75.5, 75.6. The largest step between pictures 1/8 s apart is 5.6 instead of 22.1 (112.375 to 112.75 s). The middle of the picture changes by at most 0.1 of 255, the whole mean by at most 1.3. Not tried: the flight and the hill, and full size.
+
+FINISHED: all 128 pictures (pictures_1 to _3.tar), preview_102_118.mp4, sheet. I judged still pictures (every second one, plus enlargements) and brightness numbers; I cannot watch the clip as a moving picture.
+Brightness of the whole picture: 107.7 to 116.2 of 255, largest deviation of one picture from its neighbours 0.63, so no flicker apart from the green glow above.
+Camera passes behind the sleigh from the right to the left side at about 113 to 116 s without a jump. Runners stay in their tracks, hooves on the snow, cars on the ground.
+Shared code is unchanged. The six test pictures of the cure were rendered with the preview paused for about 2.5 minutes.
