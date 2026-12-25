@@ -256,7 +256,7 @@ def dress(col, r, k, f, ok, y, name, left, street_, again=0, taken=None):
         f.b.box(f.X(u1), f.X(u0), y - .02, y + .02, z0, z1, scanmat('painted_brick', TINTS[r.seed % 5], bump=.8, dist=.008, keep=.3), 0); yy = y + .02
     if z1 - z0 > 1.2:                  # stepped courses under the cap, piers at the ends
         base = Mt('concrete') if plainish else Mt('red2' if 'red_brick' in name else 'red' if 'brick_wall_006' in name else 'brown'); f.b.box(f.X(u1), f.X(u0), yy, yy + .035, z1 - .52, z1 - .44, base, 0); f.b.box(f.X(u1), f.X(u0), yy, yy + .055, z1 - .22, z1 - .1, base, 0)
-    own = left['arrival'] is r and f.M.col[1].y < -.9 and not left['done']          # the big wall behind the gas station, seen as the sleigh comes in
+    own = again == 0 and left['arrival'] is r and f.M.col[1].y < -.9 and not left['done']          # the big wall behind the gas station, seen as the sleigh comes in
     sign = own or area > 26 and z1 - z0 > 2.6 and u1 - u0 > 6.5 and left['signs'] and R.random() < .7
     if sign:
         t = ('MERCANTILE', 'GENERAL GOODS  EST. 1891') if own else left['signs'].pop(0); left['done'] |= own; w = min(8.5, u1 - u0 - 1); h = min(2.6, z1 - z0 - 1.); us = (u0 + u1) / 2 + R.uniform(-.5, .5) * max(0, u1 - u0 - w - 1); zs = z1 - .7 - h; bg, ink = R.choice([((.10, .13, .17), (.62, .58, .48)), ((.55, .50, .40), (.16, .09, .07)), ((.12, .17, .13), (.60, .55, .42))]); sd = r.seed % 9; q(us - w / 2, us + w / 2, zs, zs + h, yy + .006, worn(bg, seed=sd)); taken.append((us - w / 2 - .3, us + w / 2 + .3, zs - .2, zs + h + .2))
