@@ -1,6 +1,69 @@
+# Running chairlift
+
+New in this commit: `blender/liftlayer.py`, changes in `blender/terrain.py` and one line in `blender/journey.py`. All three are complete files; `lift.diff` holds everything against `1e80ff1`, the present head of `claude/affectionate-cori-8aqrg8`, including the hill below; `terrain.diff` was removed.
+
+## How it works
+
+- **Still town:** rope, towers and stations. The rope is now one closed line with a point every metre, rounded over the towers.
+- **Chairs:** collection `lift_chairs`, 60 chairs, linked copies of three meshes (bare seat, thin snow, deep snow). The collection is hidden from renders, so every key picture of the town is free of chairs without a change in `keys.py`.
+- **Motion:** `lift_pose(t)` places all chairs for film second t. Rope 900.5 m, spacing 15.0 m, speed 2.50 m/s, one chair every 6 s. In 60 s they move on by exactly 10 spacings.
+- **Sway:** at most 0.5 degrees sideways and 1.1 degrees of nod, which starts at each tower and dies away. Phase and snow differ between neighbours and repeat every 10 chairs, so the picture at t + 60 equals the picture at t.
+- **Bullwheels** do not turn. Neither station is in the resting view, and from the flight they are too small to tell.
+
+## Use
+
+```
+liftlayer.py strip town.blend lift.blend            once per town scene
+liftlayer.py render lift.blend outdir 6157-7596     outdir/f06157_lift.exr ...
+```
+
+In a program: `prepare(S)`, `layer(S, t, path)`, then
+
+```
+rgb, z2 = liftlayer.lay(rgb, z, lift_path)      # first the chairs
+o, d = herolayer.lay(rgb, z2, sleigh_path)      # then the sleigh, so that the reindeer hide chairs behind them
+```
+
+In `make_film.py`, `picture()`, compare `d < z` with the original `z` as now; the haze is then right for the chairs too. `lay` returns the picture unchanged where no layer file exists. **I did not wire it into `make_film.py`.** While the camera rests, 1440 layers serve every repeat of the loop.
+
+Hill, trees, towers, rope, masts and buildings on the hill are cut-outs in the small scene and remove their exact share of each pixel, so thin masts keep soft edges. Things only the town picture knows are compared by distance.
+
+Motion blur follows the sleigh layer: motion vectors, half a picture long (`herolayer.blur`). `film.py` itself renders without motion blur.
+
+The motion has its own 60 s, whatever length the resting cycle has; it repeats in any multiple of 60 s.
+
+## Resting view
+
+`REST_AT, REST_LOOK = 191., 181.` (before 184, 171). `K()` is untouched; `journey.py` here is the file of `1e80ff1` with this one line changed. The near tower stands at 88 % of the width (before 76 %), the spruces at the left are whole, and the team is further from the lift. With the new `K()` the turn into the resting view has no reversal; its fastest moment is 9.7 degrees/s, the camera stays 2.6 m above the ground and 10.0 m from the sleigh.
+
+A flood lamp now peeks over the crest just right of the spruces, small among the town lights.
+
+## Checks so far
+
+Made on `d65ab6a` plus this lift. On `1e80ff1` only the camera turn above was calculated; nothing was rendered there yet.
+
+- Calculated: every chair at t + 60 s stands where the one 10 places ahead stood, with the same sway and snow. The comparison of finished pictures follows with the clip.
+- Against a full render with the chairs in the town scene: resting view (camera at 185, 180) 1.5 of 255 brighter on the chairs on average, 5.6 mean difference per pixel. Camera in flight at 190 s: within 0.6 on average, 6.8 per pixel.
+- Moving camera, pictures 4543 to 4558, town warped from two key pictures: four looked at, the chairs stay on the rope.
+- Clearance from 140 s on: chairs to camera 13.7 m, to sleigh and team 10.8 m. Seats at least 2.6 m above the snow away from the stations.
+- `testdrive.py`, 180 to 262 s: 323 positions, no problems.
+- That scene was the full film build of the hill below with its lift replaced, not a second build from zero.
+
+## Not done
+
+- **Moving shadows.** Measured with the hill visible, with and without chairs: about 4 % darker in the resting view, about 10 % in soft spots of some 10 pixels at 190 s. They need a second, much cleaner render per picture, so I left them out.
+- Chair shape, colours, hanger length, tower height and the number of chairs are my choice, not measured.
+
+## Please check on your side
+
+- At `d65ab6a`, `herolayer.py render` stops on the crest with `key "hill" not found`, because `film.settle` needs the hill's mesh and `herolayer.strip` removes it. I have not tested this at `1e80ff1`.
+- There, `herolayer.bake` gave light ratios of 0.66 to 0.90 at the resting place, where its notes ask for about 1.
+
+---
+
 # Howelsen Hill: comparison and correction
 
-Base: `d65ab6a`. Only `blender/terrain.py` changes (complete file, and `terrain.diff` against that commit). Coordinates: s along Lincoln, d across it towards the hill, z above the 8th Street sidewalk datum, all in metres.
+Base: `d65ab6a`. This part changes only `blender/terrain.py`. Coordinates: s along Lincoln, d across it towards the hill, z above the 8th Street sidewalk datum, all in metres.
 
 **No photograph was compared.** None could be opened from this environment (list at the end). The check uses measured and mapped data instead: USGS lidar with a 1 m grid, OpenStreetMap objects, the January satellite image already in the project, and short text facts from web search results. Positions are therefore well founded. Appearance (colours, building shapes, lamps) is not.
 
@@ -70,6 +133,8 @@ Brightness (0 to 255) in a view from the air: ski face 187 to 190; landings HS12
 - Render time about 95 s per picture (12 samples), up to 7.8 GB with the scene kept in memory between pictures. Single pictures needed 4.85 GB in the first round; not measured again.
 
 ## Pictures
+
+The pictures of this part show the old standing chairs and the old resting camera.
 
 - `climb_190s.png`, `climb_205s.png`, `resting_277s.png` (frame 6660): film scene, graded, 1280x720.
 - `blink_192s/`: the five neighbouring pictures.

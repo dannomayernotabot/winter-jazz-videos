@@ -1,5 +1,105 @@
+diff --git a/blender/journey.py b/blender/journey.py
+index b7ba541..6ccf2a7 100644
+--- a/blender/journey.py
++++ b/blender/journey.py
+@@ -23,7 +23,7 @@ def ZA(s):
+     return np.interp(s, *_za)
+ _za = None
+ # x (d), y (s), clearance over the ground
+-REST_AT, REST_LOOK = 184., 171.          # where the sleigh lies from the resting camera, and where that looks: degrees from +x (away from town) towards +y
++REST_AT, REST_LOOK = 191., 181.          # where the sleigh lies from the resting camera, and where that looks: degrees from +x (away from town) towards +y
+ W = np.array([(ASPEN, 528, 0), (ASPEN, 509, 0), (ASPEN, 498, .5), (-361.6, 478, 3.6), (-358, 446, 10.5), (-346, 402, 18), (-318, 353, 25), (-270, 307, 30), (-205, 278, 32), (-136, 273, 30), (-77, 291, 24), (-35, 325, 15.5), (-10, 366, 7), (-1.2, 400, 1.7), (0, 420, .2), (.2, 436, 0), (-.7, 490, 0), (.4, 560, 0), (.9, 630, 0), (-.4, 700, 0), (.2, 760, 0), (0, 800, 0), (1, 835, 1.6), (7, 872, 7), (24, 908, 14), (58, 934, 22), (102, 944, 29), (150, 935, 34), (205, 905, 38), (262, 862, 38), (318, 811, 35), (372, 756, 30), (426, 705, 24), (484, 664, 17), (545, 640, 13), (610, 633, 13), (672, 628, 14), (728, 617, 13), (768, 605.5, 8), (792, 601, 1.8), (808, 602, .25), (820, 607, 0), (838, 621, 0)], float)
+ # height of the last stretch: metres before the stopping point, height; the finished snow of the crest up to 26 m, beyond that the air over the slope below it
+ RIDGE = np.array([(0.0, 136.72), (4.0, 136.81), (8.0, 136.89), (12.0, 136.98), (16.0, 137.08), (20.0, 137.14), (24.0, 137.14), (28.0, 137.1), (36.0, 136.95), (50.0, 135.9), (70.0, 133.5), (95.0, 131.0)]).T
+diff --git a/blender/liftlayer.py b/blender/liftlayer.py
+new file mode 100644
+index 0000000..3ec8f0b
+--- /dev/null
++++ b/blender/liftlayer.py
+@@ -0,0 +1,81 @@
++"""The running chairlift as a layer of its own, laid over the still town like the sleigh (herolayer.py).
++The town's pictures hold ropes, towers and stations; its collection 'lift_chairs' is hidden from renders. This file draws only the chairs.
++liftlayer.py strip town.blend lift.blend                       once per town scene: keeps the hill, its trees, floods and lift, drops the rest
++liftlayer.py render lift.blend outdir f0[-f1[:step]][,...] [W H spp]     outdir/f<frame>_lift.exr for film frames
++In a program: prepare(S); layer(S, t, path) for each picture; then rgb, depth = lay(rgb, depth, path) BEFORE the sleigh is laid over, so that the reindeer hide chairs behind them.
++Everything on the hill that can stand in front of a chair (snow, trees, towers, ropes, masts, buildings) is in the small scene as a cut-out: it removes its exact share of
++every pixel, so thin masts have soft edges. What only the town's picture knows is compared by distance. A layer at film second t also serves t + 60 when the camera rests."""
++import sys, os, time, math, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++REACH = 90.      # floods farther than this from the rope do nothing for the chairs
++def strip(S, path):
++    """Removes everything the chairs do not need and saves the rest."""
++    import bpy, terrain; from scipy.spatial import cKDTree; tree = cKDTree(terrain.lift_rope()['P'][:, :2])
++    ch = set(bpy.data.collections['lift_chairs'].objects); te = set(bpy.data.collections['terrain'].all_objects); keep = ch | {S.camera}
++    for o in te:
++        if o.type == 'LIGHT':
++            if tree.query(np.array(o.matrix_world.translation)[:2])[0] < REACH: keep.add(o)
++        elif o.name.startswith(('hill', 'jumps', 'masts')) or forest(o): keep.add(o)
++    need = set(keep); todo = list(keep)      # what the forest plants, wherever it is stored
++    while todo:
++        o = todo.pop(); more = [o.parent] if o.parent else []
++        for m in getattr(o, 'modifiers', []):
++            if m.type == 'NODES' and m.node_group:
++                for n in m.node_group.nodes:
++                    for i in n.inputs:
++                        v = getattr(i, 'default_value', None)
++                        if isinstance(v, bpy.types.Object): more.append(v)
++                        elif isinstance(v, bpy.types.Collection): more += list(v.all_objects)
++        if o.type == 'EMPTY' and o.instance_collection: more += list(o.instance_collection.all_objects)
++        for p in getattr(o, 'particle_systems', []): s = p.settings; more += ([s.instance_object] if s.instance_object else []) + (list(s.instance_collection.all_objects) if s.instance_collection else [])
++        more = [q for q in more if q not in need]; need |= set(more); todo += more
++    bpy.data.batch_remove([o for o in bpy.data.objects if o not in need]); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=False, copy=True); return len(need)
++def forest(o): return o.name.startswith(('fir', 'asp', 'cot', 'rfir')) and any(m.type == 'NODES' for m in o.modifiers)
++def prepare(S, spp=16):
++    """Render settings and cut-outs. Once after loading."""
++    import bpy, herolayer; herolayer.setup(S, None); C = bpy.data.collections['lift_chairs']; C.hide_render = False
++    for o in bpy.data.objects:
++        if o.type == 'MESH' and 'chair' not in o: o.is_holdout = True
++    v = S.view_layers[0]; v.use_pass_z = v.use_pass_vector = True; S.cycles.samples = spp; S.cycles.use_adaptive_sampling = False; S.cycles.max_bounces = 3; S.camera.data.dof.use_dof = False
++def boxes(t, W, H, pad=10):
++    """Pixels each chair can touch: rows of x0, x1, y0, y1, distance."""
++    import journey as J, terrain; c, l, lens = J.camera(t); f = l - c; f = f / np.linalg.norm(f); r = np.cross(f, (0, 0, 1.)); r /= np.linalg.norm(r); u = np.cross(r, f); p = terrain.lift_places(t)[0]; F = lens / 36 * W; out = []
++    for q in p:
++        k = q + np.array([(a, b, e) for a in (-1.1, 1.1) for b in (-1.1, 1.1) for e in (-2.95, .2)]) - c; z = k @ f
++        if z.min() < .5: continue
++        x, y = W / 2 + F * (k @ r) / z, H / 2 - F * (k @ u) / z
++        if x.max() > -pad and x.min() < W + pad and y.max() > -pad and y.min() < H + pad: out.append((x.min() - pad, x.max() + pad, y.min() - pad, y.max() + pad, float((q - c) @ f)))
++    return np.array(out).reshape(-1, 5)
++def pose(S, t, step=1 / 24):
++    """Chairs and camera at t, with keys one picture before and after so that the Vector pass knows how everything moves."""
++    import bpy, terrain, journey as J; from mathutils import Vector; o = S.camera; o.rotation_mode = 'QUATERNION'; obs = [o, *bpy.data.collections['lift_chairs'].objects]
++    for a in obs:
++        if a.animation_data: a.animation_data.action = None
++    for k in (-1, 1, 0):
++        c, l, f = J.camera(t + k * step); o.location = c; q = Vector(l - c).to_track_quat('-Z', 'Y'); q.make_compatible(o.rotation_quaternion); o.rotation_quaternion = q; o.data.lens = f; terrain.lift_pose(t + k * step)
++        for a in obs: a.keyframe_insert('location', frame=2 + k); a.keyframe_insert('rotation_quaternion', frame=2 + k)
++    S.frame_set(2); [bpy.data.actions.remove(a) for a in list(bpy.data.actions) if not a.users]
++def layer(S, t, path, W=1280, H=720, spp=16):
++    """Renders the chairs at film second t into path + '_lift.exr' (colour, coverage, distance, motion). False, and no file, when none is in view."""
++    import herolayer; b = boxes(t, W, H)
++    if not len(b): return False
++    pose(S, t); x0, x1, y0, y1 = max(0, b[:, 0].min()), min(W, b[:, 1].max()), max(0, b[:, 2].min()), min(H, b[:, 3].max()); herolayer._go(S, path + '_lift.exr', W, H, spp, 0., (x0 / W, x1 / W, 1 - y1 / H, 1 - y0 / H)); return True
++def lay(rgb, depth, path, shutter=.5):
++    """The still town (linear RGB and distances) + path_lift.exr -> new linear RGB and distances. Without a layer file both come back unchanged."""
++    import herolayer; from scipy.ndimage import minimum_filter, maximum_filter
++    if not os.path.exists(path + '_lift.exr'): return rgb, depth
++    h = herolayer.read(path + '_lift.exr'); q = np.nan_to_num(h['Combined'].astype('f4')); d = np.minimum(depth, 1e10); q = herolayer.blur(herolayer.edges(q), np.nan_to_num(h['Vector']), shutter); a = q[..., 3:4].clip(0, 1)
++    z = minimum_filter(np.where((h['Combined'][..., 3] > .02) & (h['Depth'] > 0), h['Depth'], 1e10), 7); show = (maximum_filter(d, 3) > z * .97 - 1)[..., None]      # single wrong distances at edges do not count: the cut-outs have done those
++    return rgb[..., :3] * (1 - a * show) + q[..., :3] * show, np.where((a * show)[..., 0] > .5, np.minimum(d, z), d)
++def numbers(s):
++    out = []
++    for p in s.split(','): a, _, st = p.partition(':'); a, _, b = a.partition('-'); out += range(int(a), int(b or a) + 1, int(st or 1))
++    return out
++if __name__ == '__main__':
++    import fcntl; a = sys.argv[1:]; lk = None if os.environ.get('HAVE_LOCK') else open('/tmp/blender-render.lock', 'w'); lk and fcntl.flock(lk, fcntl.LOCK_EX); import bpy, resource, journey as J; bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene
++    if a[0] == 'strip': print('STRIP', strip(S, a[2]), 'objects kept', flush=True)
++    else:
++        W, H, n = [int(x) for x in a[4:7]] or (1280, 720, 16); os.makedirs(a[2], exist_ok=True); prepare(S, n)
++        for f in numbers(a[3]):
++            p = f'{a[2]}/f{f:05d}'; t = time.time()
++            if os.path.exists(p + '_lift.exr'): continue
++            ok = layer(S, f / J.FPS, p + '.part', W, H, n); ok and os.replace(p + '.part_lift.exr', p + '_lift.exr'); print('LIFT', f, ok, round(time.time() - t, 1), 's peak', round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20, 2), 'GB', flush=True)
 diff --git a/blender/terrain.py b/blender/terrain.py
-index 32d2d74..fc502a2 100644
+index 32d2d74..9c4052c 100644
 --- a/blender/terrain.py
 +++ b/blender/terrain.py
 @@ -1,7 +1,7 @@
@@ -98,7 +198,7 @@ index 32d2d74..fc502a2 100644
  def lights(col, power=1.):
      """Night skiing: masts with warm-white floods along the face, the jumps and Mile Run. One real spot per mast."""
      B = Quads(); g = (.12, .11, .10); n = 0; ps = poles()
-@@ -286,44 +305,55 @@ def lights(col, power=1.):
+@@ -286,45 +305,94 @@ def lights(col, power=1.):
      for row in (ps[:9], ps[9:17]):          # the two mast lines of the open face: the light is spread along the line, high and wide, so the pools run into one another instead of scalloping
          q, t = resample([p[:2] for p in row], 20.); T = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array([p[:2] for p in row]), axis=0).T))]; f = lambda k: np.interp(t, T, [p[k] for p in row])
          for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, a, b, float(H(s, d)) + 34., w * len(row) / len(q), 140); n += 1
@@ -110,6 +210,47 @@ index 32d2d74..fc502a2 100644
          for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
          if real and i > 16: spot(s + v[1] * .6, d + v[0] * .6, a, b, t + 7., real); n += 1
      B.done(col, 'masts', townmat(), False); return n
++CHAIRS, STEP = 60, 10                     # chairs on the rope; places each moves on during the resting shot, so that its last picture is its first
++@functools.lru_cache(None)
++def lift_rope():
++    """The chairlift's rope as one closed line P (x, y, z): up on one side, round the top wheel, down on the other, round the bottom wheel; l = length along it.
++    Also where the towers stand along it (at) and what jumps() needs to build them."""
++    ts, td = np.array(LIFT).T; n = len(ts); (sa, da), (sb, db) = LIFT[0], LIFT[-1]; t = (td - da) / (db - da); g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]])
++    k = [round(w) for w in np.diff(td)]; fr = np.r_[np.concatenate([i + np.arange(m) / m for i, m in enumerate(k)]), n - 1]; at = np.r_[0, np.cumsum(k)]; zz = np.interp(fr, np.arange(n), tz) - np.diff(td)[np.minimum(fr.astype(int), n - 2)] * .018 * np.sin(PI * (fr % 1)); cd, cs = np.interp(fr, np.arange(n), td), np.interp(fr, np.arange(n), ts); zz = gaussian_filter1d(np.maximum(zz, H(cs, cd) + 4.2), 1.3, mode='nearest')      # a point every metre, rounded over the towers as the row of wheels there does
++    side = lambda o: np.c_[cd + px[0] * o, cs + px[1] * o, zz]; a = np.linspace(0, PI, 25)[1:-1, None]; turn = lambda d, s, z, o: np.c_[np.array([d, s]) + gau * o * (px * np.cos(a) + lx * np.sin(a)), np.full(len(a), z)]
++    P = np.r_[side(gau), turn(db, sb, zz[-1], 1), side(-gau)[::-1], turn(da, sa, zz[0], -1), side(gau)[:1]]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; m = len(cd); return dict(ts=ts, td=td, g=g, tz=tz, lx=lx, px=px, gau=gau, n=n, P=P, l=l, at=np.sort(np.r_[l[at[1:-1]], l[(2 * m + len(a) - 1) - at[1:-1]]]))
++def chairmat():
++    """Paint that travels with the chair: nothing in it depends on the place in the world."""
++    return mat('chairmat', lambda N: N.out(haze(N, principled(N, Base_Color=N.attr('c').outputs['Color'], Roughness=.6, Specular_IOR_Level=.35))))
++def lift_chairs():
++    """Collection 'lift_chairs': CHAIRS triple chairs, copies of three meshes (bare seat, thin snow, deep snow). It is hidden from renders, so every picture
++    of the still town is without them; liftlayer.py draws them. A chair's own axes: grip at 0, y = the way it travels and faces, x = its right."""
++    C = bpy.data.collections.get('lift_chairs') or bpy.data.collections.new('lift_chairs')
++    if C.name not in bpy.context.scene.collection.children: bpy.context.scene.collection.children.link(C)
++    C.hide_render = True; steel, dark, pad = (.20, .21, .22), (.05, .05, .055), (.035, .06, .05); w = .88; M = []
++    for sn in (0, .05, .11):
++        B = Quads(); line = lambda q, r, c: [B.beam(a, b, r, c) for a, b in zip(q[:-1], q[1:])]; B.box((-.05, -.14, -.06), (.1, 0, 0), (0, .28, 0), (0, 0, .13), dark)
++        line([(-.02, 0, 0), (-.20, 0, -.10), (-.22, 0, -.55), (0, 0, -.92), (0, 0, -1.62)], .038, steel); line([(-w, -.16, -2.74), (-w, -.10, -1.78), (-w + .14, -.05, -1.62), (w - .14, -.05, -1.62), (w, -.10, -1.78), (w, -.16, -2.74)], .030, steel)
++        B.box((-w, -.16, -2.80), (2 * w, 0, 0), (0, .56, .05), (0, 0, .08), pad); B.box((-w, -.24, -2.66), (2 * w, 0, 0), (0, .06, .01), (0, -.13, .46), pad); [B.beam((x, -.16, -2.76), (x, -.36, -2.22), .022, steel) for x in (-w / 3, w / 3)]
++        line([(-w + .05, -.13, -2.15), (-w + .05, -.50, -1.86), (w - .05, -.50, -1.86), (w - .05, -.13, -2.15)], .02, steel)      # the safety bar, swung up behind
++        if sn: B.box((-w + .04, -.12, -2.73), (2 * w - .08, 0, 0), (0, .47, .045), (0, 0, sn), SNOWC); B.box((-w + .02, -.39, -2.205), (2 * w - .04, 0, 0), (0, .10, 0), (0, 0, sn * .7), SNOWC); B.box((-w + .16, -.085, -1.59), (2 * w - .32, 0, 0), (0, .07, 0), (0, 0, sn * .5), SNOWC)
++        B.done(C, f'liftchair{len(M)}', chairmat()); o = C.objects[-1]; M.append(o.data); bpy.data.objects.remove(o)
++    for i in range(CHAIRS): o = bpy.data.objects.new(f'liftchair.{i:02d}', M[(2, 1, 2, 0, 2, 1, 1, 2, 0, 1)[i % STEP]]); o.rotation_mode = 'QUATERNION'; o['chair'] = i; C.objects.link(o)      # the pattern repeats every STEP chairs, like everything that tells two chairs apart
++    lift_pose(0.)
++def lift_places(t):
++    """Where all chairs are at film second t: place of the grip, heading, sideways sway, nod (radians). The picture at t and at t + 60 is the same: every chair stands where the
++    one STEP places ahead stood, and what differs between chairs depends on i % STEP. 15.0 m apart, 2.5 m/s, one every 6 s."""
++    from journey import LOOP
++    T = 60.; R = lift_rope(); P, l = R['P'], R['l']; k = (t - LOOP[0]) / T; gap = l[-1] / CHAIRS; v = STEP * gap / T; i = np.arange(CHAIRS); u = (i + STEP * k) % CHAIRS * gap; p = np.stack([np.interp(u, l, P[:, j]) for j in range(3)], 1)
++    f = np.stack([np.interp((u + .4) % l[-1], l, P[:, j]) - np.interp((u - .4) % l[-1], l, P[:, j]) for j in (0, 1)], 1); r = np.random.default_rng(4).uniform(0, 2 * PI, (3, STEP))[:, i % STEP]; w = 2 * PI * k
++    x = (u[:, None] - R['at'][None]) % l[-1]; bump = (np.exp(-x / (4.5 * v)) * np.sin(2 * PI * x / (3.3 * v))).sum(1)      # a push at every tower that dies away behind it
++    return p, np.arctan2(-f[:, 0], f[:, 1]), np.radians(.45 * np.sin(17 * w + r[0]) + .3 * np.sin(20 * w + r[1])), np.radians(.25 * np.sin(18 * w + r[2]) + 1.3 * bump)
++def lift_pose(t):
++    """Puts all chairs where they are at film second t; they hang plumb but for a slight sway."""
++    from mathutils import Matrix
++    p, yaw, sway, nod = lift_places(t)
++    for o in bpy.data.collections['lift_chairs'].objects:
++        i = o['chair']; q = (Matrix.Rotation(yaw[i], 3, 'Z') @ Matrix.Rotation(nod[i], 3, 'X') @ Matrix.Rotation(sway[i], 3, 'Y')).to_quaternion(); q.make_compatible(o.rotation_quaternion); o.location = p[i]; o.rotation_quaternion = q
  def jumps(col):
 -    """Both big ski jumps with inrun, take-off and start house, judges' tower, Howelsen Lodge and the chairlift."""
 +    """The five ski jumps with inrun, take-off and start house, judges' tower, Howelsen Lodge, chairlift, Poma and carpets."""
@@ -148,16 +289,18 @@ index 32d2d74..fc502a2 100644
 +        z0 = g + 1.5 + k * fl; B.box((d, s, z0), X, Y, (0, 0, fl - .25), (.20, .21, .22) if k % 2 else (.13, .15, .16)); B.box((d - .5, s - .5, z0 + fl - .25), X + (1, 0, 0), Y + (0, 1, 0), (0, 0, .25), pale, top=SNOWC); lo, hi = z0 + .95, z0 + 2.3; [w((d + .6 + i * 2.3 + 1.7, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, hi), (d + .6 + i * 2.3 + 1.7, s + 4.63, hi)) for i in range(3)]; [w((d - .03, s + 2.1 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, hi), (d - .03, s + 2.1 + i * 2.1, hi)) for i in range(2)]
      B.box((d, s, g - 2), X, Y, (0, 0, 3.6), dark)
      lodge(B)
-     # chairlift: bull wheels, towers, two ropes, chairs going up and coming down
+-    # chairlift: bull wheels, towers, two ropes, chairs going up and coming down
 -    (sa, da), (sb, db) = LIFT; n = 9; t = np.linspace(0, 1, n); ts, td = sa + (sb - sa) * t, da + (db - da) * t; g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]]); q = np.linspace(0, 1, 97); zz = np.interp(q, t, tz) - 1.3 * np.sin(PI * ((q * (n - 1)) % 1)); cd, cs = da + (db - da) * q, sa + (sb - sa) * q; zz = np.maximum(zz, H(cs, cd) + 4.2)
-+    ts, td = np.array(LIFT).T; n = len(ts); (sa, da), (sb, db) = LIFT[0], LIFT[-1]; t = (td - da) / (db - da); g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]]); q = np.linspace(0, 1, 97); fr = np.interp(q, t, np.arange(n)); zz = np.interp(q, t, tz) - np.interp(q, t[:-1], np.diff(td) * .018) * np.sin(PI * (fr % 1)); cd, cs = da + (db - da) * q, np.interp(q, t, ts); zz = np.maximum(zz, H(cs, cd) + 4.2)
++    # chairlift: bull wheels, towers and rope; the chairs are things of their own, see lift_chairs
++    R = lift_rope(); ts, td, g, tz, lx, px, gau, n = (R[k] for k in ('ts', 'td', 'g', 'tz', 'lx', 'px', 'gau', 'n'))
      for i in range(1, n - 1): B.beam((td[i], ts[i], g[i] - 1), (td[i], ts[i], tz[i] + .6), .28, steel); B.beam((td[i] - px[0] * 3.1, ts[i] - px[1] * 3.1, tz[i] + .35), (td[i] + px[0] * 3.1, ts[i] + px[1] * 3.1, tz[i] + .35), .15, steel, top=SNOWC); [B.beam((td[i] + px[0] * k - lx[0] * 1.3, ts[i] + px[1] * k - lx[1] * 1.3, tz[i] + .1), (td[i] + px[0] * k + lx[0] * 1.3, ts[i] + px[1] * k + lx[1] * 1.3, tz[i] + .1), .13, dark) for k in (-gau, gau)]
-     for k in (-gau, gau):
-         for i in range(96): B.beam((cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]), (cd[i + 1] + px[0] * k, cs[i + 1] + px[1] * k, zz[i + 1]), .035, dark)
-         for i in range(2, 95, 4):
+-    for k in (-gau, gau):
+-        for i in range(96): B.beam((cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]), (cd[i + 1] + px[0] * k, cs[i + 1] + px[1] * k, zz[i + 1]), .035, dark)
+-        for i in range(2, 95, 4):
 -            i = i + (k > 0) * 2; c = np.array([cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]]); l3, p3 = np.r_[lx, 0], np.r_[px, 0]; f = l3 * (1 if k > 0 else -1); B.beam(c, c - up * 2., .035, steel); B.beam(c - up * 2. - p3 * .85, c - up * 2. + p3 * .85, .035, steel); [B.beam(c - up * 2. + p3 * e, c - up * 2.75 + p3 * e, .03, steel) for e in (-.85, .85)]; r = c - up * 2.75; B.beam(r - p3 * .85, r + p3 * .85, .06, dark); B.box(r - p3 * .85 - (0 if k > 0 else 1) * l3 * .5, l3 * .5, p3 * 1.7, up * .07, dark, top=SNOWC); B.beam(r - f * .05 - p3 * .85 + up * .45, r - f * .05 + p3 * .85 + up * .45, .05, dark)
 -    for (s, d), sg in ((LIFT[0], -1), (LIFT[1], 1)): g0 = float(H(s, d)); a = 2 * PI * np.arange(16) / 16; r = np.c_[d + 2.6 * np.cos(a), s + 2.6 * np.sin(a), np.full(16, g0 + 4.4)]; r2 = np.roll(r, -1, 0); B.add(q_(r, r2, r2 + up * .3, r + up * .3), steel); B.beam((d, s, g0 - 1), (d, s, g0 + 5.2), .4, steel); B.box((d - 3, s - 1.6, g0 + 5), (6, 0, 0), (0, 3.2, 0), (0, 0, 1.4), (.05, .10, .08), top=SNOWC); B.box((d + sg * 7 - 1.6, s - 6, g0 - 1), (3.2, 0, 0), (0, 3, 0), (0, 0, 3.6), wood, top=SNOWC); B.add([[(d + sg * 7 - 1.63, s - 3.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 2.1), (d + sg * 7 - 1.63, s - 3.5, g0 + 2.1)]], (1, .7, .4), 3., True)
-+            i = i + (k > 0) * 2; c = np.array([cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]]); l3, p3 = np.r_[lx, 0], np.r_[px, 0]; f = l3 * (1 if k > 0 else -1); B.beam(c, c - up * 2., .035, steel); B.beam(c - up * 2. - p3 * 1.2, c - up * 2. + p3 * 1.2, .035, steel); [B.beam(c - up * 2. + p3 * e, c - up * 2.75 + p3 * e, .03, steel) for e in (-1.2, 1.2)]; r = c - up * 2.75; B.beam(r - p3 * 1.2, r + p3 * 1.2, .06, dark); B.box(r - p3 * 1.2 - (0 if k > 0 else 1) * l3 * .5, l3 * .5, p3 * 2.4, up * .07, dark, top=SNOWC); B.beam(r - f * .05 - p3 * 1.2 + up * .45, r - f * .05 + p3 * 1.2 + up * .45, .05, dark)
+-    B.done(col, 'jumps', townmat()); return len(B.v)
++    [B.beam(a, b, .035, dark) for a, b in zip(R['P'][:-1], R['P'][1:])]
 +    for (s, d), sg in ((LIFT[0], -1), (LIFT[-1], 1)): g0 = float(H(s, d)); a = 2 * PI * np.arange(16) / 16; r = np.c_[d + 2.6 * np.cos(a), s + 2.6 * np.sin(a), np.full(16, g0 + 4.4)]; r2 = np.roll(r, -1, 0); B.add(q_(r, r2, r2 + up * .3, r + up * .3), steel); B.beam((d, s, g0 - 1), (d, s, g0 + 5.2), .4, steel); B.box((d - 3, s - 1.6, g0 + 5), (6, 0, 0), (0, 3.2, 0), (0, 0, 1.4), (.05, .10, .08), top=SNOWC); B.box((d + sg * 7 - 1.6, s - 6, g0 - 1), (3.2, 0, 0), (0, 3, 0), (0, 0, 3.6), wood, top=SNOWC); B.add([[(d + sg * 7 - 1.63, s - 3.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 2.1), (d + sg * 7 - 1.63, s - 3.5, g0 + 2.1)]], (1, .7, .4), 3., True)
 +    # Poma: single posts with a crossarm, two ropes, sticks with a platter on the way up
 +    a, b = np.array(POMA); L = math.hypot(*(b - a)); v = (b - a) / L; w = np.array([v[1], -v[0]]); f = lambda x, o: a + v * x + w * o; m = 9; X = np.linspace(0, L, m); zt = np.array([float(H(*f(x, 0))) for x in X]) + np.r_[3.6, np.full(m - 2, 6.2), 3.6]; P3 = lambda x, o, z: (f(x, o)[1], f(x, o)[0], z); hz = lambda x: float(np.interp(x, X, zt) - .7 * math.sin(PI * ((x / L * (m - 1)) % 1)))
@@ -169,10 +312,11 @@ index 32d2d74..fc502a2 100644
 +    for (s0, d0), (s1, d1) in CARPETS:                       # carpets: a dark belt between two low snow-dusted side boards
 +        q = resample([(s0, d0), (s1, d1)], 4)[0]; u = np.array([s1 - s0, d1 - d0]) / math.hypot(s1 - s0, d1 - d0); w = np.array([-u[1], u[0]]); z = H(q[:, 0], q[:, 1]) + .22; e = [np.c_[(q + w * o)[:, ::-1], z] for o in (-.45, .45)]; A = q_(e[0][:-1], e[0][1:], e[1][1:], e[1][:-1]); A = A if np.cross(A[0, 1] - A[0, 0], A[0, 2] - A[0, 0])[2] > 0 else A[:, ::-1]; B.add(A, (.07, .07, .08))
 +        for y in e: [B.beam(p - up * .25, r - up * .25, .13, steel, top=SNOWC) for p, r in zip(y[:-1], y[1:])]
-     B.done(col, 'jumps', townmat()); return len(B.v)
++    B.done(col, 'jumps', townmat()); lift_chairs(); return len(B.v)
  q_ = lambda a, b, c, e: np.stack([a, b, c, e], 1)
  def gable(B, P, X, Y, w, l, z0, e, r, wall, over=.6, thick=.32, bulbs=None):
-@@ -355,7 +385,9 @@ def lodge(B):
+     """Pitched, snow-covered roof on a w x l box whose corner is P (x, y); X across, Y along the ridge (unit vectors)."""
+@@ -355,7 +423,9 @@ def lodge(B):
      for a, b in zip(c, c[1:] + c[:1]): B.add([[(*a, z0 - 1), (*b, z0 - 1), (*b, e), (*a, e)]], log); windows(B, a, b, z0 + .3, e, R, .9, True)
      gable(B, (d0, s0), (1, 0), (0, 1), d1 - d0, s1 - s0, z0, e, r, log, 1.3, .5, WHITE)
      gable(B, (d0 - 3, 581.), (0, -1), (1, 0), 9, 12, z0, e, r - .4, log, .9, .45, WHITE); B.box((d0 - 2.8, 572.2, z0 - 1), (3, 0, 0), (0, 8.6, 0), (0, 0, e - z0 + 1), log); windows(B, (d0 - 2.8, 580.8), (d0 - 2.8, 572.2), z0 + .3, e + 1, R, 1., True)

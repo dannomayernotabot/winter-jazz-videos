@@ -313,6 +313,47 @@ def lights(col, power=1.):
         for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
         if real and i > 16: spot(s + v[1] * .6, d + v[0] * .6, a, b, t + 7., real); n += 1
     B.done(col, 'masts', townmat(), False); return n
+CHAIRS, STEP = 60, 10                     # chairs on the rope; places each moves on during the resting shot, so that its last picture is its first
+@functools.lru_cache(None)
+def lift_rope():
+    """The chairlift's rope as one closed line P (x, y, z): up on one side, round the top wheel, down on the other, round the bottom wheel; l = length along it.
+    Also where the towers stand along it (at) and what jumps() needs to build them."""
+    ts, td = np.array(LIFT).T; n = len(ts); (sa, da), (sb, db) = LIFT[0], LIFT[-1]; t = (td - da) / (db - da); g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]])
+    k = [round(w) for w in np.diff(td)]; fr = np.r_[np.concatenate([i + np.arange(m) / m for i, m in enumerate(k)]), n - 1]; at = np.r_[0, np.cumsum(k)]; zz = np.interp(fr, np.arange(n), tz) - np.diff(td)[np.minimum(fr.astype(int), n - 2)] * .018 * np.sin(PI * (fr % 1)); cd, cs = np.interp(fr, np.arange(n), td), np.interp(fr, np.arange(n), ts); zz = gaussian_filter1d(np.maximum(zz, H(cs, cd) + 4.2), 1.3, mode='nearest')      # a point every metre, rounded over the towers as the row of wheels there does
+    side = lambda o: np.c_[cd + px[0] * o, cs + px[1] * o, zz]; a = np.linspace(0, PI, 25)[1:-1, None]; turn = lambda d, s, z, o: np.c_[np.array([d, s]) + gau * o * (px * np.cos(a) + lx * np.sin(a)), np.full(len(a), z)]
+    P = np.r_[side(gau), turn(db, sb, zz[-1], 1), side(-gau)[::-1], turn(da, sa, zz[0], -1), side(gau)[:1]]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; m = len(cd); return dict(ts=ts, td=td, g=g, tz=tz, lx=lx, px=px, gau=gau, n=n, P=P, l=l, at=np.sort(np.r_[l[at[1:-1]], l[(2 * m + len(a) - 1) - at[1:-1]]]))
+def chairmat():
+    """Paint that travels with the chair: nothing in it depends on the place in the world."""
+    return mat('chairmat', lambda N: N.out(haze(N, principled(N, Base_Color=N.attr('c').outputs['Color'], Roughness=.6, Specular_IOR_Level=.35))))
+def lift_chairs():
+    """Collection 'lift_chairs': CHAIRS triple chairs, copies of three meshes (bare seat, thin snow, deep snow). It is hidden from renders, so every picture
+    of the still town is without them; liftlayer.py draws them. A chair's own axes: grip at 0, y = the way it travels and faces, x = its right."""
+    C = bpy.data.collections.get('lift_chairs') or bpy.data.collections.new('lift_chairs')
+    if C.name not in bpy.context.scene.collection.children: bpy.context.scene.collection.children.link(C)
+    C.hide_render = True; steel, dark, pad = (.20, .21, .22), (.05, .05, .055), (.035, .06, .05); w = .88; M = []
+    for sn in (0, .05, .11):
+        B = Quads(); line = lambda q, r, c: [B.beam(a, b, r, c) for a, b in zip(q[:-1], q[1:])]; B.box((-.05, -.14, -.06), (.1, 0, 0), (0, .28, 0), (0, 0, .13), dark)
+        line([(-.02, 0, 0), (-.20, 0, -.10), (-.22, 0, -.55), (0, 0, -.92), (0, 0, -1.62)], .038, steel); line([(-w, -.16, -2.74), (-w, -.10, -1.78), (-w + .14, -.05, -1.62), (w - .14, -.05, -1.62), (w, -.10, -1.78), (w, -.16, -2.74)], .030, steel)
+        B.box((-w, -.16, -2.80), (2 * w, 0, 0), (0, .56, .05), (0, 0, .08), pad); B.box((-w, -.24, -2.66), (2 * w, 0, 0), (0, .06, .01), (0, -.13, .46), pad); [B.beam((x, -.16, -2.76), (x, -.36, -2.22), .022, steel) for x in (-w / 3, w / 3)]
+        line([(-w + .05, -.13, -2.15), (-w + .05, -.50, -1.86), (w - .05, -.50, -1.86), (w - .05, -.13, -2.15)], .02, steel)      # the safety bar, swung up behind
+        if sn: B.box((-w + .04, -.12, -2.73), (2 * w - .08, 0, 0), (0, .47, .045), (0, 0, sn), SNOWC); B.box((-w + .02, -.39, -2.205), (2 * w - .04, 0, 0), (0, .10, 0), (0, 0, sn * .7), SNOWC); B.box((-w + .16, -.085, -1.59), (2 * w - .32, 0, 0), (0, .07, 0), (0, 0, sn * .5), SNOWC)
+        B.done(C, f'liftchair{len(M)}', chairmat()); o = C.objects[-1]; M.append(o.data); bpy.data.objects.remove(o)
+    for i in range(CHAIRS): o = bpy.data.objects.new(f'liftchair.{i:02d}', M[(2, 1, 2, 0, 2, 1, 1, 2, 0, 1)[i % STEP]]); o.rotation_mode = 'QUATERNION'; o['chair'] = i; C.objects.link(o)      # the pattern repeats every STEP chairs, like everything that tells two chairs apart
+    lift_pose(0.)
+def lift_places(t):
+    """Where all chairs are at film second t: place of the grip, heading, sideways sway, nod (radians). The picture at t and at t + 60 is the same: every chair stands where the
+    one STEP places ahead stood, and what differs between chairs depends on i % STEP. 15.0 m apart, 2.5 m/s, one every 6 s."""
+    from journey import LOOP
+    T = 60.; R = lift_rope(); P, l = R['P'], R['l']; k = (t - LOOP[0]) / T; gap = l[-1] / CHAIRS; v = STEP * gap / T; i = np.arange(CHAIRS); u = (i + STEP * k) % CHAIRS * gap; p = np.stack([np.interp(u, l, P[:, j]) for j in range(3)], 1)
+    f = np.stack([np.interp((u + .4) % l[-1], l, P[:, j]) - np.interp((u - .4) % l[-1], l, P[:, j]) for j in (0, 1)], 1); r = np.random.default_rng(4).uniform(0, 2 * PI, (3, STEP))[:, i % STEP]; w = 2 * PI * k
+    x = (u[:, None] - R['at'][None]) % l[-1]; bump = (np.exp(-x / (4.5 * v)) * np.sin(2 * PI * x / (3.3 * v))).sum(1)      # a push at every tower that dies away behind it
+    return p, np.arctan2(-f[:, 0], f[:, 1]), np.radians(.45 * np.sin(17 * w + r[0]) + .3 * np.sin(20 * w + r[1])), np.radians(.25 * np.sin(18 * w + r[2]) + 1.3 * bump)
+def lift_pose(t):
+    """Puts all chairs where they are at film second t; they hang plumb but for a slight sway."""
+    from mathutils import Matrix
+    p, yaw, sway, nod = lift_places(t)
+    for o in bpy.data.collections['lift_chairs'].objects:
+        i = o['chair']; q = (Matrix.Rotation(yaw[i], 3, 'Z') @ Matrix.Rotation(nod[i], 3, 'X') @ Matrix.Rotation(sway[i], 3, 'Y')).to_quaternion(); q.make_compatible(o.rotation_quaternion); o.location = p[i]; o.rotation_quaternion = q
 def jumps(col):
     """The five ski jumps with inrun, take-off and start house, judges' tower, Howelsen Lodge, chairlift, Poma and carpets."""
     B = Quads(); wood, dark, pale, steel = (.16, .095, .055), (.05, .038, .03), (.42, .33, .24), (.16, .17, .18)
@@ -336,13 +377,10 @@ def jumps(col):
         z0 = g + 1.5 + k * fl; B.box((d, s, z0), X, Y, (0, 0, fl - .25), (.20, .21, .22) if k % 2 else (.13, .15, .16)); B.box((d - .5, s - .5, z0 + fl - .25), X + (1, 0, 0), Y + (0, 1, 0), (0, 0, .25), pale, top=SNOWC); lo, hi = z0 + .95, z0 + 2.3; [w((d + .6 + i * 2.3 + 1.7, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, lo), (d + .6 + i * 2.3, s + 4.63, hi), (d + .6 + i * 2.3 + 1.7, s + 4.63, hi)) for i in range(3)]; [w((d - .03, s + 2.1 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, lo), (d - .03, s + .5 + i * 2.1, hi), (d - .03, s + 2.1 + i * 2.1, hi)) for i in range(2)]
     B.box((d, s, g - 2), X, Y, (0, 0, 3.6), dark)
     lodge(B)
-    # chairlift: bull wheels, towers, two ropes, chairs going up and coming down
-    ts, td = np.array(LIFT).T; n = len(ts); (sa, da), (sb, db) = LIFT[0], LIFT[-1]; t = (td - da) / (db - da); g = H(ts, td); tz = g + np.r_[4.6, np.full(n - 2, 10.5), 4.6]; gau = 2.6; lx = np.array([db - da, sb - sa]) / math.hypot(db - da, sb - sa); px = np.array([-lx[1], lx[0]]); q = np.linspace(0, 1, 97); fr = np.interp(q, t, np.arange(n)); zz = np.interp(q, t, tz) - np.interp(q, t[:-1], np.diff(td) * .018) * np.sin(PI * (fr % 1)); cd, cs = da + (db - da) * q, np.interp(q, t, ts); zz = np.maximum(zz, H(cs, cd) + 4.2)
+    # chairlift: bull wheels, towers and rope; the chairs are things of their own, see lift_chairs
+    R = lift_rope(); ts, td, g, tz, lx, px, gau, n = (R[k] for k in ('ts', 'td', 'g', 'tz', 'lx', 'px', 'gau', 'n'))
     for i in range(1, n - 1): B.beam((td[i], ts[i], g[i] - 1), (td[i], ts[i], tz[i] + .6), .28, steel); B.beam((td[i] - px[0] * 3.1, ts[i] - px[1] * 3.1, tz[i] + .35), (td[i] + px[0] * 3.1, ts[i] + px[1] * 3.1, tz[i] + .35), .15, steel, top=SNOWC); [B.beam((td[i] + px[0] * k - lx[0] * 1.3, ts[i] + px[1] * k - lx[1] * 1.3, tz[i] + .1), (td[i] + px[0] * k + lx[0] * 1.3, ts[i] + px[1] * k + lx[1] * 1.3, tz[i] + .1), .13, dark) for k in (-gau, gau)]
-    for k in (-gau, gau):
-        for i in range(96): B.beam((cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]), (cd[i + 1] + px[0] * k, cs[i + 1] + px[1] * k, zz[i + 1]), .035, dark)
-        for i in range(2, 95, 4):
-            i = i + (k > 0) * 2; c = np.array([cd[i] + px[0] * k, cs[i] + px[1] * k, zz[i]]); l3, p3 = np.r_[lx, 0], np.r_[px, 0]; f = l3 * (1 if k > 0 else -1); B.beam(c, c - up * 2., .035, steel); B.beam(c - up * 2. - p3 * 1.2, c - up * 2. + p3 * 1.2, .035, steel); [B.beam(c - up * 2. + p3 * e, c - up * 2.75 + p3 * e, .03, steel) for e in (-1.2, 1.2)]; r = c - up * 2.75; B.beam(r - p3 * 1.2, r + p3 * 1.2, .06, dark); B.box(r - p3 * 1.2 - (0 if k > 0 else 1) * l3 * .5, l3 * .5, p3 * 2.4, up * .07, dark, top=SNOWC); B.beam(r - f * .05 - p3 * 1.2 + up * .45, r - f * .05 + p3 * 1.2 + up * .45, .05, dark)
+    [B.beam(a, b, .035, dark) for a, b in zip(R['P'][:-1], R['P'][1:])]
     for (s, d), sg in ((LIFT[0], -1), (LIFT[-1], 1)): g0 = float(H(s, d)); a = 2 * PI * np.arange(16) / 16; r = np.c_[d + 2.6 * np.cos(a), s + 2.6 * np.sin(a), np.full(16, g0 + 4.4)]; r2 = np.roll(r, -1, 0); B.add(q_(r, r2, r2 + up * .3, r + up * .3), steel); B.beam((d, s, g0 - 1), (d, s, g0 + 5.2), .4, steel); B.box((d - 3, s - 1.6, g0 + 5), (6, 0, 0), (0, 3.2, 0), (0, 0, 1.4), (.05, .10, .08), top=SNOWC); B.box((d + sg * 7 - 1.6, s - 6, g0 - 1), (3.2, 0, 0), (0, 3, 0), (0, 0, 3.6), wood, top=SNOWC); B.add([[(d + sg * 7 - 1.63, s - 3.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 1), (d + sg * 7 - 1.63, s - 5.5, g0 + 2.1), (d + sg * 7 - 1.63, s - 3.5, g0 + 2.1)]], (1, .7, .4), 3., True)
     # Poma: single posts with a crossarm, two ropes, sticks with a platter on the way up
     a, b = np.array(POMA); L = math.hypot(*(b - a)); v = (b - a) / L; w = np.array([v[1], -v[0]]); f = lambda x, o: a + v * x + w * o; m = 9; X = np.linspace(0, L, m); zt = np.array([float(H(*f(x, 0))) for x in X]) + np.r_[3.6, np.full(m - 2, 6.2), 3.6]; P3 = lambda x, o, z: (f(x, o)[1], f(x, o)[0], z); hz = lambda x: float(np.interp(x, X, zt) - .7 * math.sin(PI * ((x / L * (m - 1)) % 1)))
@@ -354,7 +392,7 @@ def jumps(col):
     for (s0, d0), (s1, d1) in CARPETS:                       # carpets: a dark belt between two low snow-dusted side boards
         q = resample([(s0, d0), (s1, d1)], 4)[0]; u = np.array([s1 - s0, d1 - d0]) / math.hypot(s1 - s0, d1 - d0); w = np.array([-u[1], u[0]]); z = H(q[:, 0], q[:, 1]) + .22; e = [np.c_[(q + w * o)[:, ::-1], z] for o in (-.45, .45)]; A = q_(e[0][:-1], e[0][1:], e[1][1:], e[1][:-1]); A = A if np.cross(A[0, 1] - A[0, 0], A[0, 2] - A[0, 0])[2] > 0 else A[:, ::-1]; B.add(A, (.07, .07, .08))
         for y in e: [B.beam(p - up * .25, r - up * .25, .13, steel, top=SNOWC) for p, r in zip(y[:-1], y[1:])]
-    B.done(col, 'jumps', townmat()); return len(B.v)
+    B.done(col, 'jumps', townmat()); lift_chairs(); return len(B.v)
 q_ = lambda a, b, c, e: np.stack([a, b, c, e], 1)
 def gable(B, P, X, Y, w, l, z0, e, r, wall, over=.6, thick=.32, bulbs=None):
     """Pitched, snow-covered roof on a w x l box whose corner is P (x, y); X across, Y along the ridge (unit vectors)."""
