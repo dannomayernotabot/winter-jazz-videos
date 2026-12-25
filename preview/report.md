@@ -1,6 +1,6 @@
 # Film machine 6: preview of film seconds 56 to 86
 
-Status: stopped at 227 of 240 pictures for the hoof check below, goes on afterwards (240 pictures, 640x360, 8 samples, 23 to 29 s each). Based on commit 1896670.
+Status: ended at 227 of 240 pictures (last one 84.25 s) because the final render has priority; 84.4 to 86 s not seen (planned 240 pictures, 640x360, 8 samples, 23 to 29 s each). Based on commit 1896670.
 
 ## Machine check
 Setup finished with exit code 0; the four expected fingerprints match (s2, frontages, assets, fonts). One S3 request answered 404 during the download; not traced.
@@ -22,7 +22,7 @@ Setup finished with exit code 0; the four expected fingerprints match (s2, front
 - Camera path 56 to 86 s: at most 4.2 degrees/s of turn and 12.3 m/s, no jumps in either.
 
 ## Seen in the pictures so far
-- 56.0 to 79.8 s: clean. Sleigh clear of roofs and trees, camera steady, no flicker (largest brightness step between pictures 0.8 of 255).
+- 56.0 to 84.25 s: clean. Sleigh clear of roofs and trees, camera steady, no flicker (largest brightness step between pictures 1.1 of 255).
 - The pale gap with straight sides in the forest left of the ski slope is no fault: it is where the mapped ski runs cut through the woods; the satellite picture shows it too. It does look like a pale square block in the haze, most of all from 62 to 65 s (upper right of the middle); taste, not error.
 - The back of Santa's hair changes between warm light and dull blue from picture to picture (73 to 80 s, brightness 65 to 95 of 255). Probably noise of 8 samples among thousands of lamps, smoothed by the denoiser; the final film lights the sleigh another way. Not yet tested.
 
@@ -46,3 +46,5 @@ Lowest hoof of each reindeer against the rendered road, cm, measured in the buil
 
 Deepest point -4.5 cm at 81.0 s; a normal run goes to about -2.5 cm. The rendered road is within 1.3 cm of the height the code reckons with.
 Pictures: hooves_*.jpg.
+
+Clip: preview_56_84.mp4 (true speed, 8 pictures a second, old commit 1896670, so without the changed hooves). Sheets: one picture a second.
