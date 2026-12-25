@@ -8,7 +8,7 @@ In a program: prepare(S); layer(S, t, path) for each picture; then rgb, depth = 
 Everything on the hill that can stand in front of a chair (snow, trees, towers, ropes, masts, buildings) is in the small scene as a cut-out: it removes its exact share of
 every pixel, so thin masts have soft edges. What only the town's picture knows is compared by distance. A layer at film second t also serves t + 60 when the camera rests."""
 import sys, os, time, math, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-REACH = 90.      # floods farther than this from the rope do nothing for the chairs
+REACH = 1000.   # lamps farther than this from the rope do nothing for the chairs; the high floods from 90 m on add 1 to 4 % and cost no time
 def build():
     """The same small scene without a town scene: the hill, its trees, floods and lift as film.build makes them, cleared for the valley like there. It depends on nothing in the town."""
     import bpy, terrain, film; from blocks import valley; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; te = bpy.data.collections.new('terrain'); S.collection.children.link(te)
