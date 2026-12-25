@@ -123,7 +123,7 @@ def tracks(col):
     V2, F2, x2, l2, tr, pr = trodden(c, g, L); m = len(V2); z = np.zeros(n * k)
     o = mesh(col, 'crest_tracks', np.r_[V, V2], [F, F2 + n * k], [mat('crest_tracks', f)], attrs={'x': np.r_[np.tile(X, n), x2], 'l': np.r_[np.repeat(L, k), l2], 'trod': np.r_[z, tr], 'print': np.r_[z, pr], 'patch': np.r_[z, np.ones(m)]}, smooth=True); o.visible_shadow = o.visible_diffuse = False
 def pose(S, t):
-    import hero; p, yaw, pitch, roll, ph, air = J.sleigh(t); r = bpy.data.objects['ROOT']; r.location = p + np.array([0, 0, .015]); r.rotation_quaternion = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(pitch, 3, 'X') @ Matrix.Rotation(roll, 3, 'Y')).to_quaternion()
+    import hero; p, yaw, pitch, roll, ph, air = J.sleigh(t); r = bpy.data.objects['ROOT']; r.location = p - np.array([0, 0, .02]); r.rotation_quaternion = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(pitch, 3, 'X') @ Matrix.Rotation(roll, 3, 'Y')).to_quaternion()
     for a in bpy.data.objects:
         if 'ph' in a: q = ph + a['ph']; go = J.gait(t); hero.set_pose(a, q, (1 + .25 * air) * go, idle(t, a['ph'], 1 - go)); a.location.z = .02 * go + .035 * go * math.sin(4 * math.pi * q + .6) + air * .10 * math.sin(t * 1.7 + a['ph'] * 9)
     m = bpy.data.materials.get('crest_tracks')

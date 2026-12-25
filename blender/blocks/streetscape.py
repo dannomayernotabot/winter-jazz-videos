@@ -122,8 +122,8 @@ def trackimg():
     nx, ny = 800, 3200; q = 200.; g = np.random.default_rng(8); X = (np.arange(nx) + .5) / q - 2; Y = (np.arange(ny) + .5) / q
     def fn(f0, p): fx = np.fft.rfftfreq(nx, 1 / q)[None]; fy = np.fft.fftfreq(ny, 1 / q)[:, None]; f = np.hypot(fx, fy); n = np.fft.irfft2(np.fft.rfft2(g.normal(size=(ny, nx))) * np.where(f > 0, 1 / (1 + (f / f0) ** p), 0), (ny, nx)); return n / n.std()
     h = .004 * fn(1.5, 2.2) + .0022 * fn(9, 2.5); w = 2 * PI / 16
-    for x0, ph, d in ((0, .3, .022), (.13, 2.1, .013), (-.2, 4.2, .009)):
-        for sd in (-.52, .52): e = np.abs(X[None] - x0 - sd - .05 * np.sin(w * Y + ph)[:, None] - .02 * np.sin(3 * w * Y + ph * 2)[:, None]); h += -d * (1 - sm(e, .018, .034)) + .5 * d * np.exp(-((e - .05) / .016) ** 2)
+    for x0, ph, d, wa in ((0, .3, .026, .08), (.13, 2.1, .008, 1), (-.2, 4.2, .006, 1)):      # the deepest pair lies exactly under the runners (hero.sleigh: .52 m either side)
+        for sd in (-.52, .52): e = np.abs(X[None] - x0 - sd - wa * (.05 * np.sin(w * Y + ph) + .02 * np.sin(3 * w * Y + ph * 2))[:, None]); h += -d * (1 - sm(e, .018, .034)) + .5 * d * np.exp(-((e - .05) / .016) ** 2)
     def hoof(cx, cy, a, d, k):
         i0, i1 = int((cx - .12 + 2) * q), int((cx + .12 + 2) * q); jj = np.arange(int((cy - .14) * q), int((cy + .14) * q))
         if i0 < 0 or i1 >= nx: return
@@ -150,7 +150,7 @@ def ground(col, s0, s1, fine=.1, Z=0., trail=None):
     trail(s) -> (x of the sleigh track, strength 0..1); without it the track runs along x = 0."""
     Z = zf(Z); st = lambda a, b, d: list(np.linspace(a, b, max(1, round((b - a) / d)), endpoint=False)); f = fine; xs = np.array([*st(-72, -40, 3), *st(-40, -18, 1.2), *st(-18, -11.2, f * 1.5), *st(-11.2, -8.8, f * .7), *st(-8.8, -1.5, f * 1.2), *st(-1.5, 1.5, f), *st(1.5, 11.3, f * 1.2), *st(11.3, 13.7, f * .7), *st(13.7, 20, f * 1.5), *st(20, 42, 1.2), *st(42, 74, 3), 74]); out = []; m = groundmat()
     for k in range(max(1, math.ceil((s1 - s0) / 60))):
-        a, b = s0 + 60 * k, min(s1, s0 + 60 * k + 60); ss = np.linspace(a, b, max(2, int((b - a) / (f * 1.1))) + 1); x, s = np.meshgrid(xs, ss); h, bare, dirt = surface(x, s); z = h + np.array([Z(q) for q in ss])[:, None]; k_ = Mk(); k_.grid(np.stack([x, s, z], -1), m, flip=True); me = k_.mesh('avenue')
+        a, b = s0 + 60 * k, min(s1, s0 + 60 * k + 60); ss = np.linspace(a, b, max(2, int((b - a) / (f * 1.1))) + 1); x, s = np.meshgrid(xs, ss); h, bare, dirt = surface(x, s); tx, ts = np.array([(trail or (lambda s: (0., 1.)))(q) for q in ss]).T; h = h * (1 - .8 * ts[:, None] * sm(np.abs(x - tx[:, None]), 1.3, .8)); z = h + np.array([Z(q) for q in ss])[:, None]; k_ = Mk(); k_.grid(np.stack([x, s, z], -1), m, flip=True); me = k_.mesh('avenue')      # h * (...): trodden level where the sleigh runs
         for n, v in (('bare', bare), ('dirt', dirt), ('lane', x - np.array([(trail or (lambda s: (0., 1.)))(q)[0] for q in ss])[:, None]), ('trail', x * 0 + np.array([(trail or (lambda s: (0., 1.)))(q)[1] for q in ss])[:, None])): me.attributes.new(n, 'FLOAT', 'POINT').data.foreach_set('value', v.astype('f').ravel())
         me.attributes.remove(me.attributes['lit']); o = bpy.data.objects.new('avenue', me); col.objects.link(o); out.append(o); clods(col, a, b, Z)
     return out
