@@ -28,7 +28,8 @@ DEFAULTS = dict(
     layer_spp=16, chair_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # cycle: resting loops until smoke, cars and snow repeat (the sleigh repeats every loop); overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
     fstop=3.2, shutter=.5, rides=4, every=3600., cycle=5, fade=5., crf=18, preset='slow', music='build/music/soundtrack.flac', clip=240)
 # herolayer.street instead of the usual shadow picture, in frames of this route: (first changed, first wholly so, last wholly so, first unchanged again). Begin and end where the usual picture is clean
-STREETS = ((1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
+STREETS = ((503, 517, 640, 652),          # climbing away from the first street: a dark speck on the open snow beside a tree
+           (1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
