@@ -343,10 +343,11 @@ def street(S, root, out, cap, near, W=1280, H=720, spp=16, div=3, strength=1., p
         if os.path.exists(out + '_even.exr'): os.remove(out + '_even.exr')
         s, b = (np.nan_to_num(v['Combined']).astype('f4') for v in pic); a = b[..., 3:4].clip(0, 1); l = b[..., :3].mean(-1, keepdims=True) / np.maximum(a, 1e-3); m = float(np.median(l[a > .9])) if (a > .9).any() else 1.; k = ((l / max(m, 1e-6) - .03) / .09).clip(0, 1); k = k * k * (3 - 2 * k)
         f = 1 + ((s[..., :3] / np.maximum(b[..., :3], 1e-4)).clip(0, 2) - 1) * strength * k; f = np.where(a > .02, f, 1.); depth = pic[0]['Depth']
-    if old is not None:
-        o = old[..., :3] + 1 - old[..., 3:4]; d = read(out + '_shadow.exr')['Depth']
-        if f is None: f, a, depth = np.ones_like(o), old[..., 3:4], d
-        f = 1 + (f - 1) * a * (1 - plain) + (o - 1) * plain; a = np.maximum(a, old[..., 3:4]); depth = np.minimum(depth, d); f = f - 1 + a      # both as what composite() reads: colour + 1 - coverage
+    if old is not None:      # the usual picture without glare; what of it does not lie on the ground (crowns, cars) is out before it has half its weight
+        o = (old[..., :3] + 1 - old[..., 3:4]).clip(0, 1.5); d = read(out + '_shadow.exr')['Depth']; e = min(max(2 * plain - 1, 0), 1); e = e * e * (3 - 2 * e)
+        if f is None: f, a, depth, on = np.ones_like(o), 0 * old[..., 3:4], np.full_like(d, 1e10), np.zeros(d.shape, bool)
+        else: on = (abs(d - depth) < .15 + .03 * depth) & (a[..., 0] > .5)
+        f = 1 + (f - 1) * a * (1 - plain) + (o - 1) * plain * np.where(on, 1., e)[..., None]; depth = np.where(on | (old[..., 3] < .02) | (e <= 0), depth, d); a = np.maximum(a, old[..., 3:4]); f = f - 1 + a      # as composite() reads it: colour + 1 - coverage
     elif f is not None: f = f * a
     if f is None: os.path.exists(out + '_shadow.exr') and os.remove(out + '_shadow.exr'); return side
     OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(v).astype('f2') for c, v in zip('RGBA', [*np.moveaxis(f, -1, 0), a[..., 0]])} | {'Depth.V': np.ascontiguousarray(depth).astype('f4')}).write(out + '_shadow.exr'); return round(side, 1)

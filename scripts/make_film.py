@@ -27,7 +27,9 @@ DEFAULTS = dict(
     size='1280x720', key_scale=2., key_spp=4, key_spacing=2., still_passes=8,      # still_passes: a picture that stands on screen for long is the mean of this many renders
     layer_spp=16, chair_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # cycle: resting loops until smoke, cars and snow repeat (the sleigh repeats every loop); overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
     fstop=3.2, shutter=.5, rides=4, every=3600., cycle=5, fade=5., crf=18, preset='slow', music='build/music/soundtrack.flac', clip=240)
-STREETS = ((3732, 3748, 3916, 3932),)      # herolayer.street instead of the usual shadow picture, in frames of this route: comes in from the 1st to the 2nd, goes from the 3rd to the 4th. Here the sleigh climbs away over the lit trees of Lincoln Avenue; from 3751 their trunks were black. Before 3732 and after 3932 the usual picture is clean
+# herolayer.street instead of the usual shadow picture, in frames of this route: (first changed, first wholly so, last wholly so, first unchanged again). Begin and end where the usual picture is clean
+STREETS = ((1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
+           (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
 
@@ -335,7 +337,7 @@ class Film:
         """Frame -> (strength, share of the usual shadow picture) for herolayer.street: stretches of the flight over a street where a capture, looking down from 1.7 m above the sleigh, takes crowns, cars and roofs for snow"""
         import numpy as np; near = s.R.J.near; out = {}
         for a, b, c, d in STREETS:
-            for f in range(a, min(d, s.R.N)): p = s.R.pose[f + 1]; q = min(max((11 - float(p[2] - near(p[1], p[0])[0])) / 4.5, 0), 1); out[f] = rd(q * q * (3 - 2 * q), 4), rd(max(0, 1 - (f - a + 1) / (b - a), (f - c + 1) / (d - c + 1)), 4)      # from 6.5 to 11 m above the ground, higher than the street lamps, the shadow goes
+            for f in range(a, min(d, s.R.N)): p = s.R.pose[f + 1]; q = min(max((11 - float(p[2] - near(p[1], p[0])[0])) / 4.5, 0), 1); out[f] = rd(q * q * (3 - 2 * q), 4), rd(max(0, 1 - (f - a + 1) / (b - a + 1), (f - c) / (d - c)), 4)      # from 6.5 to 11 m above the ground, higher than the street lamps, the shadow goes
         return out
     def steep(s):
         """Frame -> (strength, share of the usual shadow picture) for herolayer.even: where the snow patch is in the picture and reaches over ground that one of its two light captures did not see, and on until the sleigh is down. A capture looks from 1.7 m above the sleigh 12 m down"""
