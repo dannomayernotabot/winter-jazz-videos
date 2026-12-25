@@ -53,7 +53,8 @@ def plan(s, n):
     for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'chairs', 'frames', 'clips')))
 def pack(s, p, out, sofar=False):
     T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert sofar or not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
-    assert sofar or not os.path.exists(out) or not os.listdir(out) or os.path.exists(out + '/check.json'), f'{out} is not empty'; os.makedirs(f'{out}/deps', exist_ok=True); code = check(False); old = M.read_json(out + '/check.json') or code; assert old == code, f'{out} is of another version'
+    assert sofar or not os.path.exists(out) or not os.listdir(out) or os.path.exists(out + '/check.json'), f'{out} is not empty'; os.makedirs(f'{out}/deps', exist_ok=True); code = check(False); old = M.read_json(out + '/check.json') or code
+    if old != code: print(f'{out} held a pack of an earlier version: packed anew'); shutil.rmtree(out); os.makedirs(f'{out}/deps')
     M.write_json(out + '/check.json', code); open(out + '/.gitignore', 'w').write('!*\n')      # the repository ignores *.mp4: without this, git leaves the video out and says nothing
     [shutil.copy2(f'{W}/deps/{q}', f'{out}/deps/{q}') for q in os.listdir(W + '/deps')]; shutil.copy2(W + '/state/settings.json', out + '/settings.json')
     for i in [i for i in T.values() if i.side] + [j for j in s.joins if j.side]:
