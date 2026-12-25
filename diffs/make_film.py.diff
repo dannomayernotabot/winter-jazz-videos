@@ -1,8 +1,8 @@
 diff --git a/scripts/make_film.py b/scripts/make_film.py
-index cea890c..b6a1067 100644
+index 37a6948..47dda4d 100644
 --- a/scripts/make_film.py
 +++ b/scripts/make_film.py
-@@ -23,8 +23,8 @@ import sys, os, json, time, math, hashlib, ast, io, re, tokenize, signal, subpro
+@@ -25,8 +25,8 @@ import sys, os, json, time, math, hashlib, ast, io, re, tokenize, signal, subpro
  HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FPS = 24
  DEFAULTS = dict(
      size='1280x720', key_scale=2., key_spp=4, key_spacing=2., still_passes=8,      # still_passes: a picture that stands on screen for long is the mean of this many renders
@@ -13,7 +13,7 @@ index cea890c..b6a1067 100644
  BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
  STAGES = 'hero life crest town light0 light keys layers frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small')
  
-@@ -184,7 +184,7 @@ class Route:
+@@ -203,7 +203,7 @@ class Route:
      """Everything the film needs to know about the journey, once per frame"""
      def __init__(s, st, code):
          import numpy as np; sys.path[:0] = [d for d in code.dirs if d not in sys.path]; import journey as J, keys
@@ -22,16 +22,16 @@ index cea890c..b6a1067 100644
          k = h(code.whole(['journey'], ()), code.part('keys', ['plan']), st.set['key_spacing'], [st.data(f) for f in ('build/steamboat/dem_near.npz', 'build/steamboat/dem_far.npz')]); p = f'{st.work}/state/route-{k}.npz'; s.id = k
          try: z = dict(np.load(p))
          except Exception:
-@@ -211,7 +211,7 @@ class Film:
+@@ -230,7 +230,7 @@ class Film:
          land = [n for n in ('settle', 'snow') if any(q[0] and n in q[0] for q in C.load('film')[1])]      # film.py stands the team in the snow of the crest, at the very end of the route
          way_end = R.way[1:] - R.J.A_[-1] if land else np.full(R.N + 1, -1e3); crest = way_end >= -62      # how far the end of the route is
-         tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'])), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
+         tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'] + ['far_bulbs'] * any(q[0] == {'far_bulbs'} for q in C.load('fast')[1]))), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
 -                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
 +                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c', 'grade.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
                       join=C.text('do_join'), clip=C.text('do_clip'), video=C.text('do_video'), build=(C.text('do_town'), C.part('lean', ['lean'])), hero=C.text('do_hero'))
          build = C.pick('film', ['build']); base = C.imports([q[2] for q in build]) - {'hero', 'journey', 'fast', 'lean', 'film'}; built = C.part('film', ['build'])
          s.hero = Scene(st, 'hero', 'sleigh', [tools['hero'], C.whole(['hero'])]); s.life = Scene(st, 'life', 'places', [C.part('life', ['bake']), C.whole(['terrain'])]) if C.path('life') else None
-@@ -233,7 +233,7 @@ class Film:
+@@ -252,7 +252,7 @@ class Film:
          for f in map(int, s.cf):
              n = s.home(f); raw = Item(st, 'light0', f'c{f:05d}', [tools['cap'], cfg['light_size'], cfg['light_spp'], rd(R.pose[f + 1], 4), tools['pose'][int(crest[f])]], [s.towns[n]], now=rd(way_end[f]), frame=f, tool=h(tools['cap'], cfg['light_size'], cfg['light_spp']), size=cfg['light_size'], spp=cfg['light_spp']); s.towns[n].caps.append(raw); s.light[f] = Item(st, 'light', f'c{f:05d}', [tools['bake']], [raw], raw=lambda raw=raw: raw.base); s.light[f].raw = raw
          # --- the sleigh, the frames
@@ -40,7 +40,7 @@ index cea890c..b6a1067 100644
          for f in range(R.N):
              i = int(np.searchsorted(s.cf, f, 'right')) - 1; a = int(s.cf[i]); b = int(s.cf[i + 1]) if i + 1 < len(s.cf) else None; mix = 0. if b is None else float((W[f] - W[a]) / max(W[b] - W[a], 1e-6))
              if mix < 1e-6: b = None
-@@ -243,18 +243,25 @@ class Film:
+@@ -262,18 +262,25 @@ class Film:
                  m = s.between(n, f); ks = [s.keys[n, k] for k, _ in m]; up += [q for k in ks for q in k]; sc.append(dict(keys=ks, u=[v for _, v in m], w=w))
              late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay = s.layers[f]
              par = dict(frame=f, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
@@ -71,7 +71,7 @@ index cea890c..b6a1067 100644
          s.seq = seq; s.total = sum(c.n for c in seq); mus = cfg['music'] if os.path.isabs(cfg['music']) else f"{s.src}/{cfg['music']}"; s.audio = s.video = None; s.loops = loops
          if os.path.exists(mus):
              s.audio = Item(st, 'audio', 'music', [st.data(cfg['music']) if not os.path.isabs(cfg['music']) else filehash(mus), s.total, tools['video']], [], music=os.path.realpath(mus), seconds=s.total / FPS)
-@@ -264,7 +271,7 @@ class Film:
+@@ -283,7 +290,7 @@ class Film:
          s.targets = set(map(id, s.items))
      def shown(s, n, X):
          """Which film frames are on screen at frame n of the video"""
@@ -80,7 +80,7 @@ index cea890c..b6a1067 100644
      def route_value(s, n):
          import numpy as np; J = s.R.J; g = dict(Z=np.arange(300, 1010, 2.), ZA=np.arange(420, 660, 2.), trail=np.arange(330, 1000, 2.)); v = getattr(J, n, None)
          if n in g and callable(v): return h(rd(np.array([np.ravel(v(float(q))) for q in g[n]], float), 4))
-@@ -339,6 +346,7 @@ class Film:
+@@ -358,6 +365,7 @@ class Film:
          if part:
              i, n = map(int, part.split('/')); assert 1 <= i <= n; import numpy as np; c = np.zeros(s.R.N)       # cost along the film, then n equal pieces, cut at the nearest border of two stretches if that is close
              for f in range(s.R.N): c[f] = s.layers[f].est() + s.frames[f].est()
@@ -88,7 +88,7 @@ index cea890c..b6a1067 100644
              for t in s.towns:
                  c[t.q['f0']] += t.est()
                  for k in t.keys: c[min(int(k.name[1:6]), s.R.N - 1)] += k.est()
-@@ -347,7 +355,7 @@ class Film:
+@@ -366,7 +374,7 @@ class Film:
              for j in range(1, n): v = c[-1] * j / n; f = int(np.searchsorted(c, v)); g = min(B, key=lambda q: abs(c[q] - v), default=f); edge.append(g if abs(c[g] - v) < .15 * c[-1] / n else f)
              a, b = (edge + [s.R.N])[i - 1:i + 1]; s.range = a, b; mine = lambda f: a <= f < b or i == n and f >= b; T = {id(s.hero), id(s.life), id(s.crest)}
              for t in s.towns: T |= {id(k) for k in t.keys if mine(int(k.name[1:6]))} | {id(k) for k in t.caps if mine(k.par['frame'])}
@@ -97,7 +97,7 @@ index cea890c..b6a1067 100644
              s.targets = T | {id(t) for t in s.towns if any(id(k) in T for k in t.keys + t.caps)}
      def outdated(s):
          out = {}
-@@ -363,7 +371,7 @@ class Film:
+@@ -382,7 +390,7 @@ class Film:
          s.targets = T
      def problems(s):
          """What the checks found in the results so far"""
@@ -106,7 +106,7 @@ index cea890c..b6a1067 100644
          if isinstance(m, dict) and 'film' in m:
              J = s.R.J; clips = [s.R.R, s.R.L, round(s.cfg['fade'] * FPS), s.loops, int(s.cfg['rides'])]; way = [round(float(getattr(J, k)), 4) for k in ('HOLD', 'TDOWN', 'TLIFT', 'ARR') if hasattr(J, k)] + [round(float(v), 4) for v in J.LOOP]
              if m['film'].get('clips', clips) != clips or m.get('route', way) != way: out.append('the soundtrack was made for another cut or route of the film: run music/soundtrack.py build again')
-@@ -649,7 +657,7 @@ class Run:
+@@ -720,7 +728,7 @@ class Run:
          for i in items:
              j = i.job(); J.append(j)
              if isinstance(i, Scene): j['fp0'] = i.fp0
@@ -115,7 +115,7 @@ index cea890c..b6a1067 100644
          if lane == 'cpu': env.update(OMP_NUM_THREADS='1', WARP_THREADS='1', OPENBLAS_NUM_THREADS='1')
          P = subprocess.Popen([*cmd, *(['nice', '-n', str(nice)] if nice else []), sys.executable, f'{s.src}/scripts/make_film.py', '_step', p], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=env); s.jobs[s.n] = dict(p=P, lane=lane, do=do, items=items, ids={id(i) for i in items}, path=p, t=time.time(), mb=mb)
      def kill(s, n, why):
-@@ -766,7 +774,7 @@ def make(a, read_only=False):
+@@ -844,7 +852,7 @@ def make(a, read_only=False):
      if not read_only: write_json(work + '/state/settings.json', cfg)
      now = [f'{work}/state/{q}' for q in os.listdir(work + '/state') if q.startswith('src-') and os.path.exists(f'{work}/state/{q}/ready')] if read_only and running(work) else []; src = snapshot(root, work) if not read_only else now[0] if now else root; st = Store(src, work, read_only); st.set = cfg; f = Film(src, st, cfg); f.choose(a.part, a.only); return f
  def table(f):
@@ -124,7 +124,7 @@ index cea890c..b6a1067 100644
      for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), looks at {' '.join(q['blocks'])}")
  def status(f, a, plan=False):
      I = [i for i in f.items if id(i) in f.targets]; dn = [i.done for i in I]; f.st.learn(I); cp = a.cpu
-@@ -906,13 +914,13 @@ def selftest(d, only='all', budget='100000'):
+@@ -987,13 +995,13 @@ def selftest(d, only='all', budget='100000'):
      import random; d = os.path.abspath(d); P = d + '/proj'; B = P + '/blender'; W = d + '/work'; log = lambda *a: print('TEST', *a, flush=True); rows = dict(b900=[('942', -13, 396, 8, (.4, .1, .08)), ('912', -13, 443, 5, (.1, .3, .15)), ('902', -13, 462, 6, (.5, .4, .3)), ('929', 13, 411, 7, (.3, .3, .4)), ('917', 13, 431, 7, (.5, .15, .1)), ('911', 13, 450, 7, (.35, .3, .2)), ('903', 13, 464, 6, (.2, .3, .4))], b800l=[('842', -13, 501, 9, (.45, .2, .1))], b800r=[('843', 13, 505, 9, (.2, .25, .3))], b700=[('744', -13, 614, 9, (.3, .1, .1))], b500=[('644', -13, 300, 9, (.3, .3, .1))])
      if not os.path.exists(d + '/ready'):
          shutil.rmtree(P, ignore_errors=True); os.makedirs(B + '/blocks'); os.makedirs(P + '/scripts'); os.makedirs(P + '/build'); os.symlink(os.path.realpath(ROOT + '/build/assets'), P + '/build/assets')

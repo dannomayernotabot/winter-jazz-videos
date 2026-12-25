@@ -1,6 +1,6 @@
 # The resting view, made to hold up for an hour
 
-Base: the main branch at 55cef50. `terrain.py` is compared with the version on claude/tmp-preview-1 (4e62cbf), because that one is newer. All five diffs were applied to those bases as a test and give exactly the files used here.
+Base: the main branch at c7f8e10 (life.py, grade.py and grade.c are in there already). `terrain.py` is compared with the version on claude/tmp-preview-1 (4e62cbf), because that one is newer. It also applies cleanly to the terrain.py of c7f8e10.
 
 ## What a sceptical viewer sees after ten minutes
 
@@ -22,4 +22,29 @@ Base: the main branch at 55cef50. `terrain.py` is compared with the version on c
 1. **300 s, not longer.** The sleigh layer stays at 60 s, so the team repeats five times in each round.
 2. **The hour keeps its length** (4.018 h in all), so the soundtrack stays valid. The dissolve back to the start begins from wherever the long round stands at that moment.
 3. **60 s stays the default** in life.py. `LIFE_PERIOD=300` switches life.py and the snow in grade.py together; make_film.py sets it from `rest=300`.
-4. **The trodden snow fades in as the sleigh comes to rest**, in the last seconds of the arrival.
+4. **The trodden snow appears step by step as the front pair reaches each spot**, not with a fade in time.
+
+## Cost
+
+| | before | now |
+|---|---|---|
+| grade.py, 1920x1080, one core, with files | 13.8 s | 0.32 s |
+| grade.py, 1280x720 | 4.1 s | 0.15 s |
+| life.overlay, 1920x1080 / 1280x720 | | 0.33 s / 0.2 s |
+| finished frame in the pipeline, 1280x720 (laying over, life, grade, PNG, checks) | | 1 to 2 s, beside a running render |
+| sleigh layer, 1280x720, all 4 cores | | about 25 s |
+
+`rest=300` adds 5760 finished frames (about 6.8 GB at 1280x720) and **no** further sleigh layers or town pictures.
+
+## Checks
+
+- life.py at 60 s: identical to the version before (largest difference 0).
+- 300 s: life closes exactly, the snow to 1 of 255. No jump in any of the seven kinds of movement over the whole 300 s.
+- Groomers stay at least 6.4 m from trees, masts and lifts. 50 cars, no route and direction twice.
+- grade.c against the NumPy version: street, flight and rest at two sizes, largest difference 1 of 255. Clean under the address and undefined-behaviour checkers, odd sizes included.
+- Arrival to rest (frame 6156 to 6157, from the real pipeline): mean change 0.446 of 255, its neighbours 0.448 and 0.438. No jump.
+- Dissolves of all four hours: every one of the 347188 film frames uses pictures that exist.
+
+## Not done yet
+
+The full 30 s clip, the new 1080p still, the arrival with the new prints in motion, and the toy selftest of make_film.py.
