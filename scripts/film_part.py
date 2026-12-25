@@ -85,7 +85,9 @@ def main():
     elif c in ('join', 'take'):
         D = []
         while a and not a[0].startswith('--'): D.append(a.pop(0))
-        w = a[a.index('--work') + 1] if '--work' in a else HERE + '/../build/film'; q = [json.load(open(d + '/settings.json')) for d in D]; assert all(v == q[0] for v in q), 'the parts were made with different settings'; k = [M.read_json(d + '/check.json') for d in D]; assert all(v == k[0] for v in k), 'the parts were made with different programs or data: ' + ', '.join(f"{d} {(v or {}).get('all')}" for d, v in zip(D, k)); os.makedirs(w + '/state', exist_ok=True); M.write_json(w + '/state/settings.json', q[0])
+        w = a[a.index('--work') + 1] if '--work' in a else HERE + '/../build/film'; q = [json.load(open(d + '/settings.json')) for d in D]; assert all(v == q[0] for v in q), 'the parts were made with different settings'; k = [M.read_json(d + '/check.json') for d in D];
+        ok = set(filter(None, os.environ.get('FILM_CODES', '').split(',')))      # FILM_CODES=code,code: versions of the programs of which it is proven that only listed pictures differ; what is out of date is found by the fingerprints and made again
+        assert all(k) and all({c: v[c] for c in ('town', 'assets')} == {c: k[0][c] for c in ('town', 'assets')} for v in k) and (all(v == k[0] for v in k) or all(v['all'] in ok for v in k)), 'the parts were made with different programs or data: ' + ', '.join(f"{d} {(v or {}).get('all')}" for d, v in zip(D, k)); os.makedirs(w + '/state', exist_ok=True); M.write_json(w + '/state/settings.json', q[0])
         sys.argv = ['make_film.py', 'merge', *D, '--work', w] + (['--project', a[a.index('--project') + 1]] if '--project' in a else []); M.main()
         if c == 'take': return
         FILM.choose = chooser(None); sys.argv = ['make_film.py', 'run', *(['--only', '0-1'] if os.environ.get('FILM_WINDOW') else []), *a]; M.main()
