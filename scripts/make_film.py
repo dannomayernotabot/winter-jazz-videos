@@ -107,7 +107,7 @@ class Code:
     def const(s, mod, name):
         """A table or list written out in a module, read without running the module"""
         for names, _, n, seg in s.load(mod)[1]:
-            if names and name in names: ns = {'__builtins__': {}}; exec(seg, ns); return ns[name]
+            if names and name in names: ns = {'__builtins__': {'dict': dict}}; exec(seg, ns); return ns[name]
     def dictkeys(s, mod, name): return [ast.literal_eval(k) for names, _, n, _ in s.load(mod)[1] if names and name in names and isinstance(n.value, ast.Dict) for k in n.value.keys]
     def uses(s, mods, of='journey'):
         """Which names of the route the scene modules look at"""
@@ -217,6 +217,8 @@ class Route:
     def sees(s, f, P):
         """Points in the world -> picture x, y (at 1280x720) and distance along the view"""
         import numpy as np; k = s.look(f, 1280, 720); M = np.array(k['M']); q = (np.asarray(P, float) - M[:3, 3]) @ M[:3, :3]; F = k['lens'] / 36 * 1280; z = -q[..., 2]; n = np.maximum(z, .5); return 640 + F * q[..., 0] / n, 360 - F * q[..., 1] / n, z
+QUARTERS = dict(aspen='blocks.aspen', home='blocks.aspen_house', oldtown='blocks.oldtown', valley='blocks.valley')      # what film.VIEW calls the detailed quarters beside Lincoln
+HEAVY = lambda n: 1 + .25 * max(0, n - 1)      # a picture with more quarters in the scene takes longer: 95 to 119 s with one of them, 211 s with four
 class Film:
     """All items of the film and how they hang together"""
     def __init__(s, src, st, cfg):
@@ -237,15 +239,17 @@ class Film:
         s.crest = Scene(st, 'crest', 'snow', [C.text('do_crest'), C.whole(['terrain']), rd(R.J.P[-1][:2], 2)]) if land else None; q = R.J.A_[-1] + np.arange(-34, .01, .5) if land else 0; end = rd(np.r_[np.interp(q, R.J.A_, R.J.P[:, 0]), np.interp(q, R.J.A_, R.J.P[:, 1]), R.J.way(R.J.ARR)[:2]], 3) if land else 0
         # --- stretches
         s.towns = []
+        built = C.part('film', ['build'], ['VIEW', 'CLOSE', 'parts']) if s.view else built      # which quarters are in it counts by itself, so that a corrected time does not redo everything
         for q in s.stretch:
-            mods = base | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses([m for m in code if ':' not in m])); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
-            t = Scene(st, 'town', f"t{q['f0']:05d}-{q['f1']:05d}", parts, t0=q['t0'], t1=q['f1'] / FPS, full=q['full'], W=s.W, H=s.H); t.q = q; t.keys, t.caps = [], []; s.towns.append(t)
+            mods = (base - {m for k, m in QUARTERS.items() if s.view and k not in q['parts']}) | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses([m for m in code if ':' not in m])); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
+            if s.view: parts.update(quarters=q['parts'], near=q['near'])
+            t = Scene(st, 'town', f"t{q['f0']:05d}-{q['f1']:05d}", parts, t0=q['t0'], t1=q['f1'] / FPS, full=q['full'], quarters=' '.join(q['parts']), W=s.W, H=s.H); t.q = q; t.weight = 1 + .35 * max(0, len(q['parts']) - 1); t.keys, t.caps = [], []; s.towns.append(t)
         s.keys = {}
         for n, t in enumerate(s.towns):
             for k in t.q['keys']:
                 f = s.same[k]; ps = cfg['still_passes'] if f in s.long else 1; c = R.look(f, s.W, s.H); now = rd(max(way_end[min(f, R.N)], -60), 2)      # the tracks in the snow of the crest reach as far as the sleigh has come
                 if (n, f) in s.keys: continue
-                s.keys[n, f] = [Item(st, 'keys', f'k{f:05d}' + (f'p{p:02d}' if ps > 1 else ''), [tools['key'], rd(c['M']), rd(c['lens']), s.W, s.H, cfg['key_scale'], cfg['key_spp'], p, now], [t], now=now, cam=c, scale=cfg['key_scale'], spp=cfg['key_spp'], seed=p) for p in range(ps)]; t.keys += s.keys[n, f]
+                s.keys[n, f] = [Item(st, 'keys', f'k{f:05d}' + (f'p{p:02d}' if ps > 1 else ''), [tools['key'], rd(c['M']), rd(c['lens']), s.W, s.H, cfg['key_scale'], cfg['key_spp'], p, now], [t], now=now, cam=c, scale=cfg['key_scale'], spp=cfg['key_spp'], seed=p) for p in range(ps)]; [setattr(i, 'weight', HEAVY(len(t.q['parts']))) for i in s.keys[n, f]]; t.keys += s.keys[n, f]
         # --- what lights the sleigh: looked at every so many metres of its way
         W = R.way[1:]; last = int(np.argmax(W >= W[-1] - .02)); clr = R.pose[1:, 2] - np.array([R.J.near(p[1], p[0])[0] for p in R.pose[1:]]); l = np.r_[0, np.cumsum(np.diff(W) / (cfg['light_spacing'] * np.clip(clr[1:] / 6, 1, 4)))]
         cf = sorted({0, last} | {int(np.searchsorted(l, v)) for v in np.linspace(0, l[last], max(2, math.ceil(l[last]) + 1))[1:-1]}); s.cf = np.array([f for i, f in enumerate(cf) if i == 0 or f == last or last - f > 3]); s.light = {}
@@ -311,7 +315,9 @@ class Film:
     def cuts(s):
         """Divides the route into stretches: each builds in full detail only the shopfronts that are ever large in its pictures. A join is only allowed where both sides
         show the same things in the same detail; where the finer road of the street gives way to the coarse one of the air, it is put as far from the road as it can be."""
-        import numpy as np; C, R, cfg, kf = s.code, s.R, s.cfg, s.kf; J = R.J; B = {}; n = len(kf)
+        import numpy as np; C, R, cfg, kf = s.code, s.R, s.cfg, s.kf; J = R.J; B = {}; n = len(kf); s.view = V = C.const('film', 'VIEW'); near = C.const('film', 'CLOSE') or {}; meets = lambda w, a, b: w[0] <= b and a <= w[1]
+        W = [(k, w, k in near and meets(w, *near[k])) for k, q in (V or {}).items() for w in q]; T = kf / FPS; eyes = [sum(1 << j for j, (_, w, _) in enumerate(W) if meets(w, T[i], T[min(i + 1, n - 1)])) for i in range(n)]      # which spells of which quarter each key interval sees
+        clash = [sum(1 << j for j in range(len(W)) if W[j][0] == k and W[j][2] == v) for k in near for v in (True, False)]; clash = list(zip(clash[::2], clash[1::2])); count = lambda m: len({W[j][0] for j in range(len(W)) if m >> j & 1})      # near by and far away a quarter is built differently: never both in one stretch
         for b in C.const('film', 'BLOCKS'):
             for k in C.dictkeys('blocks.' + b, 'BUILDINGS'): B[k] = b
         F = {k: v for k, v in C.const('film', 'FRONT').items() if k in B and isinstance(v, (int, float))}; names = sorted(F, key=lambda k: (F[k], k)); side = lambda k: [-1, 1] if not k.isdigit() else [-1] if int(k) % 2 == 0 else [1]
@@ -330,14 +336,16 @@ class Film:
             for a in range(0, n - 1):
                 ends = {k: v for k, v in best.items() if k[0] == (a + ov if a else 0) and (a or k[1] is None)}
                 if not ends or a and quiet[a:a + ov].any(): continue
-                m, g, y0, lo = 0, False, 1e9, 1e9
+                m, g, y0, lo, eye = 0, False, 1e9, 1e9, 0
                 for e in range(a, min(a + int(cfg['max_keys']), n - 1) + 1):
                     m |= bits[e]; g |= bool(road[e]); lo = min(lo, low[e]); y0 = min(y0, y[e] - 14) if road[e] else y0
                     if m.bit_count() > lim: break
+                    eye |= eyes[e] if e < n - 1 or not e else 0
+                    if any(eye & u and eye & v for u, v in clash): break
                     if e <= a + ov or g and max(y0, 372) > lo + 8: continue
                     for (k, was), (c, way) in ends.items():
                         if way and way[0][0] >= a: continue
-                        p = 6000 * (20 / (20 + gap[a:a + ov + 1].min())) ** 2 if was is not None and was != g else 0; v = c + tb + (e - a + 1) * tk + p
+                        p = 6000 * (20 / (20 + gap[a:a + ov + 1].min())) ** 2 if was is not None and was != g else 0; q = count(eye); v = c + tb * (1 + .35 * max(0, q - 1)) + (e - a + 1) * tk * HEAVY(q) + p
                         if v < best.get((e, g), (1e18,))[0]: best[e, g] = (v, ((a, e, g), way))
             fin = [v for k, v in best.items() if k[0] == n - 1]
             if fin: break
@@ -349,8 +357,9 @@ class Film:
             m = full[a:e + 1].any(0); v = seen[a:e + 1].any(0); t0 = kf[a] / FPS
             for _ in range(8):      # film.build leaves out what stands behind the camera at the start. Its lamps still light the picture, so on the road the scene begins 4 seconds earlier
                 if abs(J.camera(t0)[0][0]) < 14 and t0 >= .5 and abs(J.camera(t0 - .5)[0][0]) < 14: t0 -= .5
+            here = [k for k, q in (V or {}).items() if any(meets(w, T[a], T[e]) for w in q)]; v = v if not V or 'lincoln' in here else v & False; m = m if not V or 'lincoln' in here else m & False
             t = np.linspace(t0, kf[e] / FPS, 24); c = np.array([J.camera(q)[0] for q in t]); r = np.abs(c[:, 0]) < 14
-            out.append(dict(t0=float(t0), f0=int(kf[a]), f1=int(kf[e]), keys=[int(k) for k in kf[a:e + 1]], ground=bool(r.any()), y0=float(c[r, 1].min() - 14) if r.any() else 0., full=[names[j] for j in np.flatnonzero(m)], blocks=sorted({B[names[j]] for j in np.flatnonzero(v)} | {B[k] for k in B if k not in F}), areas=area[a:e + 1]))
+            out.append(dict(parts=here, near={k: meets(near[k], t0, T[e]) for k in here if k in near}, t0=float(t0), f0=int(kf[a]), f1=int(kf[e]), keys=[int(k) for k in kf[a:e + 1]], ground=bool(r.any()), y0=float(c[r, 1].min() - 14) if r.any() else 0., full=[names[j] for j in np.flatnonzero(m)], blocks=sorted({B[names[j]] for j in np.flatnonzero(v)} | {B[k] for k in B if k not in F and (not V or 'lincoln' in here)}), areas=area[a:e + 1]))
         s.names = names; s.stretch = out
     def choose(s, part=None, only=None):
         """Which items to make: everything, one machine's share, or a piece of the film"""
@@ -447,6 +456,7 @@ def do_hero(s, job):
 def do_town(s, job):
     """One stretch of town. film.build decides everything except which shopfronts get full detail: those are the ones the plan found large in the pictures."""
     import bpy; it = job['items'][0]; t = time.time(); note = watch_files(); import kit, facade, importlib, film, lean
+    if it.get('quarters'): os.environ['PARTS'] = it['quarters']      # as planned, not as film.py would choose for a start some seconds earlier
     for b in film.BLOCKS:
         m = importlib.import_module('blocks.' + b)
         for k, f in list(m.BUILDINGS.items()):
@@ -522,12 +532,12 @@ def do_views(s, job):
             for k in range(cut):
                 if k in K: continue
                 if last and s.time_left(last.get('keys', est)) < 0: break
-                t = time.time(); S.render.use_border, S.render.use_crop_to_border = cut > 1, False; S.render.border_min_x, S.render.border_max_x = 0, 1; H = round(it['cam']['H'] * it['scale']); a, b = band(H, cut, k); S.render.border_min_y, S.render.border_max_y = 1 - b / H, 1 - a / H; keys.shoot(S, it['cam'], p + '.exr', it['spp'], it['scale']); last['keys'] = net(t)
+                t = time.time(); C, z = it['cam'], it['scale']; H = round(C['H'] * z); a, b = band(H, cut, k) if cut > 1 else (0, H); S.camera.data.shift_y = (H - a - b) / 2 / round(C['W'] * z)      # the same rays as in the whole picture
+                keys.shoot(S, dict(C, H=(b - a) / z), p + '.exr', it['spp'], z); S.camera.data.shift_y = 0; last['keys'] = net(t)
                 if cut > 1: fd = os.open(p + '.exr', os.O_RDONLY); os.fsync(fd); os.close(fd); os.makedirs(os.path.dirname(it['base']), exist_ok=True); K[k] = f"{it['base']}.band{cut}-{k}-{last['keys']:.1f}.exr"; os.replace(p + '.exr', K[k]); print('BAND', it['name'], k + 1, 'of', cut, round(last['keys'], 1), 's', flush=True)
-            S.render.use_border = False
             if cut > 1:
                 if len(K) < cut: break
-                join_bands(sorted(set(K.values())), p + '.exr')
+                join_bands(sorted(set(K.values())), p + '.exr', round(it['cam']['H'] * it['scale']))
             s.finish(it, {'.exr': p + '.exr'}, sum(float(q[:-4].rsplit('-', 1)[1]) for q in set(K.values())) if cut > 1 else last['keys'], dict(peak=peak()))
             for q in os.listdir(os.path.dirname(it['base'])):
                 if q.startswith(os.path.basename(it['base']) + '.band'): os.remove(f"{os.path.dirname(it['base'])}/{q}")
@@ -546,13 +556,13 @@ def band_files(base, n):
     for m, k, q in sorted((*band_id(q), q) for q in (os.listdir(d) if os.path.isdir(d) else ()) if q.startswith(b + '.band')):
         if n % m == 0: [out.setdefault(i, f'{d}/{q}') for i in range(k * n // m, (k + 1) * n // m)]
     return out
-def join_bands(F, out):
+def join_bands(F, out, H):
     """One key picture from its bands. They melt into each other over the shared rows, because each was cleaned of grain by itself; distances are not mixed"""
     import numpy as np, warp, OpenEXR; rgb = z = wt = None
     for f in F:
-        n, k = band_id(f); e = warp.exr(f); c, d = e['Combined'], e['Depth']; H, W = d.shape; a, b = band(H, n, k); y = np.arange(H, dtype='f4'); w = np.minimum(np.clip((y - a - 2) / (2 * LAP - 4), 0, 1) if a else 1, np.clip((b - 3 - y) / (2 * LAP - 4), 0, 1) if b < H else 1).astype('f4')[:, None, None]
-        if rgb is None: rgb, z, wt = np.zeros_like(c), np.zeros_like(d), np.zeros((H, 1, 1), 'f4')
-        rgb += np.where(w > 0, c, 0) * w; wt += w; own = slice(k * H // n, (k + 1) * H // n); z[own] = d[own]
+        n, k = band_id(f); e = warp.exr(f); c, d = e['Combined'], e['Depth']; a, b = band(H, n, k); W = d.shape[1]; assert d.shape[0] == b - a, (f, d.shape); y = np.arange(a, b, dtype='f4'); w = np.minimum(np.clip((y - a - 2) / (2 * LAP - 4), 0, 1) if a else 1, np.clip((b - 3 - y) / (2 * LAP - 4), 0, 1) if b < H else 1).astype('f4')[:, None, None]
+        if rgb is None: rgb, z, wt = np.zeros((H, W, 3), 'f4'), np.zeros((H, W), 'f4'), np.zeros((H, 1, 1), 'f4')
+        rgb[a:b] += c[..., :3] * w; wt[a:b] += w; u, v = k * H // n, (k + 1) * H // n; z[u:v] = d[u - a:v - a]
     assert wt.min() > .5, 'the bands do not cover the picture'; OpenEXR.File({'compression': OpenEXR.DWAA_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray((rgb / wt)[..., i]).astype('f2') for i, c in enumerate('RGB')} | {'Depth.V': z}).write(out)
 def same_light(s, it, new):
     """An earlier look round from the same place that lit the sleigh in the same way: then a change to a shop sign does not redo thousands of sleigh pictures"""
@@ -614,8 +624,12 @@ def do_join(s, job):
     for it in job['items']:
         t = time.time(); a, b = (grade.agx(sum(np.maximum(warp.exr(f)['Combined'][..., :3], 0) for f in q) / len(q) * 2 ** .75) * 255 for q in (it['a'], it['b'])); H, W = a.shape[:2]; k = max(4, W // 80); m = lambda v: v[:H // k * k, :W // k * k].reshape(H // k, k, W // k, k, -1).mean((1, 3)); d = b - a; sh = np.abs(m(d)).max(-1); de = m(np.abs(d)).max(-1); y, x = np.unravel_index(sh.argmax(), sh.shape)
         im = np.concatenate([a, b, np.clip(128 + 4 * d, 0, 255)], 1)[::max(1, W // 960), ::max(1, W // 960)]; p = s.tmp + '/j.jpg'; Image.fromarray(im.clip(0, 255).astype('u1')).save(p, quality=90); s.finish(it, {'.jpg': p}, time.time() - t, dict(shift=float(sh.max()), detail=float(de.max()), typical=float(np.median(sh)), at=[int(x * k * 1280 / W), int(y * k * 1280 / W)]))
+def ffmpeg():
+    p = shutil.which('ffmpeg')
+    if not p: import imageio_ffmpeg; p = imageio_ffmpeg.get_ffmpeg_exe()      # setup_machine.sh installs this one
+    return p
 def ff(*a, **k):
-    import ctypes; return subprocess.Popen(['ffmpeg', '-v', 'error', '-nostdin', '-y', *map(str, a)] if 'stdin' not in k else ['ffmpeg', '-v', 'error', '-y', *map(str, a)], preexec_fn=lambda: ctypes.CDLL(None).prctl(1, signal.SIGKILL), **k)
+    import ctypes; return subprocess.Popen([ffmpeg(), '-v', 'error', '-nostdin', '-y', *map(str, a)] if 'stdin' not in k else [ffmpeg(), '-v', 'error', '-y', *map(str, a)], preexec_fn=lambda: ctypes.CDLL(None).prctl(1, signal.SIGKILL), **k)
 def ok(p):
     if p.wait(): raise RuntimeError('ffmpeg failed')
 def do_clip(s, job):
@@ -755,6 +769,7 @@ class Run:
                 if new: s.fail.pop(key, None); continue
             if s.a.thin and j['do'] in ('frames', 'joins'): s.thin([u for i in got for u in i.up])
             if code == 0 and got: os.remove(log); s.fail.pop(key, None); continue
+            if ' MB are free' in tail(log) or ' MB are free' in ''.join(open(log, errors='replace').readlines()[-3:]): s.cool = time.time() + 30; continue      # small.sh stopped it to make room for others: no fault of this job
             if j.get('why'): s.cool = time.time() + 20; continue
             hurt = 0      # no success: is one of the files it read damaged?
             for u in {id(u): u for i in its[len(got):len(got) + 60] for u in i.up}.values():
@@ -767,8 +782,9 @@ class Run:
             if s.fail[key] >= 3: s.dead.add(id(its[0])); print('  given up after three attempts:', *key, '(what does not need it goes on)' + ('; it does not fit in a turn of 5 minutes, --alone would let it finish' if code == 3 and not s.a.alone else ''), flush=True)
     def guard(s):
         """When memory gets short, our own newest helper is stopped; it loses one frame at most"""
-        f = free_mb(); mine = {q: [n for n, j in s.jobs.items() if j['lane'] == q and not j.get('why')] for q in ('cpu', 'big')}
+        f = free_mb(); mine = {q: [n for n, j in s.jobs.items() if j['lane'] == q and not j.get('why')] for q in ('cpu', 'small', 'big')}
         if f < 1000 and mine['cpu']: s.kill(max(mine['cpu']), f'only {f} MB of memory were free')
+        elif f < 800 and mine['small'] and s.a.alone: s.kill(mine['small'][0], f'only {f} MB of memory were free')
         elif f < 600 and mine['big']: s.kill(mine['big'][0], f'only {f} MB of memory were free')
         return f
     def feed(s, free):
@@ -780,8 +796,10 @@ class Run:
             for t in sorted((t for t in need if need[t]), key=lambda t: t not in have):      # a finished scene is used up before the next one is built
                 if t not in have: s.start('big', 'town', [t], lock=True, mb=6000, **({} if al else dict(hard=HARD))); break
                 its = [i for i in need[t] if s.todo(i)]
-                if its: s.start('big', 'views', its, lock=True, cut=s.cut, blend=t.base + '.blend', mb=max([i.side['info'].get('peak', 0) for q in f.towns for i in q.keys + q.caps if i._side] or [8000]), **lim); break
-        if 'small' not in lanes:
+                if its: s.start('big', 'views', its, lock=True, cut=s.cut, blend=t.base + '.blend', mb=max([i.side['info'].get('peak', 0) for q in f.towns for i in q.keys + q.caps if i._side] or [10500]), **lim); break
+        px = f.W * f.H; big = px * f.cfg['key_scale'] ** 2; promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
+        if 'small' not in lanes and al and free - promised < 3000: s.starved = True
+        elif 'small' not in lanes:
             par = dict(cmd=s.small, nice=5 if al else 0, turn=900 if al else SMALL_TURN, mb=2300); light, pics = s.can('light'), s.can('layers')
             if s.open['layers'] and not f.hero.have and id(f.hero) not in s.dead: s.start('small', 'hero', [f.hero], **par)
             elif f.life and s.open['life'] and s.todo(f.life): s.start('small', 'life', [f.life], **par)
@@ -789,7 +807,7 @@ class Run:
             elif light: s.start('small', 'sleigh', light[:20], blend=None, **par)
             elif pics and s.a.thin and shutil.disk_usage(s.st.work).free < 6e9 and s.can('frames'): s.starved = True      # first use up what is there
             elif pics: s.start('small', 'sleigh', pics[:300 if al else 80], blend=f.hero.base + '.blend', **par)
-        px = f.W * f.H; big = px * f.cfg['key_scale'] ** 2; promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
+        promised = sum(max(0, j['mb'] - rss(j['p'].pid)) for j in s.jobs.values())
         for k, do, mb, many in (('video', 'video', 400, 1), ('audio', 'video', 200, 1), ('clips', 'clips', int(300 + 500 * px / 921600), 1), ('joins', 'joins', int(300 + 150 * big / 1e6), 4), ('frames', 'frames', int(600 + 600 * big / 1e6), 48)):
             if lanes.count('cpu') >= s.a.cpu: break
             q = s.can(k)
@@ -854,7 +872,7 @@ def make(a, read_only=False):
     now = [f'{work}/state/{q}' for q in os.listdir(work + '/state') if q.startswith('src-') and os.path.exists(f'{work}/state/{q}/ready')] if read_only and running(work) else []; src = snapshot(root, work) if not read_only else now[0] if now else root; st = Store(src, work, read_only); st.set = cfg; f = Film(src, st, cfg); f.choose(a.part, a.only); return f
 def table(f):
     print(f"{f.R.N} sleigh pictures ({f.R.R} ride, {f.R.L} resting loop), {len(f.frames)} finished frames (smoke, cars and snow repeat after {f.cyc} loops), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; at most {f.lim} shopfronts in full detail in one stretch")
-    for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), looks at {' '.join(q['blocks'])}")
+    for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), {' '.join(q['parts']) or 'looks at ' + ' '.join(q['blocks'])}")
 def status(f, a, plan=False):
     I = [i for i in f.items if id(i) in f.targets]; dn = [i.done for i in I]; f.st.learn(I); cp = a.cpu
     if plan: table(f)
@@ -909,6 +927,7 @@ def main():
         print('freed', round(b / 1e9, 2), 'GB'); return
     b, du = a_disk(f, [i for i in f.items if id(i) in f.targets], a.thin), shutil.disk_usage(work).free / 1e9
     if b > du: print(f'note: about {b:.0f} GB will be needed and {du:.0f} GB are free' + ('' if a.thin else '; --thin needs much less'))
+    if not (a.part or a.only) and not shutil.which('ffprobe'): print('note: ffprobe is missing on this machine; the last check of the video needs it')
     if a.part: print(f'part {a.part}: film seconds {f.range[0] / FPS:.1f} to {f.range[1] / FPS:.1f}')
     old = f.outdated()
     if old: print('finished earlier, but no longer fitting the present scene, route or settings, or waiting for something that must be made again:', ', '.join(f'{v} {k}' for k, v in old.items()), '(clean deletes the old ones; undo the change and they count again)', flush=True)
@@ -968,7 +987,8 @@ def set_pose(a, ph, amp=1., nod=(0, 0)): a.rotation_euler = (.05 * amp * math.si
 'life.py': '''import os, numpy as np
 def bake(path): np.savez(path, gain=np.array([1.02, 1., 1.]))
 def overlay(rgb, depth, t, cam): return rgb * np.load(os.environ['LIFE_DATA'])['gain'].astype('f4')
-''', 'blocks/__init__.py': '', 'blocks/streetscape.py': '''import bpy, kit, numpy as np
+''', 'blocks/__init__.py': '', 'blocks/aspen.py': 'EXCLUDE = []\ndef carve(col): pass\ndef fir(*a): pass\ndef ground(col, step): import bpy; o = bpy.data.objects.new("aspen", None); col.objects.link(o)\ndef street(col): pass\ndef homes(col): pass\n',
+'blocks/aspen_house.py': 'def house(col): pass\ndef yard(col): pass\n', 'blocks/oldtown.py': 'EXCLUDE = []\nFIRS = True\ndef carve(col): pass\n', 'blocks/valley.py': 'EXCLUDE = []\nHILLS = 100\ndef carve(col): pass\n', 'blocks/streetscape.py': '''import bpy, kit, numpy as np
 BULB_STEPS, BULB_GROW = 1, 1.25
 def ground(col, s0, s1, fine, Z, trail): b = kit.Build(col, 'road'); b.box(-60, 60, s0, s1, -.3, 0, kit.plain((.8, .84, .95), .8), 0); b.finish()
 def dress(col, s0, s1, Z):
@@ -997,7 +1017,7 @@ def selftest(d, only='all', budget='100000'):
     if not os.path.exists(d + '/ready'):
         shutil.rmtree(P, ignore_errors=True); os.makedirs(B + '/blocks'); os.makedirs(P + '/scripts'); os.makedirs(P + '/build'); os.symlink(os.path.realpath(ROOT + '/build/assets'), P + '/build/assets')
         for f in 'film.py lean.py fast.py keys.py warp.py grade.py herolayer.py kit.py village.py'.split() + [f for f in os.listdir(ROOT + '/blender') if f.endswith('.c')]: shutil.copy2(f'{ROOT}/blender/{f}', B)
-        t = open(B + '/film.py').read(); assert "'644': 730" in t; open(B + '/film.py', 'w').write(t.replace("'644': 730", "'644': 300"))      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
+        t = open(B + '/film.py').read(); assert "'644': 730" in t; t = t.replace("'644': 730", "'644': 300"); t, k = re.subn(r'(?m)^VIEW = .*$', 'VIEW = dict(lincoln=[(0, 999)], aspen=[(0, .9)], home=[], oldtown=[], valley=[])', t); assert k == 1; open(B + '/film.py', 'w').write(t)      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
         for f, t in TOY.items(): open(f'{B}/{f}', 'w').write(t)
         t = open(B + '/terrain.py').read(); open(B + '/terrain.py', 'w').write('import bpy, numpy as np\n' + next(q[3] for q in Code(ROOT).load('terrain')[1] if q[0] == {'mesh'}) + '\n' + t)      # the real way of making a mesh
         for b, r in rows.items(): open(f'{B}/blocks/{b}.py', 'w').write(TOY_BLOCK % ', '.join(f"'{n}': house({x}, {s}, {w}, {c})" for n, x, s, w, c in r))
@@ -1031,7 +1051,7 @@ def selftest(d, only='all', budget='100000'):
     if only in ('all', 'again') and 'again' not in note and left() > 0:
         b = state(); f = B + '/blocks/b900.py'; t = open(f).read(); open(f, 'w').write('# a remark\n' + t.replace('def house', '# another\ndef house', 1)); r, out, s = run(); n = state(); assert r == 0 and b == n, (r, count(set(n) ^ set(b)), out[-4:]); log(f'nothing changed but a remark in a scene module: nothing was made again, {s:.0f} s'); done('again')
     if only in ('all', 'module') and 'module' not in note and left() > 0:
-        b = state(); edit('blocks/b500.py', r'300, 9, \(.*?\)', '300, 9, (0.9, 0.1, 0.%d)'); r, out, s = run(); n = state(); assert r == 0 and n == b, count(set(n) - set(b)); log('changed a house that is never in the picture: nothing was made again')
+        b = state(); edit('blocks/b500.py', r'300, 9, \(.*?\)', '300, 9, (0.9, 0.1, 0.%d)'); r, out, s = run(); n = state(); assert r == 0 and n == b, count(set(n) - set(b)); edit('blocks/valley.py', r'HILLS = \d+', 'HILLS = %d'); r, out, s = run(); assert r == 0 and state() == b, 'a quarter that is not in the picture'; log('changed a house that is never in the picture, and a quarter of the town that no stretch sees: nothing was made again')
         edit('blocks/b800r.py', r'505, 9, \(.*?\)', '505, 9, (0.7, 0.1, 0.%d)'); r, out, s = run(); n = state(); assert r == 0, out[-5:]; assert set(n) - set(b); log(f'changed a house that is seen from everywhere, {s:.0f} s: made again', count(set(n) - set(b)))
         b = n; edit('grade.py', r'2 \*\* [.\d]+', '2 ** .7%d'); r, out, s = run(); n = state(); assert r == 0, out[-5:]; c = count(set(n) - set(b)); assert c.get('frames') and not set(c) & {'town', 'keys', 'light', 'layers', 'hero'}, c; log(f'changed the grading, {s:.0f} s: made again', c); done('module')
     if only in ('all', 'damage') and 'damage' not in note and left() > 0:
