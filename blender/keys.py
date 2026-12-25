@@ -16,6 +16,7 @@ def plan(spacing=2., f0=0, f1=None):
 def shoot(S, cam, path, spp=4, scale=2., noise=.03):
     """Renders the open scene from cam, with the Depth pass that warp.py needs"""
     from mathutils import Matrix
+    import fast; fast.far_bulbs([r[3] for r in cam['M'][:3]])
     C = S.cycles; o = S.camera; o.matrix_world = Matrix(cam['M']); o.data.lens = cam['lens']; o.data.dof.use_dof = False; S.view_layers[0].use_pass_z = True; S.render.resolution_x, S.render.resolution_y, S.render.resolution_percentage = round(cam['W'] * scale), round(cam['H'] * scale), 100; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'
     C.samples, C.use_denoising, C.use_adaptive_sampling, C.adaptive_threshold, im.color_depth, im.exr_codec = spp, True, True, noise, '16', 'DWAA'
     S.render.filepath = os.path.abspath(path); import bpy; bpy.ops.render.render(write_still=True)
@@ -23,7 +24,7 @@ def hide_sleigh():
     import bpy
     for n in ('hero', 'Hero'):
         c = bpy.data.collections.get(n)
-        if c: c.hide_render = True; [setattr(o, 'hide_render', True) for o in c.all_objects]
+        if c: c.hide_render = True; [setattr(o, 'hide_render', True) for o in list(c.all_objects)]
 def opts(a): return {k: float(v) if '.' in v else int(v) for k, v in (q.split('=') for q in a if '=' in q)}
 if __name__ == '__main__':
     a = [q for q in sys.argv[1:] if '=' not in q]; o = opts(sys.argv[1:]); W, H = o.get('W', 1280), o.get('H', 720)

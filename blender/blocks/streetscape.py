@@ -3,7 +3,7 @@ Z (a number or a function of s) is always the ROAD height; the sidewalk lies KER
 the surface they stand on (sidewalk, or road for cars). Everything repeated shares mesh data; build(col, s0, s1, Z) makes it all."""
 import re
 from facade import *
-KERB = .15; CX = 1.25; EDGE = {-1: -9.8, 1: 12.3}; XS = (252, 366, 483, 597, 714, 829, 945, 1061); SIGNALS = (483, 597, 714, 945); HALF = 7.5; LANE = 3.46; TREE_GLOW = 55; WHITE = (1, .66, .33)
+KERB = .15; CX = 1.25; EDGE = {-1: -9.8, 1: 12.3}; XS = (252, 366, 483, 597, 714, 829, 945, 1061); SIGNALS = (483, 597, 714, 945); HALF = 7.5; LANE = 3.46; TREE_GLOW = 55; BULB_STEPS, BULB_GROW = 9, 1.25; WHITE = (1, .66, .33)
 NAMES_ = {366: '10th Street', 483: '9th Street', 597: '8th Street', 714: '7th Street', 829: '6th Street', 945: '5th Street'}
 zf = lambda Z: Z if callable(Z) else (lambda s: Z)
 sm = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
@@ -183,10 +183,12 @@ def treemesh(v):
             for a in range(m2):
                 t = .18 + .8 * (a + r.random() * .6) / m2; p, w, dd = at(q2, w2, t); L3 = L2 * (.55 - .22 * t) * r.uniform(.75, 1.25); q3, w3 = limb(p, off(dd, r.uniform(.45, .9), a * 2.4 + r.random()), L3, max(.0045, w * .6), .003, 4, .13, .05, 4 if a % 2 else 0, 4)
                 for b in range(4): t = .25 + .75 * (b + r.random() * .5) / 4; p, w, dd = at(q3, w3, t); limb(p, off(dd, r.uniform(.4, .8), b * 2.6 + r.random()), L3 * r.uniform(.35, .65), .0032, .0016, 2, .12, .05, 0, 3)
-    V, F_ = octs(np.concatenate(P_), .0078); k.add(V, F_, dim(glow((1, .56, .22), 9))); me = k.mesh(f'tree{v}'); me['bulbs'] = len(V) // 6; return me
+    for i in range(BULB_STEPS):         # the same bulbs in growing sizes, equal light (a little more for the largest, which cover each other): far away they would be smaller than a pixel and boil. far_bulbs in fast.py picks the size
+        g = BULB_GROW ** i; b = Mk(); b.add(*octs(np.concatenate(P_), .0078 * g), dim(glow((1, .56, .22), 9 / g ** 2 * (1 + .1 * (g - 1) ** 2)))); b.mesh(f'bulbs{v}_{i}').use_fake_user = True
+    return k.mesh(f'tree{v}')
 def street_tree(col, s, side, z, variant=0, flip=False, scale=1., x=None, glow_=None):
     """One of four lit bare trees; glow_ is the wattage of its soft light (0 for none)."""
-    me = shared(('tree', variant % 4), lambda: treemesh(variant % 4)); x = EDGE[side] + side * 1.15 if x is None else x; M = Matrix.Translation((x, s, z)) @ Matrix.Rotation(-PI / 2 if side > 0 else PI / 2, 4, 'Z') @ Matrix.Diagonal((-scale if flip else scale, scale, scale, 1)); o = inst(col, me, M); g = TREE_GLOW if glow_ is None else glow_
+    me = shared(('tree', variant % 4), lambda: treemesh(variant % 4)); x = EDGE[side] + side * 1.15 if x is None else x; M = Matrix.Translation((x, s, z)) @ Matrix.Rotation(-PI / 2 if side > 0 else PI / 2, 4, 'Z') @ Matrix.Diagonal((-scale if flip else scale, scale, scale, 1)); o = inst(col, me, M); inst(col, bpy.data.meshes[f'bulbs{variant % 4}_0'], M)['bulbs_of'] = variant % 4; g = TREE_GLOW if glow_ is None else glow_
     if g: L = light(col, Vector((x - side * .25, s, z + 2.75 * scale)), g, .45, (1, .6, .28), 'POINT'); L.visible_camera = L.visible_glossy = False
     return o
 
