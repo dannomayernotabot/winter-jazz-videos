@@ -1,0 +1,22 @@
+--- a/blender/hero.py
++++ b/blender/hero.py
+@@ -157,7 +157,9 @@
+             for _ in range(12):
+                 e = goal - p
+                 if abs(e).max() < 5e-4: break
+-                K = np.array([(foot(q + d, g) - p) * 1e4 for d in np.eye(4) * 1e-4]).T; q = q + np.clip(W @ K.T @ np.linalg.solve(K @ W @ K.T + 2e-4 * np.eye(2), e), -.25, .25); p = foot(q, g)
++                K = np.array([(foot(q + d, g) - p) * 1e4 for d in np.eye(4) * 1e-4]).T; q = q + np.clip(W @ K.T @ np.linalg.solve(K @ W @ K.T + 2e-4 * np.eye(2), e), -.25, .25)
++                if g[0][0] == 'f': q[2] = min(q[2], .22)      # a front knee does not bend past straight (.265)
++                p = foot(q, g)
+             A.update(zip(g, q.tolist()))
+         low = min(low, float(p[1]))
+     return low
+@@ -165,7 +167,7 @@
+     """ph: trot phase, amp: 0 standing .. 1 trotting, nod: extra neck and head angle. A standing animal keeps its own stance, shifts its weight, turns its head and
+     flicks an ear, all as a function of nod: when nod repeats, everything repeats.
+     film.gait jumps by up to .14 when the sleigh starts and stops, so nothing moves below that; then the animal falls into a walk, and into a trot at about 1.7 m/s."""
+-    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .20, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
++    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .20, on)), float(ss(.62, .82, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
+     if g is not None and w > 0:
+         for b, a in zip(LEGS, g): A[b] += a * (1 - go)
+         n, h, look, turn = arm['hold']; A['neck'] += n * w; A['head'] += h * w; side = .017 * s * w; yaw = (look + turn * s) * w; fl = lambda c: math.exp(-((nod[1] - c) / .0035) ** 2); ear['earL'] += w * (.10 * s + .55 * fl(.022)); ear['earR'] -= w * (.10 * u + .55 * fl(-.017))
