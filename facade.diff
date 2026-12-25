@@ -1,0 +1,13 @@
+diff --git a/blender/facade.py b/blender/facade.py
+index b52c47b..e1060ab 100644
+--- a/blender/facade.py
++++ b/blender/facade.py
+@@ -101,7 +101,7 @@ class F:
+     def tube(s, u, y0, z0, y1, z1, r, m):
+         d = Vector((0, y1 - y0, z1 - z0)); e = d.cross(Vector((1, 0, 0))).normalized() * r; x = Vector((r, 0, 0)); o = Vector((s.X(u), 0, 0)); V = [o + Vector((0, y, z)) + x * math.cos(a * PI / 3) + e * math.sin(a * PI / 3) for y, z in ((y0, z0), (y1, z1)) for a in range(6)]; s.b.mesh(V, [(a, (a + 1) % 6, 6 + (a + 1) % 6, 6 + a) for a in range(6)], m)
+     def text(s, u, z, t, size, font='serif', color=(1, .8, .5), y=.06, em=0., metal=0., ext=.012, align='CENTER', bend=0):
+-        c = bpy.data.curves.new('t', 'FONT'); c.body = t; c.size = size; c.extrude = ext; c.bevel_depth = .002; c.align_x = align; c.align_y = 'CENTER'; c.font = bpy.data.fonts.load(os.path.join(A, 'fonts', FONT[font] + '.ttf'), check_existing=True); c.materials.append(mat(f'sg{color}{em}{metal}', lambda N: N.out(principled(N, Base_Color=(*color, 1), Metallic=metal, Roughness=.4, Emission_Color=(*color, 1), Emission_Strength=em)))); o = bpy.data.objects.new('t', c); o.matrix_world = s.T(u, y, z) @ Matrix.Rotation(PI / 2, 4, 'X'); s.col.objects.link(o); return o
++        c = bpy.data.curves.new('t', 'FONT'); c.body = t; c.size = size; c.extrude = ext; c.bevel_depth = .002; c.align_x = align; c.align_y = 'CENTER'; c.space_character = 1.12 if font == 'sans' and size < .25 else 1.; c.font = bpy.data.fonts.load(os.path.join(A, 'fonts', FONT[font] + '.ttf'), check_existing=True); c.materials.append(mat(f'sg{color}{em}{metal}', lambda N: N.out(principled(N, Base_Color=(*color, 1), Metallic=metal, Roughness=.4, Emission_Color=(*color, 1), Emission_Strength=em)))); o = bpy.data.objects.new('t', c); o.matrix_world = s.T(u, y, z) @ Matrix.Rotation(PI / 2, 4, 'X'); s.col.objects.link(o); return o
+     def board(s, u, z, w, h, color, shape='rect', y=.05, edge=None, t=.06):
+         """Sign board: rect, oval, diamond or arch."""
+         m, e = plain(color, .4, coat=.3), plain(edge or tuple(min(1, v * 1.8 + .05) for v in color), .35, .3 if edge else 0)
