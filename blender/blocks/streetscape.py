@@ -401,7 +401,7 @@ def trash(col, s, side, z, stone=True):
     M = Matrix.Translation((EDGE[side] + side * 1.05, s, z)); place(col, 'bin', bingeo, M)
     if stone: place(col, 'stonebin', stonebin, M @ TRS(0, .85 * side, 0, -PI / 2 * side))
 def parksign(col, s, side, z):
-    def geo(t): b = Build(t, 'ps'); b.box(-.025, .025, -.025, .025, 0, 2.6, plain((.35, .36, .37), .4, .8), .004); [b.box(x0, x1, y - .004, y + .004, 1.95, 2.45, plain((.75, .76, .76), .5), .002) for x0, x1, y in ((-.36, -.04, -.03), (.04, .36, -.03))]; [b.box(-.33, -.07, -.036, -.0345, z_, z_ + h, plain((.01, .16, .07), .5), 0) for z_, h in ((2.28, .13), (2.18, .05), (2.10, .04), (2.0, .06))]; [b.box(.07, .33, -.036, -.0345, z_, z_ + h, plain((.4, .015, .015), .5), 0) for z_, h in ((2.3, .1), (2.2, .05), (2.10, .05), (2.0, .06))]; b.finish(); snow_slab(t, TRS(0, -.02, 2.45), .74, .05, .05, .03, 1, .01)
+    def geo(t): b = Build(t, 'ps'); b.box(-.025, .025, -.025, .025, 0, 2.6, plain((.35, .36, .37), .4, .8), .004); [b.box(-.32, .32, -.030, -.022, q, q + .035, plain((.35, .36, .37), .4, .8), 0) for q in (2.02, 2.34)]; [b.box(x0, x1, y - .004, y + .004, 1.95, 2.45, plain((.75, .76, .76), .5), .002) for x0, x1, y in ((-.36, -.04, -.03), (.04, .36, -.03))]; [b.box(-.33, -.07, -.036, -.0345, z_, z_ + h, plain((.01, .16, .07), .5), 0) for z_, h in ((2.28, .13), (2.18, .05), (2.10, .04), (2.0, .06))]; [b.box(.07, .33, -.036, -.0345, z_, z_ + h, plain((.4, .015, .015), .5), 0) for z_, h in ((2.3, .1), (2.2, .05), (2.10, .05), (2.0, .06))]; b.finish(); snow_slab(t, TRS(0, -.02, 2.45), .74, .05, .05, .03, 1, .01)
     place(col, 'psign', geo, Matrix.Translation((EDGE[side] + side * .55, s, z)) @ Matrix.Rotation(PI / 2 if side < 0 else -PI / 2, 4, 'Z'))
 
 # ---- all together ----

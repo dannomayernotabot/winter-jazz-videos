@@ -72,7 +72,7 @@ def condenser(b):
     pipe(b, 0, 0, .85, .9, .33, d, 16); hood(b, -.4, .4, -.4, .4, .87, .12)
 def mushroom(b):
     """Kitchen exhaust: upblast fan on a tall curb, warm, so without snow."""
-    m = metal((.5, .5, .5)); b.box(-.42, .42, -.42, .42, 0, .4, m, 0); pipe(b, 0, 0, .4, .52, .4, m, 18, .52); pipe(b, 0, 0, .52, .78, .55, m, 18, .5); pipe(b, 0, 0, .78, .95, .3, m, 14, .24); b.box(-.09, .09, -.62, -.4, .2, .28, plain((.10, .07, .04), .5), 0)
+    m = metal((.5, .5, .5)); b.box(-.42, .42, -.42, .42, 0, .4, m, 0); pipe(b, 0, 0, .4, .54, .4, m, 18, .56); pipe(b, 0, 0, .52, .78, .55, m, 18, .5); pipe(b, 0, 0, .78, .95, .3, m, 14, .24); b.box(-.09, .09, -.62, -.4, .2, .28, plain((.10, .07, .04), .5), 0)
 def flue(b):
     m = metal((.55, .55, .55)); pipe(b, 0, 0, 0, .1, .26, metal(), 14, .16); pipe(b, 0, 0, .1, 1.25, .12, m, 14); pipe(b, 0, 0, 1.33, 1.36, .2, m, 14); pipe(b, 0, 0, 1.36, 1.46, .2, m, 14, .02); [b.box(math.cos(a) * .11 - .01, math.cos(a) * .11 + .01, math.sin(a) * .11 - .01, math.sin(a) * .11 + .01, 1.22, 1.35, m, 0) for a in (0, 2.1, 4.2)]
 def vent(b): pipe(b, 0, 0, 0, .55, .055, plain((.09, .09, .1), .6), 8); pipe(b, 0, 0, 0, .06, .14, plain((.2, .2, .21), .6), 10, .07)
@@ -92,7 +92,7 @@ def chimney(b):
 def duct(b):
     """Four metres of insulated duct on sleepers."""
     m = metal((.48, .49, .5)); b.box(-2, 2, -.25, .25, .22, .66, m, .012); [b.box(x - .03, x + .03, -.29, .29, .19, .69, metal(), 0) for x in (-1.95, -.65, .65, 1.95)]; [b.box(x - .06, x + .06, -.4, .4, 0, .2, plain((.16, .11, .07), .9), 0) for x in (-1.5, 0, 1.5)]; b.box(-2.02, -1.55, -.27, .27, 0, .22, m, 0); hood(b, -1.98, 1.98, -.24, .24, .66, .13)
-def dish(b): m = plain((.55, .56, .57), .5); pipe(b, 0, .1, 0, .7, .025, metal(), 8); V = [(0, .02, .75)] + [(math.cos(a * PI / 9) * .33, -.10, .78 + math.sin(a * PI / 9) * .33) for a in range(18)]; b.mesh(V, [(0, 1 + a, 1 + (a + 1) % 18) for a in range(18)], m); b.mesh(V, [(0, 1 + (a + 1) % 18, 1 + a) for a in range(18)], m); b.box(-.25, .25, -.2, .4, 0, .09, plain((.3, .3, .29), .9), 0)
+def dish(b): m = plain((.55, .56, .57), .5); pipe(b, 0, .035, 0, .8, .025, metal(), 8); V = [(0, .02, .75)] + [(math.cos(a * PI / 9) * .33, -.10, .78 + math.sin(a * PI / 9) * .33) for a in range(18)]; b.mesh(V, [(0, 1 + a, 1 + (a + 1) % 18) for a in range(18)], m); b.mesh(V, [(0, 1 + (a + 1) % 18, 1 + a) for a in range(18)], m); b.box(-.25, .25, -.2, .4, 0, .09, plain((.3, .3, .29), .9), 0)
 # windows lie on the wall: 90 cm wide, foot at the sill, y out of the wall
 def window(kind):
     def f(b):
@@ -106,7 +106,7 @@ def window(kind):
         hood(b, -.55, .55, .0, .1, 0, .07)
     f.__name__ = 'win_' + kind; return f
 def meters(b):
-    g = plain((.34, .36, .36), .5, .3); [b.box(x, x + .22, 0, .14, 1.25, 1.7, g, .008) for x in (-.6, -.3, 0)]; b.box(-.62, .24, .0, .06, 1.02, 1.1, g, 0); [b.box(x + .09, x + .13, .02, .06, 1.7, 3.0, g, 0) for x in (-.6, 0)]; b.box(.45, .8, .05, .3, .35, .75, plain((.45, .43, .36), .5), .02); b.box(.6, .64, .1, .14, 0, .35, g, 0)
+    g = plain((.34, .36, .36), .5, .3); [b.box(x, x + .22, 0, .14, 1.25, 1.7, g, .008) for x in (-.6, -.3, 0)]; b.box(-.62, .24, .0, .06, 1.02, 1.1, g, 0); [b.box(x + .09, x + .13, .02, .06, 1.7, 3.0, g, 0) for x in (-.6, 0)]; b.box(.45, .8, .05, .3, .35, .75, plain((.45, .43, .36), .5), .02); b.box(.6, .64, .1, .14, -.6, .35, g, 0)
 def louver(b): b.box(-.4, .4, 0, .05, 0, .6, metal(), 0); [b.box(-.35, .35, .05, .065, .06 + i * .085, .10 + i * .085, plain(DARK, .6), 0) for i in range(6)]
 def door(b):
     b.box(-.55, .55, 0, .05, -.2, 2.2, coat((.12, .13, .14)), 0); b.box(-.46, .46, .05, .075, -.2, 2.1, coat((.20, .24, .25)), 0); b.box(.32, .38, .075, .13, .95, 1.05, metal(), 0); b.box(-.75, .75, 0, .7, 2.4, 2.47, coat((.12, .13, .14)), 0); hood(b, -.75, .75, 0, .7, 2.47, .2)
@@ -199,8 +199,8 @@ def field(r, X, Y, rims, things, melt):
     """Snow depth over the roof: ripples across the wind, wedges behind the parapets, tails behind everything that stands there, holes round warm pipes."""
     W = np.stack([X, Y], -1) @ r.A.T + r.c; a, b = W @ WIND, W @ np.array((-WIND[1], WIND[0])); k = r.seed % 7; h = .19 + .17 * pn(a, b, .16, k) + .17 * pn(a * .45, b, .42, k + 1) + .07 * pn(a * 1.5, b * .5, .95, k + 2) + .025 * pn(a * 2.2, b * .8, 2.1, k + 6)
     ed = np.full(X.shape, 99.)
-    for (m, t, n, L), (U, H, _) in zip(r.rims, rims):
-        dist = np.maximum(-((X - m[0]) * n[0] + (Y - m[1]) * n[1]), 0); u = (X - m[0]) * t[0] + (Y - m[1]) * t[1]; p = np.interp(u, U, np.clip(H, -.5, 2.2)); lee = float((r.A @ np.array(n)) @ -WIND); reach = 1.1 + .9 * max(lee, 0) + .3 * np.maximum(p, 0); full = np.clip(p, 0, 1.3) * (.62 + .22 * lee) * (1 + .5 * pn(u, u * 0, .35, k + 3)); h = h * (1 - .5 * np.exp(-(dist / reach))) + full * np.exp(-(dist / reach) ** 1.25)
+    for (m, t, n, L), (U, H, white), by in zip(r.rims, rims, r.beside):
+        dist = np.maximum(-((X - m[0]) * n[0] + (Y - m[1]) * n[1]), 0); u = (X - m[0]) * t[0] + (Y - m[1]) * t[1]; p = np.interp(u, U, np.clip(H, -.5, 2.2)); lee = float((r.A @ np.array(n)) @ -WIND); reach = 1.1 + .9 * max(lee, 0) + .3 * np.maximum(p, 0); full = np.clip(p, 0, 1.3) * (.62 + .22 * lee) * (1 + .5 * pn(u, u * 0, .35, k + 3)); h = h * (1 - .5 * np.exp(-(dist / reach))) + full * np.exp(-(dist / reach) ** 1.25); h = np.where(by & (p > .3) & (p < 1.3), np.maximum(h, (p - (.36 if white.mean() > .5 else .12) + .05 * pn(u, u * 0, .5, k + 4)) * np.exp(-(dist / .8) ** 1.4)), h)      # against a low wall between two roofs the drift reaches its coping, else a dark strip of brick shows
         ed = np.where(p < .1, np.minimum(ed, dist), ed) if not r.join[r.rims.index((m, t, n, L))] else ed
     for x, y, rad, top in things:
         q = W - r.at(x, y); l, c = q @ WIND, q @ np.array((-WIND[1], WIND[0])); g = np.exp(-(c / (rad * (.75 + .10 * np.maximum(l, 0)))) ** 2); H = min(.55, .5 * top)
@@ -337,6 +337,8 @@ def build(col, t0=None, t1=None):
                 H = rims[k][1]; ok = (H > .1) & (H < 1.4); sides[k] = side(ray, r, k, float(np.median(H[ok])) if ok.any() else 0.)
         r.open = canopy(ray, r)
         plan.append((r, rims, front, back, sides))
+    for r in roofs:           # a roof of about the same height on the other side of the wall
+        r.beside = [any(o is not r and abs(o.z - r.z) < 1 and (np.abs(o.A.T @ (r.at(m[0] + n[0] * 1.1 + t[0] * u * L, m[1] + n[1] * 1.1 + t[1] * u * L) - o.c)) < (o.w / 2, o.d / 2)).all() for o in roofs for u in (-.3, 0, .3)) for m, t, n, L in r.rims]
     left['arrival'] = min((p[0] for p in plan), key=lambda r: np.hypot(*(r.c - (-27, 420)))); left['done'] = False
     for r, rims, front, back, sides in plan:
         near = 0 if cam is None else float(np.linalg.norm(np.maximum(np.abs(cam[:, :2] - r.c) - np.abs(r.A) @ (r.w, r.d) / 2, 0), axis=1).min()); res = .2 if near < 45 else .32 if near < 120 else .7

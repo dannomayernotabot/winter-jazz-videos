@@ -304,7 +304,7 @@ def lights(col, power=1.):
         L = bpy.data.lights.new('flood', 'SPOT'); L.energy = watt * power; L.color = FLOOD; L.spot_size = math.radians(wide); L.spot_blend = 1.; L.shadow_soft_size = 1.2; e = bpy.data.objects.new('flood', L); p = Vector((d, s, h)); e.location = p; e.rotation_euler = (Vector((b, a, float(H(a, b)))) - p).to_track_quat('-Z', 'Y').to_euler(); col.objects.link(e)
     for row in (ps[:9], ps[9:17]):          # the two mast lines of the open face: the light is spread along the line, high and wide, so the pools run into one another instead of scalloping
         q, t = resample([p[:2] for p in row], 20.); T = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array([p[:2] for p in row]), axis=0).T))]; f = lambda k: np.interp(t, T, [p[k] for p in row])
-        for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, a, b, float(H(s, d)) + 34., w * len(row) / len(q), 140); n += 1
+        for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, s + (a - s) * .6, d + (b - d) * .6, float(H(s, d)) + 60., w * len(row) / len(q), 150); n += 1      # high, wide and aimed close in: the light fades out over 60 m behind the masts; from 34 m it ended within 20 m, a hard edge seen from town
     for ln, w in JUMPLIGHT:                 # the same for the landings, fading out at both ends
         q, u = resample(ln, 18.); u = u / u[-1]
         for (s, d), x in zip(q, u): spot(s, d, s, d + 4, float(H(s, d)) + 34., w * (.3 + .7 * float(ss(x, 0, .45) * ss(x, 1.05, .75))), 140); n += 1
