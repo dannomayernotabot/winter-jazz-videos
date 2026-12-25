@@ -314,9 +314,10 @@ def crossing(col, x, y, z, a):
 # ---- lamps ----------------------------------------------------------------------------------------------------------
 def lampgeo(H):
     k = Mk(); g = plain((.10, .10, .105), .45, .6); k.tube([(0, 0, -.6), (0, 0, H * .5), (0, 0, H)], (.085, .07, .055), g, 8, cap=True); k.tube([(0, 0, H - .5), (.45, 0, H - .05), (1.5, 0, H + .12)], .03, g, 6); k.box(1.4, 2.0, -.14, .14, H + .07, H + .17, g); k.lathe([(0, 0), (.16, 0), (.17, .06), (.10, .14), (0, .16)], SNOW(), 8, (1.7, 0, H + .16)); k.add([(1.45, -.10, H + .064), (1.95, -.10, H + .064), (1.95, .10, H + .064), (1.45, .10, H + .064)], [(0, 3, 2, 1)], dim(glow((1, .74, .46), 60)), flat=True); k.box(1.42, 1.98, -.12, .12, H + .02, H + .055, dim(glow((1, .74, .46), 34))); return k.mesh(f'vlamp{H}')
+POSTS = []          # where lamps stand: trees keep clear of them
 def lamp(col, x, y, a, z=None, e=COBRA, H=7.4):
     """Street lamp with its arm in direction a and a real light."""
-    z = height(x, y) if z is None else z; M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z'); inst(col, shared(('vlamp', H), lambda: lampgeo(H)), M); l = light(col, M @ Vector((1.7, 0, H - .06)), e * (H / 7.4) ** 2, .2, AMB, 'SPOT'); l.data.spot_size = math.radians(148); l.data.spot_blend = .9; return l
+    POSTS.append((x + .85 * math.cos(a), y + .85 * math.sin(a))); z = height(x, y) if z is None else z; M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, 'Z'); inst(col, shared(('vlamp', H), lambda: lampgeo(H)), M); l = light(col, M @ Vector((1.7, 0, H - .06)), e * (H / 7.4) ** 2, .2, AMB, 'SPOT'); l.data.spot_size = math.radians(148); l.data.spot_blend = .9; return l
 def lamps(col):
     """terrain.py's lamp posts inside RECT, pushed clear of roofs, cars and water; more by the rodeo ground and in the car parks."""
     n = 0; a_, dv, L, ac, _, hw = deck(); T = cKDTree(np.array([c[:2] for c in carspots()])); P = [(d, s, math.atan2(ns, nd)) for s, d, ns, nd in te.lamps() if RECT[0] < d < RECT[1] and RECT[2] < s < RECT[3] and not (840 < s < 860 and d > 380) and not (950 < s < 970 and d > 320)]
@@ -411,13 +412,17 @@ def roofmat():
     """Snow on a flat roof: soft swells and hollows round the parapet; the ribs the wind draws on open ground look like corrugated iron up here."""
     def f(N):
         g = N.n('NewGeometry').outputs['Position']; turn = N.n('Mapping', Vector=g, Rotation=(0, 0, .7), Scale=(.6, 1., 1.)).outputs[0]; swell, lump = N.noise(.32, 4, .55, turn), N.noise(1.5, 5, .6, g); near = N.step(N.n('CameraData').outputs['View Distance'], 110, 30)
-        b0 = N.n('Bump', Strength=.8, Distance=1., Height=N.m('ADD', N.m('MULTIPLY', swell, .42), N.m('MULTIPLY', lump, .05))); b = N.n('Bump', Strength=N.m('MULTIPLY', near, .5), Distance=.03, Height=N.noise(9, 4, .65, g), Normal=b0.outputs[0]).outputs[0]
+        b0 = N.n('Bump', Strength=.8, Distance=1., Height=N.m('ADD', N.m('MULTIPLY', swell, .30), N.m('MULTIPLY', lump, .03))); b = N.n('Bump', Strength=N.m('MULTIPLY', near, .5), Distance=.03, Height=N.noise(9, 4, .65, g), Normal=b0.outputs[0]).outputs[0]
         base = N.mix(N.step(swell, .36, .64), (.77, .825, .925, 1), (.89, .925, .98, 1)); glow_ = N.n('VectorMath', {'operation': 'DOT_PRODUCT'}, i0=b, i1=(-.60, -.80, 0.)).outputs['Value']; rel = N.n('MapRange', i0=glow_, i1=-.32, i2=.18, i3=.62, i4=1.21).outputs[0]; base = N.mix(1., base, N.n('CombineColor', i0=rel, i1=N.m('POWER', rel, .92), i2=N.m('POWER', rel, .72)).outputs[0], 'MULTIPLY')
         N.out(te.cheap(N, te.haze(N, principled(N, Base_Color=base, Roughness=.62, Normal=b, Specular_IOR_Level=.35, Sheen_Weight=.08))))
     return te.nosample(mat('valleyroof', f))
-def flatroof(col, q, z, seed=0):
-    """Snow on a flat roof: a drifted sheet cut to the outline."""
-    a, b = q.min(0), q.max(0); g = np.stack(np.meshgrid(np.arange(a[0], b[0], .7), np.arange(a[1], b[1], .7)), -1).reshape(-1, 2); rim = te.resample(np.r_[q, q[:1]], .7)[0][:-1]; c = q.mean(0); T = cKDTree(rim); g = g[te.inside(q, g[:, 0], g[:, 1])]; g = g[T.query(g)[0] > .45]; p = np.r_[rim, g]; t = Delaunay(p + np.random.default_rng(1).normal(0, 1e-4, p.shape)).simplices; m = p[t].mean(1); t = t[te.inside(q, m[:, 0], m[:, 1])]; e = T.query(p)[0]; h = z + .30 * sm(e, -.1, .6) + .10 * pn(p[:, 0], p[:, 1], .16, seed) + .05 * pn(p[:, 0], p[:, 1], .6, seed + 1) + .22 * np.exp(-e / 1.2) * (e > .1); P = np.c_[p, h]; f = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])[:, 2] < 0; t[f] = t[f][:, ::-1]; te.mesh(col, 'flatroof', P, [t], [roofmat()], smooth=True)
+def flatroof(col, q, z, seed=0, things=()):
+    """Snow on a flat roof: a drifted sheet cut to the outline, lowest in the open, banked against the parapet, with a tail behind and a hollow before everything that stands there (x, y, half width)."""
+    a, b = q.min(0), q.max(0); g = np.stack(np.meshgrid(np.arange(a[0], b[0], .45), np.arange(a[1], b[1], .45)), -1).reshape(-1, 2); rim = te.resample(np.r_[q, q[:1]], .45)[0][:-1]; T = cKDTree(rim); g = g[te.inside(q, g[:, 0], g[:, 1])]; t = np.roll(rim, -1, 0) - np.roll(rim, 1, 0); t /= np.linalg.norm(t, axis=1)[:, None]; n = np.c_[-t[:, 1], t[:, 0]]; n *= 1 if te.inside(q, *(rim + n * .1).T).mean() > .5 else -1; rows = [r_[T.query(r_)[0] > k * .93] for k in (.12, .3, .55, .9) for r_ in (rim + n * k,)]; g = g[T.query(g)[0] > 1.2]; p = np.r_[(rim, *rows, g)]      # rows along the edge, so that it does not fray
+    t = Delaunay(p + np.random.default_rng(1).normal(0, 1e-4, p.shape)).simplices; m = p[t].mean(1); t = t[te.inside(q, m[:, 0], m[:, 1])]; e, near = T.query(p); w = np.array(WIND) / np.hypot(*WIND); u, v = p @ w, p @ np.array((-w[1], w[0])); out = (rim[near] - p) / np.maximum(e, .2)[:, None] @ w
+    a_ = pn(u * .55, v, .11, seed); h = .12 + .30 * np.maximum(0, 1 - 2.4 * np.abs(a_)) ** 1.6 + .20 * pn(u, v * .6, .16, seed + 1) + .02 * pn(p[:, 0], p[:, 1], 1.1, seed + 2) + (.24 + .12 * np.abs(out)) * np.exp(-(e / (1.3 + .8 * np.maximum(-out, 0))) ** 1.3) * (1 + .35 * pn(p[:, 0], p[:, 1], .22, seed + 3))
+    for x, y, rad in things: l, k = (p[:, 0] - x) * w[0] + (p[:, 1] - y) * w[1], (p[:, 1] - y) * w[0] - (p[:, 0] - x) * w[1]; g_ = np.exp(-(k / (rad * (.9 + .10 * np.maximum(l, 0)))) ** 2); h += .30 * g_ * np.where(l > 0, np.exp(-np.maximum(l - rad, 0) / (1.2 + 1.2 * rad)), 0) * np.clip(l / rad, 0, 1) - .09 * g_ * np.exp(-((l + rad * 1.4) / .6) ** 2)
+    h = z + np.clip(h, .02, .60) * (.4 + .6 * sm(e, 0, .55)); P = np.c_[p, h]; f = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])[:, 2] < 0; t[f] = t[f][:, ::-1]; te.mesh(col, 'flatroof', P, [t], [roofmat()], smooth=True)
 def block(col, i, q, h, wall, trim, seed, shops=(), balcony=False, lights=None, on=.5, base=None):
     """A flat-roofed town building on its real outline: storeys of windows, parapet, plant and drifts on the roof. shops: sides (E, W, N, S) with glass at street level."""
     A = .5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]); q = q if A > 0 else q[::-1]; gz = te.H(q[:, 1], q[:, 0]); z = float(np.median(gz)) + .15; R = random.Random(seed); facade.R.seed(seed); fl = max(1, round(h / 3.3)); fh = (h - .6) / fl; b = None; F_ = []
@@ -438,12 +443,12 @@ def block(col, i, q, h, wall, trim, seed, shops=(), balcony=False, lights=None, 
         if fl > 1: f.box(0, L, -.02, .06, fh - .12, fh + .06, trim, 0)
         if shops and side in shops: f.box(.2, L - .2, 0, 1.25, 2.9, 3.0, trim, 0); snow_slab(col, f.T(L / 2, .66, 3.0), L - .4, 1.3, .3, .14, L, .03); l = light(col, f.P(L / 2, 1.4, 2.7), 14 * L, L * .8, (1, .66, .36), sy=.3); l.visible_camera = False
         if lights and (side in shops or not shops): bulbs(col, [f.P(e, .1, h - .1) for e in np.arange(.2, L, .5)], lights, .04)
-    [f.done() for f in F_]; r = q.mean(0) + (q - q.mean(0)) * (1 - .30 / np.maximum(np.linalg.norm(q - q.mean(0), axis=1), 1))[:, None]; flatroof(col, r, z + h - .22, seed); b = Build(col, 'plant'); gm = plain((.30, .31, .32), .55, .4); c = q.mean(0)
+    [f.done() for f in F_]; r = q.mean(0) + (q - q.mean(0)) * (1 - .30 / np.maximum(np.linalg.norm(q - q.mean(0), axis=1), 1))[:, None]; things = []; b = Build(col, 'plant'); gm = plain((.30, .31, .32), .55, .4); c = q.mean(0)
     for j in range(max(3, int(abs(A) / 70))):
         p = np.array([R.uniform(*sorted((q[:, k].min(), q[:, k].max()))) for k in (0, 1)])
         if not te.inside(q, p[:1], p[1:])[0] or np.hypot(*(te.resample(np.r_[q, q[:1]], 1.)[0] - p).T).min() < 2.6: continue
-        w, d, hh = R.uniform(1.2, 2.6), R.uniform(1., 1.8), R.uniform(.9, 1.5); b.M = Matrix.Translation((*p, z + h - .1)) @ Matrix.Rotation(math.atan2(*(q[1] - q[0])[::-1]), 4, 'Z'); b.box(-w / 2, w / 2, -d / 2, d / 2, 0, hh, gm, .02); snow_slab(col, b.M @ TRS(0, 0, hh), w, d, .3, .14, j); b.box(w / 2 + .6, w / 2 + .85, -.12, .12, 0, 1.0, gm, .01)
-    b.finish()
+        w, d, hh = R.uniform(1.2, 2.6), R.uniform(1., 1.8), R.uniform(.9, 1.5); b.M = Matrix.Translation((*p, z + h - .1)) @ Matrix.Rotation(math.atan2(*(q[1] - q[0])[::-1]), 4, 'Z'); b.box(-w / 2, w / 2, -d / 2, d / 2, -.2, hh, gm, .02); snow_slab(col, b.M @ TRS(0, 0, hh), w, d, .3, .14, j); b.box(w / 2 + .6, w / 2 + .85, -.12, .12, -.2, 1.0, gm, .01); things.append((*p, (w + d) / 4))
+    b.finish(); flatroof(col, r, z + h - .22, seed, things)
 def footing(col, q, z, rect=False):
     """Buildings on the river bank stand on a stone foot that follows the ground down: walls alone would hang in the air there. z: a height inside the wall."""
     if rect: P, X, Y, w, l, _ = te.rect(q); P, X, Y = (np.asarray(a, float) for a in (P, X, Y)); q = np.array([P, P + X * w, P + X * w + Y * l, P + Y * l])
@@ -570,7 +575,7 @@ def trees(col, only=None):
     def ok(x, y, rad, top, gap):
         if not (RECT[0] + 1 < x < RECT[1] - 1 and RECT[2] + 1 < y < RECT[3] - 1) or at('road', [x], [y])[0] < .9 or at('house', [x], [y])[0] < rad * .55 + .8 or at('path', [x], [y])[0] < .8 or at('nord', [x], [y])[0] < .8 or at('cat', [x], [y])[0] < .8 or at('riv', [x], [y])[0] < .7 or at('arena', [x], [y])[0] < 1.5: return False
         if _rt().query((x, y))[0] < 3.4 or (abs((x - a_[0]) * ac[0] + (y - a_[1]) * ac[1]) < hw + rad * .6 + 1 and -14 < (x - a_[0]) * dv[0] + (y - a_[1]) * dv[1] < L + 14): return False
-        if any(math.hypot(x - p[0], y - p[1]) < gap + p[2] * .5 for p in got): return False
+        if any(math.hypot(x - p[0], y - p[1]) < gap + p[2] * .5 for p in got) or any(math.hypot(x - p[0], y - p[1]) < rad + 1 for p in POSTS): return False
         z = float(te.H(y, x)); d = np.hypot(C[:, 0] - x, C[:, 1] - y); return not ((d < rad + 5) & (C[:, 2] < z + top + 5)).any()
     p, w, z = te.yampa(); m = (p[:, 0] > RECT[2]) & (p[:, 0] < RECT[3]); p, w = p[m], w[m]; v = np.gradient(p, axis=0); v /= np.hypot(*v.T)[:, None]; W_ = []
     for _ in range(1500): i = g.integers(0, len(p)); o = w[i] + 1.5 + 15 * g.random() ** 1.5; q = p[i] + np.array([-v[i, 1], v[i, 0]]) * o * g.choice((-1, 1)); W_.append((q[1], q[0], g.choice(('cotton', 'spruce', 'aspen', 'willow'), p=(.42, .13, .08, .37)), pn(q[0], q[1] * .5, .03, 3) + .22))

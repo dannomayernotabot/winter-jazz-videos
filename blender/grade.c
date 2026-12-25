@@ -85,7 +85,9 @@ void finish(int W, int H, float *img, const float *dist, int n, const float *fl,
     w = soft(W, H, img, H / 14.);
     for (int y = 0; y < H; y++) {
         row(&w, W, y, r, t); float *c = img + P3(y), *h = hot + P3(y); const float *f = add + (size_t)y * W;
-        for (int x = 0; x < W; x++) { float k = f[x]; for (int q = 0; q < 3; q++) c[3 * x + q] = c[3 * x + q] * (1 - k) + (r[3 * x + q] * 1.25f + SNOW[q]) * k; float a = MIN(c[3 * x], 30), b = MIN(c[3 * x + 1], 30), d = MIN(c[3 * x + 2], 30), m = MAX(a, b); m = (MAX(m, d) - .8f) / 1.2f; m = CL(m, 0, 1); h[3 * x] = a * m; h[3 * x + 1] = b * m; h[3 * x + 2] = d * m; }
+        for (int x = 0; x < W; x++) { float k = f[x]; for (int q = 0; q < 3; q++) c[3 * x + q] = c[3 * x + q] * (1 - k) + (r[3 * x + q] * 1.25f + SNOW[q]) * k; float a = MIN(c[3 * x], 30), b = MIN(c[3 * x + 1], 30), d = MIN(c[3 * x + 2], 30), m = MAX(a, b); m = (MAX(m, d) - .8f) / 1.2f; m = CL(m, 0, 1);
+            if (b > 4 && b > d) { float g = CL(b / MAX(a, .01f) * .5f - 1, 0, 1); m *= 1 - g + g * 4 / b; }      // a green traffic light dyed half the sky and went out with a blink when it left the picture: it glows as if a fifth as bright
+            h[3 * x] = a * m; h[3 * x + 1] = b * m; h[3 * x + 2] = d * m; }
     }
     drop(&w); static const double SZ[4] = {.0025, .008, .025, .07}; static const float WT[4] = {.16f, .10f, .065f, .04f}; Soft g[4]; for (int i = 0; i < 4; i++) g[i] = soft(W, H, hot, H * SZ[i]);
     for (int y = 0; y < H; y++) {
