@@ -144,22 +144,28 @@ def stance(foot):
         out += least_squares(f, np.zeros(4)).x.tolist()
     return out
 def ground(A, z):
-    """Folds every leg whose hoof would be under the snow with the body at height z (happens between two gaits) until it stands on it. Returns the height of the lowest hoof."""
+    """Lifts every hoof that would be under the snow with the body at height z (happens between two gaits) straight up until it stands on it; its place along the road stays, so it cannot jump. Returns the height of the lowest hoof."""
     low = 9.
+    def foot(q, g):
+        c = 0.; y = 0.; h = BONES[g[0]][0][2] - .02 + z
+        for b, a in zip(g, q): (_, y0, z0), (_, y1, z1), _p = BONES[b]; c += a; y += (y1 - y0) * math.cos(c) - (z1 - z0) * math.sin(c); h += (y1 - y0) * math.sin(c) + (z1 - z0) * math.cos(c)
+        return np.array([y, h])
     for g in (LEGS[:4], LEGS[4:8], LEGS[8:12], LEGS[12:]):
-        for _ in range(4):
-            c = 0.; y = 0.; h = BONES[g[0]][0][2] - .02 + z; at = []
-            for b in g: (_, y0, z0), (_, y1, z1), _p = BONES[b]; at.append(y); c += A[b]; y += (y1 - y0) * math.cos(c) - (z1 - z0) * math.sin(c); h += (y1 - y0) * math.sin(c) + (z1 - z0) * math.cos(c)
-            if h > -.001: break
-            J = [y - v for v in at]; k = h / (sum(v * v for v in J[1:]) + .002)       # turning about a joint lifts the hoof by its distance ahead of that joint; the hip or shoulder keeps its swing
-            for b, v in zip(g[1:], J[1:]): A[b] -= max(-.25, min(.25, k * v))
-        low = min(low, h)
+        q = np.array([A[b] for b in g]); p = foot(q, g)
+        if p[1] < 0:
+            goal = np.array([p[0], 0.]); W = np.diag([1, 1, 1, .3])
+            for _ in range(12):
+                e = goal - p
+                if abs(e).max() < 5e-4: break
+                K = np.array([(foot(q + d, g) - p) * 1e4 for d in np.eye(4) * 1e-4]).T; q = q + np.clip(W @ K.T @ np.linalg.solve(K @ W @ K.T + 2e-4 * np.eye(2), e), -.25, .25); p = foot(q, g)
+            A.update(zip(g, q.tolist()))
+        low = min(low, float(p[1]))
     return low
 def set_pose(arm, ph, amp=1.0, nod=(0, 0)):
     """ph: trot phase, amp: 0 standing .. 1 trotting, nod: extra neck and head angle. A standing animal keeps its own stance, shifts its weight, turns its head and
     flicks an ear, all as a function of nod: when nod repeats, everything repeats.
     film.gait jumps by up to .14 when the sleigh starts and stops, so nothing moves below that; then the animal falls into a walk, and into a trot at about 1.7 m/s."""
-    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .32, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
+    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .20, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
     if g is not None and w > 0:
         for b, a in zip(LEGS, g): A[b] += a * (1 - go)
         n, h, look, turn = arm['hold']; A['neck'] += n * w; A['head'] += h * w; side = .017 * s * w; yaw = (look + turn * s) * w; fl = lambda c: math.exp(-((nod[1] - c) / .0035) ** 2); ear['earL'] += w * (.10 * s + .55 * fl(.022)); ear['earR'] -= w * (.10 * u + .55 * fl(-.017))

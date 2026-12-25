@@ -205,7 +205,7 @@ def snowfield():
         for k, (wd, lam, am) in enumerate(((3.6, 21., .95), (5.3, 34., 1.7), (2.9, 14., .55), (8.3, 60., 2.6))):
             q = N.m('ADD', N.m('DIVIDE', ac, wd), k * .37); fl = N.m('FLOOR', q); r = N.n('TexWhiteNoise', {'noise_dimensions': '2D'}, Vector=N.n('CombineXYZ', X=fl, Y=k * 7.3)).outputs[0]; r2 = N.n('TexWhiteNoise', {'noise_dimensions': '2D'}, Vector=N.n('CombineXYZ', X=fl, Y=k * 7.3 + 91.)).outputs[0]; path = add(mul(N.m('SUBTRACT', r2, .5), .8), mul(N.m('SINE', add(mul(al, 2 * PI / lam), mul(r, 40.), mul(N.noise(.012, 0, .5, g), 9.))), am)); x = mul(N.m('SUBTRACT', N.m('SUBTRACT', q, fl), .5), wd)
             e = N.m('ABSOLUTE', N.m('SUBTRACT', x, path)); ln = N.step(N.m('ABSOLUTE', N.m('SUBTRACT', e, .17)), .13, .04); ln = mul(ln, N.step(r, .38, .5), N.step(N.noise(.035, 2, .5, N.n('VectorMath', {'operation': 'ADD'}, i0=g, i1=(k * 57., 0, 0)).outputs[0]), .4, .52)); trk = ln if trk is None else N.m('MAXIMUM', trk, ln)
-        tk = A('tk'); trk = mul(trk, tk, mid); wild = N.m('SUBTRACT', 1, gr); ht = add(mul(cord, tk), mul(seam, tk, .05), mul(trk, -.07), mul(N.noise(.35, 4, .5, g), wild, .55, N.step(dist, 1500, 300)), mul(N.noise(5, 4, .6, g), .03, close)); bmp = N.n('Bump', Strength=.9, Distance=1., Height=ht)
+        tk = A('tk'); trk = mul(trk, tk, mid, A('sk')); wild = N.m('SUBTRACT', 1, gr); ht = add(mul(cord, tk), mul(seam, tk, .05), mul(trk, -.07), mul(N.noise(.35, 4, .5, g), wild, .55, N.step(dist, 1500, 300)), mul(N.noise(5, 4, .6, g), .03, close)); bmp = N.n('Bump', Strength=.9, Distance=1., Height=ht)
         rd = N.m('MULTIPLY', t.outputs[0], N.step(N.noise(.9, 5, .6, g), .22, .5)); rd = N.step(rd, .18, .75); base = N.mix(N.step(N.noise(.012, 5, .6, g), .3, .7), (.80, .85, .93, 1), (.87, .905, .965, 1)); base = N.mix(mul(N.m('MAXIMUM', trk, mul(seam, tk, .7)), .5), base, (.60, .67, .82, 1)); base = N.mix(mul(rd, .66), base, N.mix(N.noise(3, 4, .6, g), (.17, .175, .19, 1), (.50, .52, .57, 1)))
         b = principled(N, Base_Color=base, Roughness=.6, Normal=bmp, Specular_IOR_Level=.35, Sheen_Weight=.1); em = N.n('Emission', Color=N.mix(1., base, (*WARM, 1), 'MULTIPLY'), Strength=mul(t.outputs[1], 3 * .62)); N.out(cheap(N, haze(N, N.n('AddShader', i0=b, i1=em))))
     return nosample(mat('snowfield', f))
@@ -273,18 +273,21 @@ def scatter(col, name, kind, P, h, base, seed=0):
 def jitter(s0, s1, d0, d1, step, seed): R = np.random.default_rng(seed); S, D = np.meshgrid(np.arange(s0, s1, step), np.arange(d0, d1, step), indexing='ij'); return S.ravel() + R.uniform(-.5, .5, S.size) * step, D.ravel() + R.uniform(-.5, .5, S.size) * step, R
 
 # ---- the hill -----------------------------------------------------------------------------------------------------
+LANDING = [(617, 728), (605.5, 768), (601, 792), (602, 808), (607, 820), (621, 838), (634, 852)]      # the end of the route in journey.W, as (s, d), and a little beyond
 def gattr(S, D):
     g, a, l = groom(S, D); j = np.zeros(S.shape, bool)      # no corduroy or tracks across the seams where one run's coordinates meet another's
     for q in (a, l):
         for ax in (0, 1): e = np.abs(np.diff(q, axis=ax)) > 9; j |= np.pad(e, [(0, int(k == ax)) for k in (0, 1)]) | np.pad(e, [(int(k == ax), 0) for k in (0, 1)])
-    return dict(gr=g, ac=a, al=l, tk=g * (1 - np.clip(gaussian_filter(maximum_filter(j, 3).astype(float), .7) * 1.6, 0, 1)))
+    P = resample(np.array(LANDING, float), 1.)[0]; r = cKDTree(P).query(np.stack([S, D], -1))[0]      # no ski tracks where the sleigh lands: one pair ran on ahead of the team and looked like its own trail
+    return dict(sk=ss(r, 7., 13.), gr=g, ac=a, al=l, tk=g * (1 - np.clip(gaussian_filter(maximum_filter(j, 3).astype(float), .7) * 1.6, 0, 1)))
 def hill(col):
     d = np.unique(np.r_[60, 66, 73, 74.1, np.arange(77, 108, 3), np.arange(108, 204, 1.5), np.arange(204, 1150.1, 2.5), 1150]); return sheet(col, 'hill', np.arange(100, 1250.1, 2.5), d, snowfield(), attrs=gattr)
 def clear(s, d):
     P = np.r_[np.array([p[:2] for p in poles()]), resample(LIFT, 4)[0], resample(POMA, 4)[0], *[resample(c, 4)[0] for c in CARPETS]]; I = np.concatenate([resample([e[4], e[0][0]], 3)[0] for e in jump_specs()]); return (groom(s, d)[0] < .15) & (cKDTree(I).query(np.stack([s, d], -1))[0] > 13) & (at(rasters()[2], s, d) < .3) & (cKDTree(P).query(np.stack([s, d], -1))[0] > 8)
 def forest(col):
     """Conifers where the satellite sees them, thin aspens at the edges, cottonwoods along the Yampa."""
-    s, d, R = jitter(S0 + 20, S1 - 20, 215, D1 - 5, 3.6, 1); w = map_coordinates(woods(), [(s - S0) / HS, (d - D0) / HS], order=1); k = (R.random(len(s)) < w * .95) & clear(s, d); s, d, w = s[k], d[k], w[k]; h = (8 + 9 * R.random(len(s)) ** 1.2) * (.72 + .4 * w); scatter(col, 'fir', 'spruce', np.c_[d, s, H(s, d) - .1], h, 14.); n = len(s)
+    s, d, R = jitter(S0 + 20, S1 - 20, 215, D1 - 5, 3.6, 1); w = map_coordinates(woods(), [(s - S0) / HS, (d - D0) / HS], order=1); k = (R.random(len(s)) < w * .95) & clear(s, d); s, d, w = s[k], d[k], w[k]; h = (8 + 9 * R.random(len(s)) ** 1.2) * (.72 + .4 * w); h[np.hypot(s - 593.8, d - 788.6) < 1.5] = .01      # this one stood 7 m from the camera at 228 s and showed its coarse sheets; kept as a buried twig, so that all others stay as they are
+    scatter(col, 'fir', 'spruce', np.c_[d, s, H(s, d) - .1], h, 14.); n = len(s)
     s, d, R = jitter(S0 + 20, S1 - 20, 215, D1 - 5, 7., 2); w = map_coordinates(gaussian_filter(woods(), 6), [(s - S0) / HS, (d - D0) / HS], order=1); k = (R.random(len(s)) < .5 * ss(w, .03, .2) * ss(w, .7, .3)) & clear(s, d); s, d = s[k], d[k]; scatter(col, 'asp', 'aspen', np.c_[d, s, H(s, d) - .1], R.uniform(6, 12, len(s)), 12., 3); n += len(s)
     p = yampa()[0]; i = R.integers(3, len(p) - 3, 3000); v = p[i + 2] - p[i - 2]; v /= np.hypot(*v.T)[:, None]; o = yampa()[1][i] + 3.5 + 13 * R.random(len(i)) ** 1.6; q = p[i] + np.c_[-v[:, 1], v[:, 0]] * (o * R.choice([-1, 1], len(i)))[:, None]; k = clear(q[:, 0], q[:, 1]) & (rivdist(q[:, 0], q[:, 1])[0] > 2.5) & (np.sin(q[:, 0] / 31) + np.sin(q[:, 0] / 12 + 2) > -.9); s, d = q[k].T
     c = R.random(len(s)) < .8; scatter(col, 'cot', 'cotton', np.c_[d, s, H(s, d) - .1][c], R.uniform(6, 15, c.sum()), 13., 4); scatter(col, 'rfir', 'spruce', np.c_[d, s, H(s, d) - .1][~c], R.uniform(5, 11, (~c).sum()), 14., 5); return n + len(s)
@@ -309,7 +312,8 @@ def lights(col, power=1.):
         q, u = resample(ln, 18.); u = u / u[-1]
         for (s, d), x in zip(q, u): spot(s, d, s, d + 4, float(H(s, d)) + 34., w * (.3 + .7 * float(ss(x, 0, .45) * ss(x, 1.05, .75))), 140); n += 1
     for i, (s, d, a, b, real) in enumerate(ps):
-        z = float(H(s, d)); t = z + 14.5; v = np.array([b - d, a - s]); v = v / np.hypot(*v); w = np.array([-v[1], v[0]]); B.beam((d, s, z - 1), (d, s, t), .13, g); B.beam((d - w[0] * 1.5, s - w[1] * 1.5, t - .3), (d + w[0] * 1.5, s + w[1] * 1.5, t - .3), .06, g)
+        z = float(H(s, d)); t = z + (11. if (s, d) == (572, 700) else 14.5);        # this one is lower: its lamps shone over the crest right behind Santa in the resting picture
+        v = np.array([b - d, a - s]); v = v / np.hypot(*v); w = np.array([-v[1], v[0]]); B.beam((d, s, z - 1), (d, s, t), .13, g); B.beam((d - w[0] * 1.5, s - w[1] * 1.5, t - .3), (d + w[0] * 1.5, s + w[1] * 1.5, t - .3), .06, g)
         for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
         if real and i > 16: spot(s + v[1] * .6, d + v[0] * .6, a, b, t + 7., real); n += 1
     B.done(col, 'masts', townmat(), False); return n
