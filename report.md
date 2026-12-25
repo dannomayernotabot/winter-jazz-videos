@@ -145,7 +145,7 @@ Still a guess:
 
 Rows of soft lamps 34 m above the ground, 18 m apart, so that the pools run together. The masts at the jumps are only visible, they do not light. The lit blocks of `d65ab6a` in the lamp heads are kept.
 
-Brightness (0 to 255) in a view from the air: ski face 187 to 190; landings HS127 185 to 195, HS100 186, HS75 185, small ones 177; outrun 175; between the landings 138; forest edge 123. The HS127 row was then lowered by 9 % to keep it under the ski face. That last step was not measured again.
+Brightness (0 to 255) in a view from the air: ski face 187 to 190; landings HS127 185 to 195, HS100 186, HS75 185, small ones 177; outrun 175; between the landings 138; forest edge 123. The HS127 row was then lowered by 9 % to keep it under the ski face. Measured again at 190 s (ce6968c, finished colours): HS127 169, ski face 175 to 178, HS100 161, HS75 172, small ones 157.
 
 ## Checks, on a new full film scene for 180 to 262 s
 
@@ -184,3 +184,11 @@ Not usable from here:
 - refused by this environment's network settings: en.wikipedia.org, api.openverse.org, www.loc.gov
 - name not resolved, so probably also not allowed: sswsc.org, www.waymarking.com, unofficialnetworks.com, sah-archipedia.org, skisprungschanzen.com, piste-maps.co.uk, cpr.org, www.denvergazette.com
 - npgallery.nps.gov answers, but the one record opened was another building; Flickr was not tried
+
+## The lift in make_film.py
+
+Joined into the integration branch: stages slope (the hill with its lift, 32 s, once) and chairs (one layer per picture that shows some, 42 to 66 s and 164 s to the end; the resting minute serves every round).
+- a black card with openings only where chairs are saves the camera rays into the forest: 5.3 h instead of 10.6 h for all layers at 1920x1080 (interpolated from 91 timed pictures, lift_times_1080p.txt), coverage unchanged pixel for pixel
+- self-test: kills, again, module, damage, thin, copied and parts passed at 7d06e58 with the lift
+- made by make_film.py itself at ce6968c: make_film_190s.png, make_film_rest_5s.mp4 (1920x1080, 5 s)
+- chairs cast no shadow on the snow in these pictures
