@@ -5,3 +5,4 @@ for p in sorted(glob.glob(sys.argv[1] + '/layers/*_shadow.exr')):
     except Exception as e: print(p, e); continue
     c = g['Combined']; a = c[..., 3].clip(0, 1); f = c[..., :3].mean(-1) + 1 - a; m, n = min(len(q), len(f)), min(q.shape[1], f.shape[1]); far = ~grow(q[:m, :n] > .05, iterations=10); f = f[:m, :n]; dark, bright = int(((f < .1) & far).sum()), int(((f > 1.6) & far).sum())
     if dark > 60 or bright > 400: print(re.search(r'f(\d+)\.', p)[1], 'dark', dark, 'bright', bright)
+print(len(glob.glob(sys.argv[1] + '/layers/*_shadow.exr')), 'shadow pictures looked at, of', len(glob.glob(sys.argv[1] + '/layers/*_hero.exr')), 'sleigh pictures')
