@@ -31,6 +31,13 @@ DEFAULTS = dict(
 STREETS = ((503, 517, 640, 652),          # climbing away from the first street: a dark speck on the open snow beside a tree
            (1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
+SMOKE = (975, 986), (1148, 1196), (1221, 1243)      # frames in which the smoke of a near chimney vanished in one frame, because life.smoke leaves out a chimney that is itself out of the picture (near_smoke)
+# where the change from one light capture to the next showed as a jump of the reflections in the red lacquer: (first frame with the new surroundings, frames of slow change before it, and from it on), herolayer.crossfade
+FADES = ()      # none any more: the jumps came from invented snow, see TRUE
+# frames of this route whose sleigh is rendered among measured ground only (herolayer.true_ground): high over a steep slope a light capture saw less than half of the snow patch, and the level sheet that filled the rest
+# swept over the red lacquer when the sleigh climbed past its height: (first, first no longer). Begin and end where both ways look the same
+TRUE = ((4854, 5497),)      # ranges; more can be added
+SPIKES = (5399, 5408, 5409, 5415, 5419, 5420, 5427, 5441, 5442, 5443, 5445, 5447, 5450, 5454, 5456, 5457, 5464, 5471, 5475, 5483, 5490, 5494, 5495)      # frames whose snow for the shadow has a spike (see herolayer.sound), found with find_spikes.py on the finished light
 CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
@@ -262,11 +269,11 @@ class Film:
         for f in map(int, s.cf):
             n = s.home(f); raw = Item(st, 'light0', f'c{f:05d}', [tools['cap'], cfg['light_size'], cfg['light_spp'], rd(R.pose[f + 1], 4), tools['pose'][int(crest[f])]], [s.towns[n]], now=rd(way_end[f]), frame=f, tool=h(tools['cap'], cfg['light_size'], cfg['light_spp']), size=cfg['light_size'], spp=cfg['light_spp']); s.towns[n].caps.append(raw); s.light[f] = Item(st, 'light', f'c{f:05d}', [tools['bake']], [raw], raw=lambda raw=raw: raw.base); s.light[f].raw = raw
         # --- the sleigh, the frames
-        s.layers, s.frames = [], []; steep = s.steep(); even = C.part('herolayer', ['even']) if steep else None; town = s.streets(); street = C.part('herolayer', ['street']) if town else None
+        s.layers, s.frames = [], []; steep = s.steep(); even = C.part('herolayer', ['even']) if steep else None; town = s.streets(); sound = C.part('herolayer', ['sound']); true = C.part('herolayer', ['true_ground']); truly = lambda f: any(q <= f < v for q, v in TRUE); street = C.part('herolayer', ['street']) if town else None
         for f in range(R.N):
             i = int(np.searchsorted(s.cf, f, 'right')) - 1; a = int(s.cf[i]); b = int(s.cf[i + 1]) if i + 1 < len(s.cf) else None; mix = 0. if b is None else float((W[f] - W[a]) / max(W[b] - W[a], 1e-6))
             if mix < 1e-6: b = None
-            A, B = s.light[a], s.light.get(b); s.layers.append(Item(st, 'layers', f'f{f:05d}', [tools['layer'], tools['pose'][int(crest[f])], rd(R._c[f:f + 3]), rd(R.pose[f:f + 3]), f, rd(R.J.LOOP), rd(mix), s.W, s.H, cfg['layer_spp']] + [['even', even, steep.get(f)]] * (f in steep) + [['street', street, town.get(f)]] * (f in town and f not in steep), [s.hero, A, B, s.crest if crest[f] else None], crest=lambda f=f: s.crest.base + '.npz' if crest[f] else None, frame=f, a=lambda A=A: A.base, b=lambda B=B: B and B.base, mix=mix, W=s.W, H=s.H, spp=cfg['layer_spp'], even=steep.get(f), street=None if f in steep else town.get(f)))
+            A, B = s.light[a], s.light.get(b); s.layers.append(Item(st, 'layers', f'f{f:05d}', [tools['layer'], tools['pose'][int(crest[f])], rd(R._c[f:f + 3]), rd(R.pose[f:f + 3]), f, rd(R.J.LOOP), rd(mix), s.W, s.H, cfg['layer_spp']] + [['even', even, steep.get(f)]] * (f in steep) + [['street', street, town.get(f)]] * (f in town and f not in steep) + [['sound', sound]] * (f in SPIKES) + [['true', true]] * truly(f) + [['fade', C.part('herolayer', ['crossfade']), s.fade(f, mix)]] * (b is not None and s.fade(f, mix) > 0), [s.hero, A, B, s.crest if crest[f] else None], crest=lambda f=f: s.crest.base + '.npz' if crest[f] else None, frame=f, a=lambda A=A: A.base, b=lambda B=B: B and B.base, mix=mix, W=s.W, H=s.H, spp=cfg['layer_spp'], even=steep.get(f), sound=f in SPIKES, true=truly(f), street=None if f in steep else town.get(f), fade=s.fade(f, mix) if b is not None else 0.))
         loops = max(1, round((cfg['every'] * FPS - R.R) / R.L)); s.cyc = cyc = max(1, min(int(cfg['cycle']), loops))      # the still town and the sleigh of the first resting loop serve all the others
         for f in range(R.N + (cyc - 1) * R.L):
             real, f = f, f if f < R.N else R.R + (f - R.R) % R.L; sc, up = [], []
@@ -274,7 +281,7 @@ class Film:
                 m = s.between(n, f); ks = [s.keys[n, k] for k, _ in m]; up += [q for k in ks for q in k]; sc.append(dict(keys=ks, u=[v for _, v in m], w=w))
             late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay, ch = s.layers[f], s.chairs.get(f)
             par = dict(frame=real, period=60 * cyc, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, lift=lambda ch=ch: ch and ch.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
-            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H] + [s.lift_look] * bool(ch) + [['calm', C.part('herolayer', ['unlined', 'calm'])]] * (CALM[0] <= real < CALM[1]), up + [lay, s.life, ch], calm=CALM[0] <= real < CALM[1], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
+            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H] + [s.lift_look] * bool(ch) + [['calm', C.part('herolayer', ['unlined', 'calm'])]] * (CALM[0] <= real < CALM[1]) + [['smoke', C.text('near_smoke')]] * any(a <= real < b for a, b in SMOKE), up + [lay, s.life, ch], calm=CALM[0] <= real < CALM[1], smoke=any(a <= real < b for a, b in SMOKE), life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
         # --- joins
         s.joins = []
         for n in range(len(s.towns) - 1):
@@ -335,6 +342,11 @@ class Film:
         o = {}
         for q, v in m.items(): o[s.same[K[q]]] = o.get(s.same[K[q]], 0) + float(v)
         o = {k: v for k, v in o.items() if v > 1e-4}; t = sum(o.values()); return sorted(((k, v / t) for k, v in o.items()), key=lambda q: -q[1])
+    def fade(s, f, mix):
+        """Share of the picture with the OTHER capture's surroundings (not those that attach() takes by itself) in frame f, see FADES"""
+        for c, a, b in FADES:
+            if c - a <= f < c + b: w = (f - c + a + .5) / (a + b); w = w * w * (3 - 2 * w); return rd(1 - w if mix >= .5 else w, 4)
+        return 0.
     def streets(s):
         """Frame -> (strength, share of the usual shadow picture) for herolayer.street: stretches of the flight over a street where a capture, looking down from 1.7 m above the sleigh, takes crowns, cars and roofs for snow"""
         import numpy as np; near = s.R.J.near; out = {}
@@ -670,7 +682,7 @@ def do_sleigh(s, job):
             # sleigh and shadow with the same number of samples: Cycles keeps the noise pattern of the render before, so with two numbers the first picture of every turn had other edges than the rest, a flicker every 20 frames
             lay_snow(it['crest']); q = it['frame'] / J.FPS; film.pose(S, q); bpy.context.view_layer.update(); v = herolayer.sideways(S, root)
             if v: herolayer.keyed(S, lambda x: film.pose(S, x), q)
-            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); ev and (herolayer.even if it.get('even') else herolayer.street)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1]); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
+            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); near = it['b'] if it['b'] and it['mix'] >= .5 else it['a']; true = it.get('true') and herolayer.true_ground(S, root, p, near, it['W'], it['H'], it['spp'], vectors=v); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); how = herolayer.even if it.get('even') else herolayer.street; ev and (herolayer.sound if it.get('sound') else how)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1], **(dict(how=how) if it.get('sound') else {})); it.get('fade') and herolayer.crossfade(S, root, p, it['a'], it['b'], it['mix'], it['fade'], it['W'], it['H'], it['spp'], vectors=v, bare=bool(ev)); true and os.replace(p + '_true_hero.exr', p + '_hero.exr'); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
         last = time.time() - t; n += 1
 def tiny(im):
     """18 x 32 brightness values of a picture, for finding jumps between frames"""
@@ -698,9 +710,21 @@ def picture(it, out):
     rgb, z, mist = _plate['p']; rgb, e = with_lift(it, rgb, z); o, d = herolayer.lay(rgb, e, it['layer']); F = cam['lens'] / 36 * W; ray = np.sqrt(1 + ((np.arange(W) + .5 - W / 2) / F)[None] ** 2 + ((np.arange(H) + .5 - H / 2) / F)[:, None] ** 2); mist = np.where(d < z, np.minimum(d * ray / 400, 1), mist).astype('f4'); bad = ~np.isfinite(o).all(-1); info['nan'] = int(bad.sum()); o = np.nan_to_num(o, nan=0., posinf=0., neginf=0.)
     if it['life']: os.environ['LIFE_DATA'] = it['life']; import life; o = life.overlay(o.astype('f4'), np.minimum(d, 1e9).astype('f4'), it['frame'] / J.FPS, cam)
     im = grade.finish(o, mist * 400, it['frame'] / J.FPS, J.camera); assert im.shape == (H, W, 3) and im.dtype == np.uint8; Image.fromarray(im).save(out, compress_level=2); im = im.astype('f4'); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < e).mean()), 4), chairs=round(float((e < z).mean()), 5)); return info
+def near_smoke(it):
+    """life.smoke for this frame: with it['smoke'] a chimney nearer than 150 m counts even when it is itself outside the picture, for its smoke may still hang in it. Without changing life.py, which would make every frame of the film again"""
+    if not it['life'] or not it['smoke'] and 'life' not in sys.modules: return
+    os.environ.update(LIFE_PERIOD=str(it['period']), LIFE_DATA=it['life']); import life, numpy as np
+    if not hasattr(life, 'smoke_itself'): life.smoke_itself = life.smoke
+    def smoke(V, *a, **k):
+        pt = V.pt
+        def seen(p): V.pt = pt; x, y, z = pt(p); n = (z > -60) & (z < 150); return np.where(n, V.W / 2, x), np.where(n, V.H / 2, y), np.where(n, np.maximum(z, 31), z)      # only the first question, for the chimneys themselves
+        V.pt = seen
+        try: return life.smoke_itself(V, *a, **k)
+        finally: V.pt = pt
+    life.smoke = smoke if it['smoke'] else life.smoke_itself
 def do_frames(s, job):
     import herolayer
-    for it in job['items']: t = time.time(); p = s.tmp + '/f'; herolayer.calm(it['calm']); i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
+    for it in job['items']: t = time.time(); p = s.tmp + '/f'; herolayer.calm(it['calm']); near_smoke(it); i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
 def do_join(s, job):
     """The same view out of two neighbouring stretches: how much do they differ, as seen in the finished picture. Small patches show grain and lost details (two real joins with 4 samples: 22 at most, with the
     opposite sign at the next join, so grain); patches a tenth of the width show another light or a missing thing (there: 5)"""
