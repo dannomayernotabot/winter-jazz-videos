@@ -16,8 +16,8 @@ def sculpt(name, f, lo, hi, res, m, col=None, smooth=2, axes=None):
     if col: col.objects.link(o)
     return o
 def signed(v, t): return np.einsum('ij,ij->i', v[t[:, 0]], np.cross(v[t[:, 1]], v[t[:, 2]])).sum()
-def hair(o, n, length, m_idx, kids=12, group=None, rough=.02, clump=.2, root=.35, comb=(0, -.6, -.35), rnd=.25, seed=1, name='fur', curl=None, dens=None):
-    ps = o.modifiers.new(name, 'PARTICLE_SYSTEM').particle_system; s = ps.settings; ps.seed = seed; s.type = 'HAIR'; s.count = n; s.hair_length = length; s.hair_step = 4; s.render_step = 4; s.display_step = 3; s.use_advanced_hair = True; s.normal_factor = .012; s.object_align_factor = tuple(c * length * .55 for c in comb); s.factor_random = rnd * length * .3
+def hair(o, n, length, m_idx, kids=12, group=None, rough=.02, clump=.2, root=.35, comb=(0, -.6, -.35), rnd=.25, seed=1, name='fur', curl=None, dens=None, lift=1.):
+    ps = o.modifiers.new(name, 'PARTICLE_SYSTEM').particle_system; s = ps.settings; ps.seed = seed; s.type = 'HAIR'; s.count = n; s.hair_length = length; s.hair_step = 4; s.render_step = 4; s.display_step = 3; s.use_advanced_hair = True; s.normal_factor = .012 * lift; s.object_align_factor = tuple(c * length * .55 for c in comb); s.factor_random = rnd * length * .3
     s.child_type = 'INTERPOLATED'; s.rendered_child_count = kids; s.child_percent = 1; s.clump_factor = clump; s.roughness_1 = rough * .5; s.roughness_2 = rough; s.roughness_endpoint = rough; s.root_radius = root; s.tip_radius = .05; s.radius_scale = .0022; s.material = m_idx; s.length_random = .35; s.use_modifier_stack = True
     if curl: s.kink = 'CURL'; s.kink_amplitude = curl; s.kink_frequency = 3
     if group: ps.vertex_group_density = dens or group + 'd'; ps.vertex_group_length = group
@@ -27,9 +27,9 @@ def hairmat(key, color=None, attr=None, rough=.35):
     def f(N):
         hi = N.n('HairInfo'); t = hi.outputs['Intercept']; rn = hi.outputs['Random']; src = (*(color or (1, 1, 1)), 1); snow = None
         if attr: u1, u2 = (N.n('SeparateXYZ', Vector=N.n('Attribute', {'attribute_name': q}).outputs['Vector']) for q in ('cuv1', 'cuv2')); src = N.n('CombineColor', i0=u1.outputs[0], i1=u1.outputs[1], i2=u2.outputs[0]).outputs[0]; snow = u2.outputs[1]
-        k = N.m('MULTIPLY', N.n('MapRange', i0=rn, i1=0, i2=1, i3=.72 if attr else .93, i4=1.22 if attr else 1.05).outputs[0], N.n('MapRange', i0=t, i1=0, i2=1, i3=.80 if attr else .92, i4=1.22 if attr else 1.04).outputs[0]); cc = N.mix(1., src, N.n('CombineColor', i0=k, i1=k, i2=k).outputs[0], 'MULTIPLY')
+        k = N.m('MULTIPLY', N.n('MapRange', i0=rn, i1=0, i2=1, i3=.60 if attr else .93, i4=1.30 if attr else 1.05).outputs[0], N.n('MapRange', i0=t, i1=0, i2=1, i3=.66 if attr else .92, i4=1.25 if attr else 1.04).outputs[0]); cc = N.mix(1., src, N.n('CombineColor', i0=k, i1=k, i2=k).outputs[0], 'MULTIPLY')
         if attr: cc = N.mix(N.m('MULTIPLY', N.m('MULTIPLY', snow, N.step(t, .25, .75)), N.step(N.m('FRACT', N.m('MULTIPLY', rn, 17.3)), .95, .45)), cc, (.88, .91, .96, 1))
-        d = N.n('MixShader', i0=.35, i1=N.n('BsdfDiffuse', Color=cc), i2=N.n('BsdfTranslucent', Color=cc)); N.out(N.n('MixShader', i0=.07, i1=d, i2=N.n('BsdfAnisotropic', Color=(1, .95, .9, 1), Roughness=rough)))       # plain shading: true hair scattering needs dozens of bounces to look white
+        d = N.n('MixShader', i0=.35, i1=N.n('BsdfDiffuse', Color=cc), i2=N.n('BsdfTranslucent', Color=cc)); N.out(N.n('MixShader', i0=.03, i1=d, i2=N.n('BsdfAnisotropic', Color=(1, .95, .9, 1), Roughness=rough)))       # plain shading: true hair scattering needs dozens of bounces to look white
     return mat(key, f)
 def tube(col, pts, rad, m, res=3, cyclic=False, parent=None):
     c = bpy.data.curves.new('tube', 'CURVE'); c.dimensions = '3D'; c.bevel_depth = 1; c.bevel_resolution = res; c.use_fill_caps = True; s = c.splines.new('BEZIER'); s.bezier_points.add(len(pts) - 1); s.use_cyclic_u = cyclic
@@ -268,7 +268,7 @@ def reindeer(col, seed=0, density=1.0, red=False):
     if lk: bpy.context.scene.collection.objects.unlink(arm)
     arm.scale = size; arm['rest'] = stance(FEET[seed % 8]); arm['hold'] = [nk, hd, look, turn]; m = o.modifiers.new('arm', 'ARMATURE'); m.object = arm; o.parent = arm
     # strands are the bulk of the sleigh's memory (1.2 KB each while rendering): the film's layer jobs may use 2.5 GB, so no more of them than this
-    hair(o, int(7600 * density), .125, 2, 9, 'fur', .010, .28, .73, (0, -.62, -.30), seed=seed + 1); hair(o, int(1500 * density), .150, 2, 10, 'mane', .022, .45, .71, (0, -.10, -.95), seed=seed + 31, name='mane', dens='maned')
+    hair(o, int(7600 * density), .125, 2, 9, 'fur', .016, .50, .73, (0, -.50, -.24), seed=seed + 1, lift=2.4); hair(o, int(1500 * density), .150, 2, 10, 'mane', .022, .45, .71, (0, -.10, -.95), seed=seed + 31, name='mane', dens='maned')
     def on(q, b): q.parent = arm; q.parent_type = 'BONE'; q.parent_bone = b; q.matrix_parent_inverse = (arm.data.bones[b].matrix_local @ Matrix.Translation((0, arm.data.bones[b].length, 0))).inverted(); return q
     def horn(N):
         t = N.n('Attribute', {'attribute_name': 'tone'}).outputs['Fac']; g = N.n('TexCoord').outputs['Object']; n = N.noise(26, 5, .6, g); c = N.mix(N.m('ADD', N.m('MULTIPLY', t, .8), N.m('MULTIPLY', n, .25)), (.230, .150, .092, 1), (.66, .56, .43, 1)); up = N.n('SeparateXYZ', Vector=N.n('NewGeometry').outputs['Normal']).outputs[2]; c = N.mix(N.m('MULTIPLY', N.step(up, .55, .95), N.step(N.noise(22, 3, .6, g), .50, .62)), c, (.85, .88, .94, 1))

@@ -407,9 +407,17 @@ def shed(b, col, p, u, L, D, h, c):
     z = height(*p) - .2; M = Matrix(((u[0], -u[1], 0, p[0]), (u[1], u[0], 0, p[1]), (0, 0, 1, z), (0, 0, 0, 1))); b.M = M; m = scanmat('wood_peeling_paint_weathered', c, keep=.12); b.box(-L / 2, L / 2, D / 2 - .1, D / 2, -.4, h, m, 0); [b.box(s * L / 2 - .05, s * L / 2 + .05, -D / 2, D / 2, -.4, h, m, 0) for s in (-1, 1)]; b.box(-L / 2 - .3, L / 2 + .3, -D / 2 - .4, D / 2 + .3, h, h + .12, m, 0); snow_slab(col, M @ TRS(0, -.05, h + .12), L + .6, D + .7, .42, .16, p[0], .05)
 
 # ---- buildings ------------------------------------------------------------------------------------------------------
+def roofmat():
+    """Snow on a flat roof: soft swells and hollows round the parapet; the ribs the wind draws on open ground look like corrugated iron up here."""
+    def f(N):
+        g = N.n('NewGeometry').outputs['Position']; turn = N.n('Mapping', Vector=g, Rotation=(0, 0, .7), Scale=(.6, 1., 1.)).outputs[0]; swell, lump = N.noise(.32, 4, .55, turn), N.noise(1.5, 5, .6, g); near = N.step(N.n('CameraData').outputs['View Distance'], 110, 30)
+        b0 = N.n('Bump', Strength=.8, Distance=1., Height=N.m('ADD', N.m('MULTIPLY', swell, .42), N.m('MULTIPLY', lump, .05))); b = N.n('Bump', Strength=N.m('MULTIPLY', near, .5), Distance=.03, Height=N.noise(9, 4, .65, g), Normal=b0.outputs[0]).outputs[0]
+        base = N.mix(N.step(swell, .36, .64), (.77, .825, .925, 1), (.89, .925, .98, 1)); glow_ = N.n('VectorMath', {'operation': 'DOT_PRODUCT'}, i0=b, i1=(-.60, -.80, 0.)).outputs['Value']; rel = N.n('MapRange', i0=glow_, i1=-.32, i2=.18, i3=.62, i4=1.21).outputs[0]; base = N.mix(1., base, N.n('CombineColor', i0=rel, i1=N.m('POWER', rel, .92), i2=N.m('POWER', rel, .72)).outputs[0], 'MULTIPLY')
+        N.out(te.cheap(N, te.haze(N, principled(N, Base_Color=base, Roughness=.62, Normal=b, Specular_IOR_Level=.35, Sheen_Weight=.08))))
+    return te.nosample(mat('valleyroof', f))
 def flatroof(col, q, z, seed=0):
     """Snow on a flat roof: a drifted sheet cut to the outline."""
-    a, b = q.min(0), q.max(0); g = np.stack(np.meshgrid(np.arange(a[0], b[0], .7), np.arange(a[1], b[1], .7)), -1).reshape(-1, 2); rim = te.resample(np.r_[q, q[:1]], .7)[0][:-1]; c = q.mean(0); T = cKDTree(rim); g = g[te.inside(q, g[:, 0], g[:, 1])]; g = g[T.query(g)[0] > .45]; p = np.r_[rim, g]; t = Delaunay(p + np.random.default_rng(1).normal(0, 1e-4, p.shape)).simplices; m = p[t].mean(1); t = t[te.inside(q, m[:, 0], m[:, 1])]; e = T.query(p)[0]; h = z + .30 * sm(e, -.1, .6) + .10 * pn(p[:, 0], p[:, 1], .16, seed) + .05 * pn(p[:, 0], p[:, 1], .6, seed + 1) + .22 * np.exp(-e / 1.2) * (e > .1); P = np.c_[p, h]; f = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])[:, 2] < 0; t[f] = t[f][:, ::-1]; te.mesh(col, 'flatroof', P, [t], [snowmat()], smooth=True)
+    a, b = q.min(0), q.max(0); g = np.stack(np.meshgrid(np.arange(a[0], b[0], .7), np.arange(a[1], b[1], .7)), -1).reshape(-1, 2); rim = te.resample(np.r_[q, q[:1]], .7)[0][:-1]; c = q.mean(0); T = cKDTree(rim); g = g[te.inside(q, g[:, 0], g[:, 1])]; g = g[T.query(g)[0] > .45]; p = np.r_[rim, g]; t = Delaunay(p + np.random.default_rng(1).normal(0, 1e-4, p.shape)).simplices; m = p[t].mean(1); t = t[te.inside(q, m[:, 0], m[:, 1])]; e = T.query(p)[0]; h = z + .30 * sm(e, -.1, .6) + .10 * pn(p[:, 0], p[:, 1], .16, seed) + .05 * pn(p[:, 0], p[:, 1], .6, seed + 1) + .22 * np.exp(-e / 1.2) * (e > .1); P = np.c_[p, h]; f = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])[:, 2] < 0; t[f] = t[f][:, ::-1]; te.mesh(col, 'flatroof', P, [t], [roofmat()], smooth=True)
 def block(col, i, q, h, wall, trim, seed, shops=(), balcony=False, lights=None, on=.5, base=None):
     """A flat-roofed town building on its real outline: storeys of windows, parapet, plant and drifts on the roof. shops: sides (E, W, N, S) with glass at street level."""
     A = .5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]); q = q if A > 0 else q[::-1]; gz = te.H(q[:, 1], q[:, 0]); z = float(np.median(gz)) + .15; R = random.Random(seed); facade.R.seed(seed); fl = max(1, round(h / 3.3)); fh = (h - .6) / fl; b = None; F_ = []
@@ -525,9 +533,9 @@ def alley(col):
         kd = KIND[(j * 3) % 7]; x = 59.6 + R.uniform(-.3, .3) if j > 2 else 60.4; inst(col, shared(('car', kd, 1), lambda: carmesh(kd, 1)), Matrix.Translation((x, y, z(x, y) + .03)) @ Matrix.Rotation((PI if R.random() < .7 else 0) + R.gauss(0, .04), 4, 'Z'), COLORS[R.randrange(len(COLORS))])
     for x, y, a in ((55.6, 897.6, .05), (74.6, 883.2, PI / 2 + .1)): [inst(col, me, Matrix.Translation((x, y, z(x, y) - .1)) @ Matrix.Rotation(a, 4, 'Z'), None, sh) for me, sh in ST_bake('vskip', binsgeo)]
     g = np.linspace(-1, 1, 25); U, V_ = np.meshgrid(g, g)
-    for x, y, a, b, h in ((73.6, 888.5, 2.6, 4.2, 1.25), (74., 906., 2.1, 6.5, .8), (74.4, 925., 2., 5., 1.0), (55.8, 907.2, 1.7, 2.2, .9), (74.2, 874.6, 2.2, 3.6, 1.1)):
+    for x, y, a, b, h in ((73.6, 888.5, 2.6, 4.2, 1.25), (74.3, 909., 2.1, 5., .9), (74.4, 925., 2., 5., 1.0), (55.8, 907.2, 1.7, 2.2, .9), (74.2, 874.6, 2.2, 3.6, 1.1)):
         r = np.hypot(U, V_); X, Y = x + U * a, y + V_ * b; f = np.clip(1 - r * r * (1 + .5 * pn(X, Y, .45, 14)), 0, 1) ** .7; k.grid(np.stack([X, Y, z(x, y) - .08 + h * f * (.8 + .5 * np.abs(pn(X, Y, .9, 15)) + .35 * np.abs(pn(X, Y, 2.6, 16)))], -1), SNOW())
-    col.objects.link(bpy.data.objects.new('alleysnow', k.mesh('alleysnow'))); lamp(col, 68.6, 897.4, PI, z(68.6, 897.4)); lamp(col, 68.6, 921., PI, z(68.6, 921.)); return 8
+    col.objects.link(bpy.data.objects.new('alleysnow', k.mesh('alleysnow'))); [lamp(col, 67.6, y, PI, z(67.6, y), COBRA * 2.6) for y in (904.2, 928.)]; return 8
 
 # ---- cars, trees, brush ---------------------------------------------------------------------------------------------
 KIND = ('suv', 'pickup', 'wagon', 'sedan', 'suv', 'pickup', 'wagon')

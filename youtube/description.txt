@@ -1,0 +1,22 @@
+Quiet jazz, falling snow, and Santa's sleigh over a small mountain town in Colorado.
+
+Once an hour the sleigh glides down Lincoln Avenue in Steamboat Springs, lifts off over the Yampa River and lands on the ridge of Howelsen Hill. There it rests above the lights of town while the music plays on. Good for reading, cooking, wrapping presents, or falling asleep.
+
+The town is a computer picture built from map data; the shops are shown as part of the real street and have nothing to do with this video. Picture and music were made with the help of AI tools.
+
+MUSIC
+73 tunes, none played twice: old carols and 33 new pieces (*), all arranged and performed for this film.
+[[TRACKS]]
+
+CREDITS
+Map data © OpenStreetMap contributors, Overture Maps Foundation. Available under the Open Database License: https://www.openstreetmap.org/copyright
+Some building outlines may come from Microsoft (Open Database License) and Esri Community Maps contributors (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).
+Contains modified Copernicus Sentinel data 2026.
+United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Terrain tiles: Mapzen / Tilezen.
+Textures, models and sky: Poly Haven (CC0), https://polyhaven.com
+Piano: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited
+Guitar, clarinet, horn: tonejs-instruments by Nicholaus P. Brosowsky, CC BY 3.0, edited
+Upright piano, strings: VSCO 2 CE by Versilian Studios (CC0). Bass, brushes, celesta: Fluid R3 by Frank Wen (MIT)
+Made with Blender, https://www.blender.org
+
+#christmasjazz #winterjazz #cozy
