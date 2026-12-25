@@ -98,7 +98,7 @@ def window(kind):
     def f(b):
         st, fr = Mt('concrete'), coat((.30, .27, .23)); b.box(-.56, .56, 0, .09, -.10, 0, st, 0); b.box(-.56, .56, 0, .05, 1.5, 1.68, st, 0)
         if kind == 'shut':                                                  # bricked up long ago
-            b.box(-.45, .45, 0, .012, 0, 1.5, Mt('brown'), 0)
+            b.box(-.45, .45, 0, .012, 0, 1.5, Mt('red2'), 0)
         else:
             [b.box(x0, x1, .0, .05, 0, 1.5, fr, 0) for x0, x1 in ((-.45, -.38), (.38, .45))]; [b.box(-.38, .38, 0, .045, z, z + .07, fr, 0) for z in (0, .72, 1.43)]; q = lambda z0, z1, y, m, n=1: b.quad([(.38, y, z0), (-.38, y, z0), (-.38, y, z1), (.38, y, z1)], m)
             q(.05, 1.45, .012, dim(room(1)) if kind == 'lit' else plain((.03, .035, .05), .12, coat=.6))
@@ -256,9 +256,10 @@ def dress(col, r, k, f, ok, y, name, left, street_, again=0, taken=None):
         f.b.box(f.X(u1), f.X(u0), y - .02, y + .02, z0, z1, scanmat('painted_brick', TINTS[r.seed % 5], bump=.8, dist=.008, keep=.3), 0); yy = y + .02
     if z1 - z0 > 1.2:                  # stepped courses under the cap, piers at the ends
         base = Mt('concrete') if plainish else Mt('red2' if 'red_brick' in name else 'red' if 'brick_wall_006' in name else 'brown'); f.b.box(f.X(u1), f.X(u0), yy, yy + .035, z1 - .52, z1 - .44, base, 0); f.b.box(f.X(u1), f.X(u0), yy, yy + .055, z1 - .22, z1 - .1, base, 0)
-    sign = area > 26 and z1 - z0 > 2.6 and u1 - u0 > 6.5 and left['signs'] and R.random() < .7
+    own = left['arrival'] is r and f.M.col[1].y < -.9 and not left['done']          # the big wall behind the gas station, seen as the sleigh comes in
+    sign = own or area > 26 and z1 - z0 > 2.6 and u1 - u0 > 6.5 and left['signs'] and R.random() < .7
     if sign:
-        t = left['signs'].pop(0); w = min(8.5, u1 - u0 - 1); h = min(2.6, z1 - z0 - 1.); us = (u0 + u1) / 2 + R.uniform(-.5, .5) * max(0, u1 - u0 - w - 1); zs = z1 - .7 - h; bg, ink = R.choice([((.10, .13, .17), (.62, .58, .48)), ((.55, .50, .40), (.16, .09, .07)), ((.12, .17, .13), (.60, .55, .42))]); sd = r.seed % 9; q(us - w / 2, us + w / 2, zs, zs + h, yy + .006, worn(bg, seed=sd)); taken.append((us - w / 2 - .3, us + w / 2 + .3, zs - .2, zs + h + .2))
+        t = ('MERCANTILE', 'GENERAL GOODS  EST. 1891') if own else left['signs'].pop(0); left['done'] |= own; w = min(8.5, u1 - u0 - 1); h = min(2.6, z1 - z0 - 1.); us = (u0 + u1) / 2 + R.uniform(-.5, .5) * max(0, u1 - u0 - w - 1); zs = z1 - .7 - h; bg, ink = R.choice([((.10, .13, .17), (.62, .58, .48)), ((.55, .50, .40), (.16, .09, .07)), ((.12, .17, .13), (.60, .55, .42))]); sd = r.seed % 9; q(us - w / 2, us + w / 2, zs, zs + h, yy + .006, worn(bg, seed=sd)); taken.append((us - w / 2 - .3, us + w / 2 + .3, zs - .2, zs + h + .2))
         for tx, fo, sc, zz in ((t[0], 'serif', .50, .62), (t[1], 'sans', .17, .20)):
             o = f.text(us, zs + h * zz, tx, h * sc, fo, y=yy + .009, ext=0); o.data.bevel_depth = 0; o.data.materials.clear(); o.data.materials.append(worn(ink, seed=sd)); bpy.context.view_layer.update(); wd = o.dimensions.x
             if wd > w * .88: o.data.size *= w * .88 / wd
@@ -336,6 +337,7 @@ def build(col, t0=None, t1=None):
                 H = rims[k][1]; ok = (H > .1) & (H < 1.4); sides[k] = side(ray, r, k, float(np.median(H[ok])) if ok.any() else 0.)
         r.open = canopy(ray, r)
         plan.append((r, rims, front, back, sides))
+    left['arrival'] = min((p[0] for p in plan), key=lambda r: np.hypot(*(r.c - (-27, 420)))); left['done'] = False
     for r, rims, front, back, sides in plan:
         near = 0 if cam is None else float(np.linalg.norm(np.maximum(np.abs(cam[:, :2] - r.c) - np.abs(r.A) @ (r.w, r.d) / 2, 0), axis=1).min()); res = .2 if near < 45 else .32 if near < 120 else .7
         eq, got = equip(r, rims, front) if not r.open else ([], []); melt = [(x, y, dict(mushroom=1.25, flue=.6, chimney=.75, vent=.3, skylight=1.0)[n]) for n, x, y, _ in eq if n in ('mushroom', 'flue', 'chimney', 'vent', 'skylight')]; X, Y, h = cover(col, r, rims, [(x, y, a, b) for (n, x, y, _), (_, _, a, b) in zip(eq, got) if n not in ('vent', 'skylight')], melt, res); g = Mk()
