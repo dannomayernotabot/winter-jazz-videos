@@ -1,15 +1,26 @@
-# Last look at the resting view, on ce6968c
+# The turn into the rest, 249 to 258 s, on 6938ea9
 
-rest_06660.png: 1920x1080 with chairs, groomers, cars, smoke, breath and snowfall. Its only difference from the state with the diff below is that the prints reach a little further ahead of the leaders.
+preview_249_258.mp4: 640x360, 8 pictures a second, 72 pictures, with the plain preview maker (no chairs on the lift). sheet_249.jpg: one picture a second. Judged from the pictures and from measured movement on the screen; nobody has watched it at 24 pictures a second.
 
 | Question | Answer |
 |---|---|
-| Do all hooves stand in trodden snow? | Yes, all that can be seen. |
-| Do the prints appear ahead of the walking team? | They did, about one metre ahead of the leaders at 243 s. Fixed: `since(13.65, 1.5)` becomes `since(12.1, .9)` in film.py. Checked walking (243 s) and at rest: prints_3x.jpg. |
-| Breath | Keep .45. In its strongest second in the minute checked (267 s) it can be seen in front of the first animal and the head stays readable. At .65 and .9 it covers the muzzle: breath_45_65_90.jpg, top to bottom. |
-| Does the breath leave the noses? | Yes at the animal looked at closely. |
-| Does the turn end softly with the new tilt? | Yes, by the numbers of the path: 4.2 degrees a second at 251 s, 2.1 at 253, 0.5 at 255, 0.06 at 256, still at 257. The tilt goes with it, never faster than 0.34. The strongest braking after 248 s is 1.4 degrees per second squared. |
+| Hooves in the picture | Yes. By projection of a slightly oversized box, the front pair stays inside in every frame from 240 to 258 s. |
+| Soft end | Yes. The shift between pictures falls evenly to zero at about 256 s; no jump. |
+| Wobble from the dip | None in this clip. The background moves one way only. Before it, at 244 to 247 s, the horizon goes back by about 6 pixels of 1080, slowly (4 pixels a second at most). |
+| Prints | None seen ahead of the leaders, but the team already stands here and the clip is small. The walking part was checked at 243 s earlier (prints_3x.jpg). |
 
-Not seen: the turn as a moving picture. My preview was stopped with 2 of 26 key pictures done, because machine 10 renders 240 to 268 s. Whoever has that piece should look at it once in motion.
+## Found on the way: the sleigh changes its speed in steps
 
-make_film.py selftest was not run here.
+journey.py, at(): the timetable is joined by straight lines every half metre. So the speed jumps, most of all when slow: it starts from standing to 0.37 m/s and stops from 0.22 m/s within one frame, and brakes in steps of about 0.13 m/s.
+
+Fix: diffs/journey.py.diff, a smooth curve through the same points, also for the legs.
+
+| Largest change of speed, m/s per second | before | after |
+|---|---|---|
+| start | 8.9 | 1.0 |
+| flight | 2.2 | 0.9 |
+| arrival | 5.4 | 0.7 |
+
+Arrival time and resting place are identical, the sleigh is never more than 8 cm from where it was, the camera never more than 3 cm. Checked by numbers over all frames, not rendered.
+
+rest_06660.png, prints_3x.jpg and breath_45_65_90.jpg are from the earlier look at ce6968c.

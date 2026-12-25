@@ -1,0 +1,24 @@
+diff --git a/blender/journey.py b/blender/journey.py
+index 9bcb132..272121f 100644
+--- a/blender/journey.py
++++ b/blender/journey.py
+@@ -35,7 +35,9 @@ def build():
+ I0 = int(np.argmax((W[:, 2] == 0) & (np.abs(W[:, 0]) < 14))); I1 = int(max(i for i in range(len(W)) if W[i, 2] == 0 and abs(W[i, 0]) < 14))      # first and last waypoint with the runners on Lincoln
+ ROADS = lambda k: [(-1., k(1)), (k(I0), k(I1))]          # stretches on a road, along the path: Aspen, Lincoln
+ P, A_, T_, SP, ROAD = build(); TDOWN, TLIFT = (float(np.interp(v, A_, T_)) for v in ROAD[1]); ARR = float(T_[-1]); LOOP = (ARR + 9, ARR + 69); DUR = LOOP[1]; FRAMES = int(DUR * FPS)
+-def at(t): l = np.interp(t, T_, A_); return np.array([np.interp(l, A_, P[:, i]) for i in range(3)]), l
++_along = PchipInterpolator(np.r_[T_[0] - 1, T_, T_[-1] + 1], np.r_[A_[0], A_, A_[-1]])      # smooth, or the speed changes in steps every half metre and the sleigh stops with a jerk
++def along(t): return _along(np.clip(t, T_[0], T_[-1]))
++def at(t): l = along(t); return np.array([np.interp(l, A_, P[:, i]) for i in range(3)]), l
+ def sm(f, t, w=.5): return sum(f(np.clip(t + k * w / 4, 0, T_[-1])) * c for k, c in zip(range(-4, 5), (1, 3, 6, 9, 10, 9, 6, 3, 1))) / 48
+ def way(q):
+     """direction of travel; still defined when the sleigh stands"""
+@@ -54,7 +56,7 @@ def sleigh(t):
+     p = at(t)[0]; v = sm(way, t, .5); v2 = sm(way, t + .4, .5); yaw = math.atan2(-v[0], v[1]); dy = (math.atan2(-v2[0], v2[1]) - yaw + math.pi) % (2 * math.pi) - math.pi
+     air = float(min(np.clip(off(t) / 30, 0, 1), np.clip((A_[-1] - 28 - at(t)[1]) / 30, 0, 1))); sp = speed(t); pitch = math.atan2(v[2], math.hypot(v[0], v[1])); roll = float(np.clip(math.atan(sp * dy / .4 / 9.8), -.5, .5)) * -air * .8; h = float(np.clip(min(off(t), A_[-1] - 28 - at(t)[1]) / 120, 0, 1)); bob = h * h * (3 - 2 * h) * .35 * math.sin(t * 1.1); return p + np.array([0, 0, bob]), yaw, pitch, roll, float(phase(t)), air
+ _ph = np.r_[0, np.cumsum(np.diff(T_) * np.minimum(SP[1:], 5.6) / 2.53)]
+-phase = lambda t: np.interp(t, T_, _ph)
++phase = lambda t: np.interp(along(t), A_, _ph)
+ # On Lincoln the camera keeps to one side so the team shows, and crosses behind the sleigh only once, from above.
+ # At the top of the hill (e - 20) it stays close behind the sleigh, clear of the spruces on the right, and swings out only after the landing.
+ # camera, relative to the sleigh's smoothed heading: back, side (+ right), height above the sleigh, look-ahead, look height, lens; one row per moment
