@@ -45,6 +45,7 @@ def build(t0, t1, W, H, spp):
         for k, f in m.BUILDINGS.items():
             s = FRONT[k]; facade.F.lod = 0 if y0 < s < y1 else 1; z = float(J.Z(s)) + .15; old = set(tw.objects); f(tw, z); base += [(o, z) for o in set(tw.objects) - old]; n += 1
     facade.F.lod = 0; say(n, 'buildings,', rooted(base), 'corners set into the ground')
+    if 'lincoln' in use: from blocks import rooftops; say('rooftops', rooftops.build(C('rooftops'), t0, t1))
     st = C('streetscape')
     if 'lincoln' in use: streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z, J.trail); streetscape.dress(st, max(372, y0) if ground else 372, 940, J.Z)
     street.MERGE.flush(tw); say('streetscape')
