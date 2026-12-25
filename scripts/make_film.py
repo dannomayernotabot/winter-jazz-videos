@@ -45,6 +45,13 @@ def tokens(text):
         if t.type == tokenize.STRING and start: continue
         start = t.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT); out.append(('<%d>' % t.type) if start else t.string)
     return ' '.join(out)
+def touched(n):
+    """Names that a loop or += at the top of a module changes: it counts for whoever uses one of them. None if that is not clear"""
+    out = set(); base = lambda q: base(q.value) if isinstance(q, (ast.Subscript, ast.Attribute)) else q.id if isinstance(q, ast.Name) else None
+    for q in ast.walk(n):
+        if isinstance(q, (ast.Assign, ast.AugAssign)): out |= {base(t) for t in (q.targets if isinstance(q, ast.Assign) else [q.target])}
+        elif isinstance(q, ast.Expr): out.add(base(q.value.func) if isinstance(q.value, ast.Call) and isinstance(q.value.func, ast.Attribute) else None)
+    return out if out and None not in out else None
 class Code:
     """Fingerprints of program parts. whole(): modules with everything they import from this project; part(): only the named functions of a module and what they use in it."""
     def __init__(s, root): s.root = root; s.dirs = [root + '/blender', root + '/scripts']; s.m, s.li, s.ha = {}, {}, {}
@@ -54,7 +61,7 @@ class Code:
             text = open(s.path(mod), encoding='utf8').read(); L = text.splitlines(keepends=True); T = ast.parse(text); st = []
             for n in T.body:      # several short statements may share a line: cut exactly
                 a = min([n.lineno] + [d.lineno for d in getattr(n, 'decorator_list', [])]); seg = '\n'.join(L[a - 1:n.end_lineno]) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else ast.get_source_segment(text, n)
-                names = {n.name} if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else {q.id for q in ast.walk(n) if isinstance(q, ast.Name) and isinstance(q.ctx, ast.Store)} if isinstance(n, ast.Assign) and all(isinstance(q, (ast.Name, ast.Tuple)) for q in n.targets) else None
+                names = {n.name} if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else {q.id for t in n.targets for q in ast.walk(t) if isinstance(q, ast.Name)} if isinstance(n, ast.Assign) and all(isinstance(q, (ast.Name, ast.Tuple)) for q in n.targets) else touched(n) if isinstance(n, (ast.For, ast.AugAssign)) else None
                 main = isinstance(n, ast.If) and '__name__' in ast.dump(n.test); doc = isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
                 if not main and not doc: st.append((names, {q.id for q in ast.walk(n) if isinstance(q, ast.Name)}, n, seg))
             s.m[mod] = text, st
@@ -69,14 +76,24 @@ class Code:
     def links(s, m):
         if m not in s.li: s.li[m] = s.imports([n for _, _, n, _ in s.load(m)[1]])
         return s.li[m]
-    def closure(s, mods, skip=('journey',)):
+    def borrowed(s, m, of='hero'):
+        """The functions that a module takes out of hero.py by name (a shop's carved figures use its modelling tools), or None if it uses it in another way.
+        They alone count then: the sleigh changes often, and that must not rebuild the town"""
+        N = [q for _, _, n, _ in s.load(m)[1] for q in ast.walk(n)]; F = {a.name for q in N if isinstance(q, ast.ImportFrom) and q.module == of for a in q.names}; own = {x for names, *_ in s.load(of)[1] for x in names or ()}
+        return F if F and F <= own and not any(isinstance(q, ast.Import) and of in [a.name for a in q.names] for q in N) else None
+    def closure(s, mods, skip=('journey',), loans=None):
         todo, got = set(mods), set()
         while todo:
             m = todo.pop()
             if m in got or m in skip: continue
-            got.add(m); todo |= s.links(m)
+            got.add(m); L = s.links(m); F = s.borrowed(m) if loans is not None and m != 'hero' and 'hero' in L else None
+            if F: loans |= F; L = (L | s.links('hero')) - {'hero'}
+            todo |= L
         return got
-    def whole(s, mods, skip=('journey',)): return {m: s.ha.get(m) or s.ha.setdefault(m, h(tokens(s.load(m)[0]))) for m in sorted(s.closure(mods, skip))}
+    def whole(s, mods, skip=('journey',)):
+        loans = set(); out = {m: s.ha.get(m) or s.ha.setdefault(m, h(tokens(s.load(m)[0]))) for m in sorted(s.closure(mods, skip, loans))}
+        if loans and 'hero' not in out: out['hero:' + ','.join(sorted(loans))] = s.part('hero', loans)
+        return out
     def pick(s, mod, roots, without=()):
         st = s.load(mod)[1]; use, want, had = [], set(roots), None
         missing = set(roots) - {n for names, *_ in st for n in names or ()}; assert not missing, f'{mod}.py no longer has {missing}: make_film.py must be adapted'
@@ -221,7 +238,7 @@ class Film:
         # --- stretches
         s.towns = []
         for q in s.stretch:
-            mods = base | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses(code)); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
+            mods = base | {'blocks.' + b for b in q['blocks']}; code = C.whole(mods); q['mods'] = sorted(code); use = sorted(C.uses([m for m in code if ':' not in m])); parts = dict(tool=tools['build'], film=built, code=code, route={n: s.route_value(n) for n in use + ['Z', 'trail'] if n}, full=q['full'], ground=q['ground'], y0=rd(q['y0'], 2), end=end)
             t = Scene(st, 'town', f"t{q['f0']:05d}-{q['f1']:05d}", parts, t0=q['t0'], t1=q['f1'] / FPS, full=q['full'], W=s.W, H=s.H); t.q = q; t.keys, t.caps = [], []; s.towns.append(t)
         s.keys = {}
         for n, t in enumerate(s.towns):
@@ -485,18 +502,48 @@ def open_scene(path):
         p = bpy.path.abspath(i.filepath)
         if not os.path.exists(p): q = f"{ROOT}/build/{p.split('/build/', 1)[-1]}"; assert os.path.exists(q), f'picture {p} is missing'; i.filepath = os.path.realpath(q)
 def do_views(s, job):
-    """Key pictures and light of one stretch, from its finished scene; as many as fit in this turn"""
-    import bpy, film, fast, keys, herolayer, journey as J; t = time.time(); open_scene(job['blend']); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static'); load = time.time() - t; print('LOAD', round(load), 's', flush=True); n, last = 0, {}
+    """Key pictures and light of one stretch, from its finished scene; as many as fit in this turn. A key picture is rendered in job['cut'] bands that are kept
+    one by one: on a busy machine a whole one can take longer than a turn under the lock may last, and would then never be finished"""
+    import bpy, film, fast, keys, herolayer, journey as J; t = time.time(); open_scene(job['blend']); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static'); load = time.time() - t; print('LOAD', round(load), 's', flush=True); last, warm = {}, 0; first = []; bpy.app.handlers.render_stats.append(lambda *a: not first and any('Sample' in str(q) for q in a) and first.append(time.time())); cut = job.get('cut', 1)
+    def net(t):
+        """Seconds of work since t. Getting the scene ready for the first picture is counted apart: it comes once per turn"""
+        nonlocal warm; w = max(0, first[0] - t) if first and not warm else 0; warm = warm or w; s.load = load + warm; return time.time() - t - w
     for it in job['items']:
-        if n and s.time_left(last.get(it['kind'], it['est']) * 1.1) < 0: break
+        est = last.get(it['kind'], it['est'] / (cut if it['kind'] == 'keys' else 1)) * 1.1
+        if last and s.time_left(est) < 0: break
         t = time.time(); p = s.tmp + '/v'
-        if it['kind'] == 'keys': S.cycles.seed = it['seed']; uncover(S, it['now']); keys.shoot(S, it['cam'], p + '.exr', it['spp'], it['scale']); s.finish(it, {'.exr': p + '.exr'}, time.time() - t, dict(peak=peak()))
+        if it['kind'] == 'keys':
+            S.cycles.seed = it['seed']; uncover(S, it['now']); K = band_files(it['base'], cut)
+            for k in range(cut):
+                if k in K: continue
+                if last and s.time_left(last.get('keys', est)) < 0: break
+                t = time.time(); S.render.use_border, S.render.use_crop_to_border = cut > 1, False; S.render.border_min_x, S.render.border_max_x = 0, 1; H = round(it['cam']['H'] * it['scale']); a, b = band(H, cut, k); S.render.border_min_y, S.render.border_max_y = 1 - b / H, 1 - a / H; keys.shoot(S, it['cam'], p + '.exr', it['spp'], it['scale']); last['keys'] = net(t)
+                if cut > 1: fd = os.open(p + '.exr', os.O_RDONLY); os.fsync(fd); os.close(fd); os.makedirs(os.path.dirname(it['base']), exist_ok=True); K[k] = f"{it['base']}.band{cut}-{k}-{last['keys']:.1f}.exr"; os.replace(p + '.exr', K[k]); print('BAND', it['name'], k + 1, 'of', cut, round(last['keys'], 1), 's', flush=True)
+            S.render.use_border = False
+            if cut > 1:
+                if len(K) < cut: break
+                join_bands([K[k] for k in range(cut)], p + '.exr')
+            s.finish(it, {'.exr': p + '.exr'}, sum(float(q[:-4].rsplit('-', 1)[1]) for q in K.values()) if cut > 1 else last['keys'], dict(peak=peak()))
+            for q in os.listdir(os.path.dirname(it['base'])):
+                if q.startswith(os.path.basename(it['base']) + '.band'): os.remove(f"{os.path.dirname(it['base'])}/{q}")
         else:
             root = bpy.data.objects['ROOT']; root.rotation_mode = 'QUATERNION'; film.pose(S, it['frame'] / J.FPS); uncover(S, it['now']); bpy.context.view_layer.update(); r = herolayer.capture(S, root, p, it['size'], it['spp']); fast.apply(S, 'static'); old = same_light(s, it, p + '.npz')
             if old: shutil.copyfile(old[0], p + '.npz'); print('light at', it['name'], 'is as before: the sleigh pictures made with it stay', flush=True)
-            s.finish(it, {'.npz': p + '.npz'}, time.time() - t, dict(lamps=r['lamps'], tool=it['tool'], peak=peak()), id=old and old[1])
-        last[it['kind']] = time.time() - t; n += 1
-    s.load = load
+            last['light0'] = net(t); s.finish(it, {'.npz': p + '.npz'}, last['light0'], dict(lamps=r['lamps'], tool=it['tool'], peak=peak()), id=old and old[1])
+LAP = 32
+def band(H, n, k):
+    """Rows of band k of n, from the top, with some rows shared with its neighbours"""
+    return max(0, k * H // n - LAP), min(H, (k + 1) * H // n + LAP)
+def band_files(base, n):
+    d, b = os.path.split(base); F = os.listdir(d) if os.path.isdir(d) else (); return {int(q[len(f'{b}.band{n}-'):].split('-')[0]): f'{d}/{q}' for q in F if q.startswith(f'{b}.band{n}-')}
+def join_bands(F, out):
+    """One key picture from its bands. They melt into each other over the shared rows, because each was cleaned of grain by itself; distances are not mixed"""
+    import numpy as np, warp, OpenEXR; n = len(F); rgb = z = wt = None
+    for k, f in enumerate(F):
+        e = warp.exr(f); c, d = e['Combined'], e['Depth']; H, W = d.shape; a, b = band(H, n, k); y = np.arange(H, dtype='f4'); w = np.minimum(np.clip((y - a - 2) / (2 * LAP - 4), 0, 1) if a else 1, np.clip((b - 3 - y) / (2 * LAP - 4), 0, 1) if b < H else 1).astype('f4')[:, None, None]
+        if rgb is None: rgb, z, wt = np.zeros_like(c), np.zeros_like(d), np.zeros((H, 1, 1), 'f4')
+        rgb += np.where(w > 0, c, 0) * w; wt += w; own = slice(k * H // n, (k + 1) * H // n); z[own] = d[own]
+    assert wt.min() > .5, 'the bands do not cover the picture'; OpenEXR.File({'compression': OpenEXR.DWAA_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray((rgb / wt)[..., i]).astype('f2') for i, c in enumerate('RGB')} | {'Depth.V': z}).write(out)
 def same_light(s, it, new):
     """An earlier look round from the same place that lit the sleigh in the same way: then a change to a shop sign does not redo thousands of sleigh pictures"""
     import numpy as np, glob; st = Store(ROOT, s.work, True); a = dict(np.load(new)); small = lambda v: v[:v.shape[0] // 32 * 32, :v.shape[1] // 32 * 32, :3].astype('f4').clip(0, 50).reshape(v.shape[0] // 32, 32, v.shape[1] // 32, 32, 3).mean((1, 3)); lamps = lambda z: {tuple(np.round([r[3] for r in l['m'][:3]], 1)): (l['energy'], np.ravel(l['through'])) for l in json.loads(str(z['lamps']))}
@@ -641,7 +688,7 @@ def snapshot(root, work):
 class Run:
     """Keeps three lanes busy side by side: big Blender steps under the render lock, sleigh pictures in the small lane, and frames and clips on what is left of the processor"""
     def __init__(s, film, a, src):
-        s.f, s.st, s.a, s.src = film, film.st, a, src; s.jobs = {}; s.fail = {}; s.n = 0; s.stop = s.starved = s.found = False; s.t0 = time.time(); s.cool = 0; s.T = [i for i in film.items if id(i) in film.targets]; s.asked = set(); s.dead = set(); s.first = {}; s.last = time.time() - 240; s.changed = False
+        s.f, s.st, s.a, s.src = film, film.st, a, src; s.jobs = {}; s.fail = {}; s.n = 0; s.stop = s.starved = s.found = False; s.t0 = time.time(); s.cool = 0; s.T = [i for i in film.items if id(i) in film.targets]; s.asked = set(); s.dead = set(); s.first = {}; s.last = time.time() - 240; s.changed = False; s.cut = 1 if a.alone else read_json(film.st.work + '/state/cut.json') or 2      # bands per key picture
         s.small = [] if a.alone else os.environ.get('FILM_SMALL_CMD', f'{src}/scripts/small.sh').split()
         for i in s.T: i.done
         s.open = {k: [i for i in s.T if i.kind == k and not i._side] for k in STAGES}
@@ -693,6 +740,10 @@ class Run:
             if j['do'] == 'views':      # a scene of a gigabyte whose pictures are all there is not needed any more
                 for t in s.f.towns:
                     if t.have and all(i._side or i.done for i in t.keys + t.caps): os.remove(t.base + '.blend')
+            if j['do'] == 'views' and not got and not j.get('why'):      # no whole picture, but perhaps some bands of one
+                new = [q for i in its[:3] for q in band_files(i.base, s.cut).values() if i.kind == 'keys' and os.stat(q).st_mtime > j['t']]
+                if code == 3 and not new and s.cut < 8 and not s.a.alone: s.cut *= 2; write_json(f'{s.st.work}/state/cut.json', s.cut); print(f'  a key picture does not fit in a turn of 5 minutes: from now on in {s.cut} bands', flush=True); continue
+                if new: s.fail.pop(key, None); continue
             if s.a.thin and j['do'] in ('frames', 'joins'): s.thin([u for i in got for u in i.up])
             if code == 0 and got: os.remove(log); s.fail.pop(key, None); continue
             if j.get('why'): s.cool = time.time() + 20; continue
@@ -720,7 +771,7 @@ class Run:
             for t in sorted((t for t in need if need[t]), key=lambda t: t not in have):      # a finished scene is used up before the next one is built
                 if t not in have: s.start('big', 'town', [t], lock=True, mb=6000, **({} if al else dict(hard=HARD))); break
                 its = [i for i in need[t] if s.todo(i)]
-                if its: s.start('big', 'views', its, lock=True, blend=t.base + '.blend', mb=max([i.side['info'].get('peak', 0) for q in f.towns for i in q.keys + q.caps if i._side] or [8000]), **lim); break
+                if its: s.start('big', 'views', its, lock=True, cut=s.cut, blend=t.base + '.blend', mb=max([i.side['info'].get('peak', 0) for q in f.towns for i in q.keys + q.caps if i._side] or [8000]), **lim); break
         if 'small' not in lanes:
             par = dict(cmd=s.small, nice=5 if al else 0, turn=900 if al else SMALL_TURN, mb=2300); light, pics = s.can('light'), s.can('layers')
             if s.open['layers'] and not f.hero.have and id(f.hero) not in s.dead: s.start('small', 'hero', [f.hero], **par)

@@ -159,7 +159,7 @@ def set_pose(arm, ph, amp=1.0, nod=(0, 0)):
     """ph: trot phase, amp: 0 standing .. 1 trotting, nod: extra neck and head angle. A standing animal keeps its own stance, shifts its weight, turns its head and
     flicks an ear, all as a function of nod: when nod repeats, everything repeats.
     film.gait jumps by up to .14 when the sleigh starts and stops, so nothing moves below that; then the animal falls into a walk, and into a trot at about 1.7 m/s."""
-    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .32, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0]; A['head'] += nod[1]; side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
+    on = min(1., max(0., amp)); w = 1 - float(ss(.14, .90, on)); fly = min(1., max(0., (amp - 1) * 4)); go, trot = float(ss(.14, .32, on)), float(ss(.55, .95, on)); A, z = pose(ph, trot, go); g = arm.get('rest'); s = max(-1., min(1., nod[0] / .05)); u = max(-1., min(1., nod[1] / .06)); A['neck'] += nod[0] + .10 * (1 - w); A['head'] += nod[1] - .15 * (1 - w); side, yaw = 0., 0.; ear = {'earL': .10 * math.sin(2 * PI * (ph + .1)), 'earR': .10 * math.sin(2 * PI * ph)}; ear = {k: v * (1 - w) for k, v in ear.items()}
     if g is not None and w > 0:
         for b, a in zip(LEGS, g): A[b] += a * (1 - go)
         n, h, look, turn = arm['hold']; A['neck'] += n * w; A['head'] += h * w; side = .017 * s * w; yaw = (look + turn * s) * w; fl = lambda c: math.exp(-((nod[1] - c) / .0035) ** 2); ear['earL'] += w * (.10 * s + .55 * fl(.022)); ear['earR'] -= w * (.10 * u + .55 * fl(-.017))
@@ -311,7 +311,7 @@ def sleigh(col):
     # tub, crowned across its width so the lacquer catches long clean reflections
     K = 14; crown = lambda y, z: .075 * max(0., min(1., (-y - .55) / .3)) * (1 - .5 * max(0., (z - 1.15) / .35)); xs = [-1 + 2 * k / K for k in range(K + 1)]
     V = [(u * W(z) * .985, y - crown(y, z) * (1 - u * u), z) for y, z in lo for u in xs]; me = bpy.data.meshes.new('tub'); me.from_pydata(V, [], [(i * (K + 1) + k, i * (K + 1) + k + 1, (i + 1) * (K + 1) + k + 1, (i + 1) * (K + 1) + k) for i in range(len(lo) - 1) for k in range(K)]); me.materials.append(paint); me.shade_smooth(); o = bpy.data.objects.new('tub', me); q = o.modifiers.new('t', 'SOLIDIFY'); q.thickness = .035; col.objects.link(o)
-    tube(col, [Vector((x, -.96 - .06 * (1 - (x / .69) ** 2), 1.505 + .04 * (1 - (x / .69) ** 2))) for x in (-.68, -.55, -.4, -.2, 0, .2, .4, .55, .68)], .026, gold, 4)
+    tube(col, [Vector((x, -.96 - .06 * (1 - (x / .69) ** 2), 1.518 + .035 * (1 - (x / .69) ** 2))) for x in (-.68, -.55, -.4, -.2, 0, .2, .4, .55, .68)], .026, gold, 4)
     back = sorted([(z, y) for y, z in lo if y < -.6 and z < 1.24]); bz, by = [q[0] for q in back], [q[1] for q in back]
     def B(u, z, d=.012): y = float(np.interp(z, bz, by)); return Vector((u * W(z) * .985, y - crown(y, z) * (1 - u * u) - d - .037, z))   # point on the outside of the back panel
     def line(pts, r, cyc=False, d=.006): tube(col, [B(u, z, d) for u, z in pts], r, gold, 3, cyc)
@@ -424,7 +424,7 @@ def sack(col):
         bow(P, M @ Matrix.Translation((0, 0, sz + e)) @ Matrix.Rotation(.6, 4, 'Z'), .024, rb, .062)
     b.finish(); P.finish('bows', col)
 
-def team(col, y0=2.95, gap=2.45, pairs=4, density=1.0, phase=0.0):
+def team(col, y0=2.95, gap=2.6, pairs=4, density=1.0, phase=0.0):
     """The whole rig, sleigh at the origin, heading +y. Returns the reindeer armatures."""
     sleigh(col); H, hub = santa(col); sack(col); A = []; dk = leather('dark', (.040, .022, .014))
     for i in range(pairs):

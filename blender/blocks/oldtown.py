@@ -13,6 +13,7 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.spatial import cKDTree
 import journey as J, terrain as te
 from kit import mat, plain, principled, glow, scan, SNOW, snow_slab
+from village import Net
 from street import light
 from blocks import aspen, streetscape as sc
 from blocks.streetscape import Mk, shared, inst, place, dim, carmesh, COLORS
@@ -632,12 +633,18 @@ def fir(col, x, y, s, a, v):
     from kit import put, lib, TRS
     k = 'abc'[v % 3]; z = float(soil(x, y)); wd = dict(a=1.22, b=1.1, c=1.0)[k]; put(col, lib('fir_tree_01')[f'fir_tree_01_{k}_LOD1'], TRS(x, y, z - dict(a=6.4, b=6.2, c=6.2)[k] * s, a, (s * wd, s * wd, s))); t = lib('fir_sapling_medium')['fir_sapling_medium_a_LOD1']; put(col, t, TRS(x, y, z + 2.3 * s, a + 2.7, (1.05 * s, 1.05 * s, .72 * s))); put(col, t, TRS(x, y, z - .15, a + 1, (1.36 * s, 1.36 * s, .8 * s)))
 def clumps():
-    """aspen.snowy() lays the snow on scanned firs in clumps only west of x = -285; my trees need that up to the avenue."""
+    """aspen.snowy() lays the snow on scanned firs in clumps only west of x = -285; my trees need that up to the avenue. From the air the tops of
+    the boughs are what one sees, and they carry more: a second, heavier load north of s = 462, away from the close views on Aspen Street."""
     aspen.snowy()
     for m in bpy.data.materials:
-        if m.get('clumped'):
-            for n in m.node_tree.nodes:
-                if n.type == 'MAP_RANGE' and abs(n.inputs[1].default_value + 285) < .01: n.inputs[1].default_value, n.inputs[2].default_value = -62., -61.
+        if not m.get('clumped'): continue
+        for n in m.node_tree.nodes:
+            if n.type == 'MAP_RANGE' and abs(n.inputs[1].default_value + 285) < .01: n.inputs[1].default_value, n.inputs[2].default_value = -62., -61.
+        if m.get('laden') or 'bark' in m.name or 'branches' in m.name: continue
+        b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); c, no = b.inputs['Base Color'], b.inputs['Normal']; raw = c.links[0].from_socket; N = Net(m.node_tree); G = N.n('NewGeometry'); g = G.outputs['Position']; x, y, z = N.n('SeparateXYZ', Vector=g).outputs; mul = lambda p, q: N.m('MULTIPLY', p, q)
+        here = mul(N.step(x, -61., -62.), N.m('MAXIMUM', N.step(y, 466., 458.), N.step(x, -285., -284.))); pad = N.noise(1., 4, .62, N.n('Mapping', Vector=g, Scale=(1.25, 1.25, 3.2)).outputs[0]); f = mul(here, mul(N.step(pad, .40, .53), .93))
+        n0 = no.links[0].from_socket if no.links else G.outputs['Normal']; up = N.n('VectorMath', {'operation': 'NORMALIZE'}, i0=N.n('VectorMath', {'operation': 'ADD'}, i0=n0, i1=N.n('CombineXYZ', X=0., Y=0., Z=mul(f, 1.6)).outputs[0]).outputs[0]).outputs[0]
+        m.node_tree.links.new(N.mix(f, raw, (.86, .90, .97, 1)), c); m.node_tree.links.new(up, no); m['laden'] = 1
 def polegeo(can): return lambda t: aspen.polegeo(t, can)
 @once
 def lines_():
