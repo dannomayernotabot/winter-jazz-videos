@@ -271,6 +271,47 @@ def layers(S, root, out, W=1280, H=720, spp=16, shadow_spp=16, shadow_div=3, thr
         gb = border(S, root, .01, (GX, WY, (-.1, .2)));   # the whole patch: cut inside its faded rim it left a thin bright line across the road
         view(False, True); _go(S, out + '_shadow.exr', W // shadow_div, H // shadow_div, shadow_spp, thr, gb or (0, 1, 0, 1)); view(True, False)
 
+def _wide(cap, root, side, near):
+    """Ground for even(): true heights (the capture's where it saw them, else the terrain's, eased together) round the sleigh, `side` metres to the left and right.
+    Colour as the measured snow. Fades out at the rim."""
+    import bpy; from scipy.ndimage import map_coordinates, distance_transform_edt as edt; T = cap['T']; M = np.array(root.matrix_world); y = np.array([M[0, 1], M[1, 1]]) / math.hypot(M[0, 1], M[1, 1]); g = .16; xs, ys = np.arange(-side, side + g / 2, g), np.arange(WY[0] - 3, WY[1] + 6 + g / 2, g); X, Y = np.meshgrid(xs, ys)
+    P = np.stack([M[0, 3] + X * y[1] + Y * y[0], M[1, 3] - X * y[0] + Y * y[1]], -1); Z = near(P[..., 1].ravel(), P[..., 0].ravel()).reshape(X.shape).astype('f4'); q = (np.stack([P[..., 0], P[..., 1], 0 * X, 0 * X + 1], -1) @ np.linalg.inv(T).T); c = [(q[..., 1] - cap['ys'][0]) / GS, (q[..., 0] - cap['xs'][0]) / GS]
+    z = map_coordinates(np.where(np.isfinite(cap['Z']), cap['Z'], -1e6).astype('f8'), c, order=1, cval=-1e6); ok = z > -1e3; e = np.where(ok, z - Z, 0)
+    if ok.any(): d, i = edt(~ok, sampling=g, return_indices=True); Z = Z + e[tuple(i)] * np.exp(-d / 2)      # the snow the plough and the piste machine have left lies a little beside the bare terrain
+    h, w = Z.shape; I = np.arange(h * w).reshape(h, w); me = bpy.data.meshes.new('wide'); me.from_pydata(np.concatenate([P, Z[..., None]], -1).reshape(-1, 3).tolist(), [], np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 4).tolist()); me.shade_smooth(); r = np.minimum(np.minimum(X + side, side - X) / 3, np.minimum(Y - ys[0], ys[-1] - Y) / 3).clip(0, 1); r = r * r * (3 - 2 * r)
+    a = cap['alb'].astype('f4').reshape(-1, 3); a = np.median(a, 0); one = np.ones((h * w, 1), 'f4'); me.color_attributes.new('alb', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.concatenate([one * a, one], 1).ravel()); me.color_attributes.new('inv', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.concatenate([one * .8, one * .8, one * .8, r.reshape(-1, 1)], 1).astype('f4').ravel()); me.materials.append(_snow()); return bpy.data.objects.new('wide', me)
+def _bared(o, root, side, near):
+    """The surroundings without their pieces of snow surface where the ground of even() lies: cutting through it they left fine lines"""
+    import bpy; me = o.data; n = len(me.polygons); c = np.empty(3 * n, 'f4'); me.polygons.foreach_get('center', c); c = c.reshape(-1, 3); M = np.array(root.matrix_world); y = np.array([M[0, 1], M[1, 1]]) / math.hypot(M[0, 1], M[1, 1]); d = c[:, :2] - M[:2, 3]; v = np.empty(3 * len(me.vertices), 'f4'); me.vertices.foreach_get('co', v); f = np.array([p.vertices[:] for p in me.polygons])
+    out = (abs(d @ np.array([y[1], -y[0]])) < side + 4) & (d @ y > WY[0] - 7) & (d @ y < WY[1] + 10); out[out] = c[out, 2] < near(c[out, 1], c[out, 0]) + 1.2; q = bpy.data.meshes.new('bared'); q.from_pydata(v.reshape(-1, 3).tolist(), [], f[~out].tolist()); [q.materials.append(m) for m in me.materials]; return q
+def even(S, root, out, cap, near, W=1280, H=720, spp=16, div=3, strength=1., plain=0.):
+    """In place of the shadow picture of layers(), for the flight low over the steep slope: snow under and beside the sleigh with and without the sleigh, and out_shadow.exr = one divided by the other, so that snow without shadow is 1 by itself.
+    A capture sees the ground only from 1.7 m above the sleigh to 10.3 m below and 6.4 m to the side. Beyond that two captures disagreed about the undisturbed light (a straight edge in the snow that jumped when
+    the nearer capture changed), and the shadow of the flying team, which the floodlights throw up to 2 m aside for each metre of height, was cut off. near(s, d): height of the terrain.
+    strength: how much of the shadow is shown (it comes in slowly, high above the snow); plain: share of the picture of layers(), for the passage to the frames that only have that one."""
+    import bpy, OpenEXR; hero = hero_objects(); patch = [o for o in bpy.data.objects if o.name.startswith('patch')]; cap = load(cap); up = float(root.matrix_world.translation.z - near(root.matrix_world.translation.y, root.matrix_world.translation.x)[0]); side = 9 + 2 * min(max(up, 0), 9)
+    keep = [(o, o.hide_render) for o in hero + patch]; cams = [(o, o.visible_camera) for o in hero]; mb, ex = S.cycles.max_bounces, S.cycles.film_exposure; o = _wide(cap, root, side, near); S.collection.objects.link(o); pic = []; shell = [(q, q.data) for q in bpy.data.objects if q.name.startswith('relief')]; old = rim(read(out + '_shadow.exr')['Combined']) if plain > 0 and os.path.exists(out + '_shadow.exr') else None
+    try:
+        for q in patch: q.hide_render = True
+        for q, m in shell: q.data = _bared(q, root, side, near)
+        for q in hero: q.visible_camera = False
+        S.cycles.max_bounces = 1; bd = border(S, root, .01, ((-side, side), (WY[0] - 3, WY[1] + 6), (-up - 14, -up + 12))) or (0, 1, 0, 1)
+        for bare in (False, True):
+            if bare:
+                for q in hero: q.hide_render = True
+            _go(S, out + '_even.exr', W // div, H // div, spp, 0., bd); pic.append(read(out + '_even.exr'))
+    finally:
+        me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+        for q, m in shell:
+            if q.data != m: x = q.data; q.data = m; bpy.data.meshes.remove(x)
+        for q, v in keep: q.hide_render = v
+        for q, v in cams: q.visible_camera = v
+        S.cycles.max_bounces, S.cycles.film_exposure = mb, ex
+    if os.path.exists(out + '_even.exr'): os.remove(out + '_even.exr')
+    s, b = (np.nan_to_num(v['Combined']).astype('f4') for v in pic); a = b[..., 3:4].clip(0, 1); f = s[..., :3] / np.maximum(b[..., :3], 1e-3); f = 1 + (f - 1) * strength
+    if old is not None: f = f * (1 - plain) + (old[..., :3] + 1 - old[..., 3:4]) * plain
+    f = np.where(a > .02, f, 1.) * a
+    OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(v).astype('f2') for c, v in zip('RGBA', [*np.moveaxis(f, -1, 0), a[..., 0]])} | {'Depth.V': np.ascontiguousarray(pic[0]['Depth']).astype('f4')}).write(out + '_shadow.exr'); return round(side, 1)
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
