@@ -1,6 +1,6 @@
 # Film machine 6: preview of film seconds 56 to 86
 
-Status: rendering (240 pictures, 640x360, 8 samples, about 23 s each). Based on commit 1896670.
+Status: rendering (240 pictures, 640x360, 8 samples, 23 to 29 s each). Based on commit 1896670.
 
 ## Machine check
 Setup finished with exit code 0; the four expected fingerprints match (s2, frontages, assets, fonts). One S3 request answered 404 during the download; not traced.
@@ -20,3 +20,7 @@ Setup finished with exit code 0; the four expected fingerprints match (s2, front
 - Reindeer's way while landing: at most 0.95 cm of lift and 0.64 degrees of bend change per frame. With the diff: 1.5 cm and 1.0 degrees.
 - Runners meet the road softly (from 20 cm at 78.5 s to contact at about 80.5 s).
 - Camera path 56 to 86 s: at most 4.2 degrees/s of turn and 12.3 m/s, no jumps in either.
+
+## Seen in the pictures so far
+- 56.0 to 62.3 s: clean. Sleigh clear of roofs and trees, camera steady, no flicker (largest brightness step between pictures 0.6 of 255).
+- The pale gap with straight sides in the forest left of the ski slope is no fault: it is where the mapped ski runs cut through the woods; the satellite picture shows it too.
