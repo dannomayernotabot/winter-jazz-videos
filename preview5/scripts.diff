@@ -1,0 +1,65 @@
+diff --git a/scripts/measure_memory.py b/scripts/measure_memory.py
+index 1dd465d..bb5e92b 100644
+--- a/scripts/measure_memory.py
++++ b/scripts/measure_memory.py
+@@ -1,5 +1,5 @@
+ """Highest memory of one stretch of the film, made exactly as make_film.py makes it: its town scene (same shopfronts in full detail), then key pictures of the still town.
+-measure_memory.py t0 t1 second[,second...] [size=1920x1080] [scale=2] [keep=FILE.blend]     default: keys of 3840x2160 in strips, 4 samples. Takes the render lock."""
++measure_memory.py t0 t1 second[,second...] [size=1920x1080] [scale=2] [keep=FILE.blend] [compact=1]     default: keys of 3840x2160 in strips, 4 samples. compact=1 tries a ray tree that is smaller and slower. Takes the render lock."""
+ import sys, os, time, subprocess; R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R + '/scripts', R + '/blender']
+ def peak(): return round(next(int(l.split()[1]) for l in open('/proc/self/status') if l.startswith('VmHWM')) / 2 ** 20, 2)
+ def fronts(t0, t1, size, work='/tmp/measure_plan'):
+@@ -19,14 +19,16 @@ def build(t0, t1, W, H, path, full):
+                 def one(*a, f=f, lod=0 if k in full else 1, **kw): facade.F.lod = lod; return f(*a, **kw)
+                 m.BUILDINGS[k] = one
+     film.build(t0, t1, W, H, 24); lean.lean(bpy.context.scene); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=path, compress=False); print(f'BUILD {t0:g}-{t1:g} s:', round(time.time() - T), 's,', peak(), 'GB', flush=True)
+-def shoot(path, secs, W, H, scale):
+-    import bpy, film, fast, keys, herolayer; L = film.lock(); bpy.ops.wm.open_mainfile(filepath=path); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static'); print('LOADED', peak(), 'GB', flush=True)
++def shoot(path, secs, W, H, scale, bvh=''):
++    import bpy, film, fast, keys, herolayer; L = film.lock(); bpy.ops.wm.open_mainfile(filepath=path); S = bpy.context.scene; [setattr(o, 'hide_render', True) for o in herolayer.hero_objects()]; fast.apply(S, 'static')
++    if bvh: S.cycles.debug_bvh_type = 'STATIC_BVH'; S.cycles.debug_use_compact_bvh = True
++    print('LOADED', peak(), 'GB', flush=True)
+     for s in secs: t = time.time(); p = f'{path}.{s:g}.exr'; keys.shoot(S, keys.film_cam(round(s * 24), W, H), p, 4, scale); print(f'KEY at {s:g} s, {W * scale:g}x{H * scale:g}:', round(time.time() - t), 's, highest so far', peak(), 'GB', flush=True)
+ if __name__ == '__main__':
+     a = [q for q in sys.argv[1:] if '=' not in q]; o = dict(q.split('=') for q in sys.argv[1:] if '=' in q)
+     if a[0] == '--build': build(float(a[1]), float(a[2]), int(a[3]), int(a[4]), a[5], a[6].split(',') if len(a) > 6 else [])
+-    elif a[0] == '--shoot': shoot(a[1], [float(x) for x in a[2].split(',')], int(a[3]), int(a[4]), float(a[5]))
++    elif a[0] == '--shoot': shoot(a[1], [float(x) for x in a[2].split(',')], int(a[3]), int(a[4]), float(a[5]), *a[6:])
+     else:
+         t0, t1 = float(a[0]), float(a[1]); size = o.get('size', '1920x1080'); W, H = size.split('x'); p = os.path.abspath(o.get('keep', f'{R}/build/mem_{t0:g}_{t1:g}.blend')); me = [sys.executable, os.path.abspath(__file__)]; b, full = fronts(t0, t1, size); print(f'scene from {b:g} s,', len(full), 'fronts in full', flush=True)
+         if not os.path.exists(p): subprocess.run(me + ['--build', str(b), str(t1), W, H, p, ','.join(full)], check=True)
+-        subprocess.run(me + ['--shoot', p, a[2], W, H, o.get('scale', '2')], check=True)
++        subprocess.run(me + ['--shoot', p, a[2], W, H, o.get('scale', '2')] + ['compact'] * ('compact' in o), check=True)
+diff --git a/scripts/measure_view.py b/scripts/measure_view.py
+index e67920e..3cd07d6 100644
+--- a/scripts/measure_view.py
++++ b/scripts/measure_view.py
+@@ -1,5 +1,5 @@
+ """Measures when each detailed quarter is in the picture, for VIEW and CLOSE in blender/film.py. Run it again whenever journey.py's route or camera changes.
+-measure_view.py [step=1] [size=320x180] [all=FILE.blend] [t0=0] [t1=end]     about 8 minutes to build the whole town, then 1 to 2 s a picture; 10 GB; takes the render lock
++measure_view.py [step=1] [size=320x180] [all=FILE.blend] [t0=0] [t1=end]     about 8 minutes to build the whole town, then 1 to 2 s a picture; 12.5 GB; takes the render lock
+ Builds the scene with every quarter in it (kept as build/view_all.blend; delete that after a change to the town), looks along the camera's way without light or sleigh and
+ counts whose pixels they are. Prints one line per picture, then the two lines to compare with film.py. A quarter counts from ONE pixel on; MARGIN seconds are added at
+ both ends, because lamps shine a little beyond the picture's edge and pictures between two steps may show a corner. A quarter is 'close' where some of it is nearer than NEAR metres."""
+@@ -12,17 +12,17 @@ def spans(ts, step, end):
+         a, b = max(0, t - step - MARGIN), t + step + MARGIN
+         if out and a - out[-1][1] < GAP: out[-1][1] = b
+         else: out.append([a, b])
+-    return [(round(a), 999 if b >= end else round(b)) for a, b in out]
++    return [(round(a), 999 if b >= end > 240 else round(b)) for a, b in out]
+ def look(path, step, size, t0, t1):
+     import bpy, numpy as np, OpenEXR, film, fast, journey as J; from mathutils import Vector
+     L = film.lock(); bpy.ops.wm.open_mainfile(filepath=path); S = bpy.context.scene; names = ['']; W, H = map(int, size.split('x')); tmp = f'{R}/build/view_{os.getpid()}.exr'
+     for c in OF:
+-        for o in bpy.data.collections[c].all_objects:
++        for o in list(bpy.data.collections[c].all_objects):
+             if OF[c] not in names: names.append(OF[c])
+             o.pass_index = names.index(OF[c])
+     fast.apply(S, 'hero'); C = S.cycles; C.debug_bvh_type = 'STATIC_BVH'; C.debug_use_compact_bvh = True; C.samples = 1; C.use_adaptive_sampling = False; C.use_denoising = False; C.max_bounces = 0; C.pixel_filter_type = 'BOX'; S.render.resolution_x, S.render.resolution_y = W, H; S.camera.data.dof.use_dof = False; V = S.view_layers[0]; V.use_pass_object_index = V.use_pass_z = True
+-    for o in bpy.data.collections['hero'].all_objects: o.hide_render = True          # the sleigh stands in front of things that the still pictures show
+-    end = J.FRAMES / J.FPS; t1 = min(t1, end); seen, near = {}, {}
++    for o in list(bpy.data.collections['hero'].all_objects): o.hide_render = True          # the sleigh stands in front of things that the still pictures show. A copy of the list: Blender rebuilds all_objects when an object is hidden, and going on in the old one crashed
++    end = J.FRAMES / J.FPS; t1 = end = min(t1, end); seen, near = {}, {}
+     for t in np.arange(t0, t1 + 1e-6, step):
+         c, l, f = J.camera(t); o = S.camera; o.location = c; o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; S.render.filepath = tmp; bpy.ops.render.render(write_still=True)
+         ch = {q: v for p in OpenEXR.File(tmp, separate_channels=True).parts for q, v in p.channels.items()}; k = np.round(next(v for q, v in ch.items() if 'index' in q.lower()).pixels).astype(int); z = next(v for q, v in ch.items() if 'depth' in q.lower() or q.endswith('.Z')).pixels; say = []
