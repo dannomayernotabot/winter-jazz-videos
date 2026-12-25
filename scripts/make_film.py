@@ -31,6 +31,8 @@ DEFAULTS = dict(
 STREETS = ((503, 517, 640, 652),          # climbing away from the first street: a dark speck on the open snow beside a tree
            (1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
+# where the change from one light capture to the next showed as a jump of the reflections in the red lacquer: (first frame with the new surroundings, frames of slow change before it, and from it on), herolayer.crossfade
+FADES = ((4005, 12, 12), (5175, 12, 24), (5260, 12, 12))
 CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
@@ -266,7 +268,7 @@ class Film:
         for f in range(R.N):
             i = int(np.searchsorted(s.cf, f, 'right')) - 1; a = int(s.cf[i]); b = int(s.cf[i + 1]) if i + 1 < len(s.cf) else None; mix = 0. if b is None else float((W[f] - W[a]) / max(W[b] - W[a], 1e-6))
             if mix < 1e-6: b = None
-            A, B = s.light[a], s.light.get(b); s.layers.append(Item(st, 'layers', f'f{f:05d}', [tools['layer'], tools['pose'][int(crest[f])], rd(R._c[f:f + 3]), rd(R.pose[f:f + 3]), f, rd(R.J.LOOP), rd(mix), s.W, s.H, cfg['layer_spp']] + [['even', even, steep.get(f)]] * (f in steep) + [['street', street, town.get(f)]] * (f in town and f not in steep), [s.hero, A, B, s.crest if crest[f] else None], crest=lambda f=f: s.crest.base + '.npz' if crest[f] else None, frame=f, a=lambda A=A: A.base, b=lambda B=B: B and B.base, mix=mix, W=s.W, H=s.H, spp=cfg['layer_spp'], even=steep.get(f), street=None if f in steep else town.get(f)))
+            A, B = s.light[a], s.light.get(b); s.layers.append(Item(st, 'layers', f'f{f:05d}', [tools['layer'], tools['pose'][int(crest[f])], rd(R._c[f:f + 3]), rd(R.pose[f:f + 3]), f, rd(R.J.LOOP), rd(mix), s.W, s.H, cfg['layer_spp']] + [['even', even, steep.get(f)]] * (f in steep) + [['street', street, town.get(f)]] * (f in town and f not in steep) + [['fade', C.part('herolayer', ['crossfade']), s.fade(f, mix)]] * (b is not None and s.fade(f, mix) > 0), [s.hero, A, B, s.crest if crest[f] else None], crest=lambda f=f: s.crest.base + '.npz' if crest[f] else None, frame=f, a=lambda A=A: A.base, b=lambda B=B: B and B.base, mix=mix, W=s.W, H=s.H, spp=cfg['layer_spp'], even=steep.get(f), street=None if f in steep else town.get(f), fade=s.fade(f, mix) if b is not None else 0.))
         loops = max(1, round((cfg['every'] * FPS - R.R) / R.L)); s.cyc = cyc = max(1, min(int(cfg['cycle']), loops))      # the still town and the sleigh of the first resting loop serve all the others
         for f in range(R.N + (cyc - 1) * R.L):
             real, f = f, f if f < R.N else R.R + (f - R.R) % R.L; sc, up = [], []
@@ -335,6 +337,11 @@ class Film:
         o = {}
         for q, v in m.items(): o[s.same[K[q]]] = o.get(s.same[K[q]], 0) + float(v)
         o = {k: v for k, v in o.items() if v > 1e-4}; t = sum(o.values()); return sorted(((k, v / t) for k, v in o.items()), key=lambda q: -q[1])
+    def fade(s, f, mix):
+        """Share of the picture with the OTHER capture's surroundings (not those that attach() takes by itself) in frame f, see FADES"""
+        for c, a, b in FADES:
+            if c - a <= f < c + b: w = (f - c + a + .5) / (a + b); w = w * w * (3 - 2 * w); return rd(1 - w if mix >= .5 else w, 4)
+        return 0.
     def streets(s):
         """Frame -> (strength, share of the usual shadow picture) for herolayer.street: stretches of the flight over a street where a capture, looking down from 1.7 m above the sleigh, takes crowns, cars and roofs for snow"""
         import numpy as np; near = s.R.J.near; out = {}
@@ -670,7 +677,7 @@ def do_sleigh(s, job):
             # sleigh and shadow with the same number of samples: Cycles keeps the noise pattern of the render before, so with two numbers the first picture of every turn had other edges than the rest, a flicker every 20 frames
             lay_snow(it['crest']); q = it['frame'] / J.FPS; film.pose(S, q); bpy.context.view_layer.update(); v = herolayer.sideways(S, root)
             if v: herolayer.keyed(S, lambda x: film.pose(S, x), q)
-            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); ev and (herolayer.even if it.get('even') else herolayer.street)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1]); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
+            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); ev and (herolayer.even if it.get('even') else herolayer.street)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1]); it.get('fade') and herolayer.crossfade(S, root, p, it['a'], it['b'], it['mix'], it['fade'], it['W'], it['H'], it['spp'], vectors=v); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
         last = time.time() - t; n += 1
 def tiny(im):
     """18 x 32 brightness values of a picture, for finding jumps between frames"""

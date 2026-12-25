@@ -351,6 +351,21 @@ def street(S, root, out, cap, near, W=1280, H=720, spp=16, div=3, strength=1., p
     elif f is not None: f = f * a
     if f is None: os.path.exists(out + '_shadow.exr') and os.remove(out + '_shadow.exr'); return side
     OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(v).astype('f2') for c, v in zip('RGBA', [*np.moveaxis(f, -1, 0), a[..., 0]])} | {'Depth.V': np.ascontiguousarray(depth).astype('f4')}).write(out + '_shadow.exr'); return round(side, 1)
+class _Side(float):
+    """A share for attach() that says itself which capture the shell of the surroundings comes from (there the question is `mix < .5`)"""
+    def __new__(c, v, first): o = float.__new__(c, v); o.first = first; return o
+    def __lt__(s, x): return s.first if x == .5 else float.__lt__(s, x)
+def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False):
+    """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
+    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture."""
+    import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
+    for p, q in zip(F.parts, G.parts):
+        for k, v in p.channels.items():
+            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA'):
+                u = q.channels[k].pixels; x = v.pixels.astype('f4'); y = x + (u.astype('f4') - x) * w
+                if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
+                v.pixels = y.astype(v.pixels.dtype); n += 1
+    assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
