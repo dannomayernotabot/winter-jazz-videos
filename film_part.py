@@ -60,6 +60,8 @@ def check():
     for name, top in (('programs', 'blender'), ('town', 'build/steamboat'), ('assets', 'build/assets')):
         F = sorted(os.path.relpath(os.path.join(d, f), r) for d, _, fs in os.walk(f'{r}/{top}', followlinks=True) for f in fs if '/sounds' not in d and '__pycache__' not in d and not f.endswith(('.part', '.blend1', '.pyc', '.so'))); q[name] = M.h([(f, M.filehash(f'{r}/{f}')) for f in F]); print(f'{name:9s} {len(F):4d} files  {q[name]}')
     print('all      ', M.h(q, M.filehash(HERE + '/make_film.py')))
+    c = dict(l.split(':', 1) for l in open('/proc/cpuinfo').read().split('\n\n')[0].splitlines() if ':' in l); c = {k.strip(): v.strip() for k, v in c.items()}
+    print(f"only to know: {c.get('model name', 'unknown processor')}, {os.cpu_count()} cores, {'with' if 'avx512f' in c.get('flags', '').split() else 'without'} AVX-512 (another processor may round the last digit differently)")
 def shown(s):
     """Frames that the last look at the finished video compares with"""
     X = round(s.cfg['fade'] * M.FPS); r, L = s.R.R, s.R.L; P = [0, X + (r - X) // 2, r, r + L * (s.loops > 1), r + s.loops * L + X // 2, r + s.loops * L + X, s.total - 1]; return {f for n in P if X <= n or n == 0 for f in s.shown(n, X)}
