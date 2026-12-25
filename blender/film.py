@@ -13,6 +13,7 @@ BLOCKS = 'b900 b800l b800r b700 b500'.split()
 # when each quarter is in the picture, in seconds of the film; measured every 4 s with an object index pass of the complete scene, and widened by a few seconds.
 # From 240 s on the camera turns round on the crest and everything is seen again, from 400 to 1400 m. The route in journey.py decides these times: measure again when it changes.
 VIEW = dict(lincoln=[(32, 172), (240, 999)], aspen=[(0, 41), (240, 999)], home=[(0, 28), (240, 999)], oldtown=[(17, 78), (240, 999)], valley=[(35, 79), (146, 201), (240, 999)])
+CLOSE = dict(aspen=(0, 45), oldtown=(0, 80), valley=(146, 201))          # when they are near enough to need their finest ground and scanned trees; otherwise they are seen from 100 m to 1 km
 def parts(t0, t1):
     """The detailed quarters in the picture at some time between t0 and t1; where one is left out, terrain.py's plain houses and coarse ground stand in for it."""
     if os.environ.get('PARTS'): return set(os.environ['PARTS'].split())
@@ -51,19 +52,32 @@ def build(t0, t1, W, H, spp):
     for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains'):
         if hasattr(terrain, f): getattr(terrain, f)(te, **(dict(exclude=sum((list(m.EXCLUDE) for m in Q), [])) if f == 'town' else {})); say(f)
     for m in Q: m.carve(te)           # in this order: oldtown leaves alone what aspen has lowered
-    tracks(te); quarters(C, use, say)
+    tracks(te); quarters(C, use, say, {k: a <= t1 and t0 <= b for k, (a, b) in CLOSE.items()})
     sky(S); c = bpy.data.cameras.new('c'); c.clip_end = 30000; c.dof.use_dof = True; c.dof.aperture_fstop = 3.2; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co
     S.render.engine = 'CYCLES'; Y = S.cycles; Y.samples = spp; Y.use_adaptive_sampling = True; Y.adaptive_threshold = .03; Y.use_denoising = True; Y.denoiser = 'OPENIMAGEDENOISE'; Y.max_bounces = 6; Y.diffuse_bounces = 2; Y.glossy_bounces = 2; Y.transmission_bounces = 2; Y.transparent_max_bounces = 20; Y.sample_clamp_indirect = 3; Y.use_light_tree = True; Y.caustics_reflective = Y.caustics_refractive = False; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'
     S.render.resolution_x, S.render.resolution_y = W, H; S.view_layers[0].use_pass_mist = True; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16'; im.exr_codec = 'DWAA'
-def quarters(C, use, say):
+def quarters(C, use, say, close):
     """The detailed quarters, each in its own collection, on the places carve() has cleared for them."""
-    import street; from blocks import aspen, aspen_house, oldtown, valley
-    if 'aspen' in use: c = C('aspen'); aspen.ground(c); aspen.street(c); say('aspen street'); aspen.homes(c); say('aspen homes')
+    import street, terrain; from blocks import aspen, aspen_house, oldtown, valley; oldtown.FIRS = close['oldtown']; F = aspen.fir
+    def fir(col, x, y, k='a', s=1., rot=0.): me = [o for n, o in terrain.species().items() if n.startswith('spruce')]; return aspen.inst(col, me[int(abs(x * 7 + y * 3)) % len(me)].data, Matrix.Translation((x, y, aspen.soil(x, y) - .12)) @ Matrix.Rotation(rot, 4, 'Z') @ Matrix.Scale(.71 * s, 4))
+    aspen.fir = F if close['aspen'] else fir          # from the crest the scanned spruces are a dark patch among terrain.py's snowy ones, so there they are the same kind
+    if 'aspen' in use: c = C('aspen'); aspen.ground(c, 1. if close['aspen'] else 5.); aspen.street(c); say('aspen street'); aspen.homes(c); say('aspen homes')
     if 'home' in use: c = C('home'); aspen_house.house(c); aspen_house.yard(c); say('home')
     if 'oldtown' in use:
         c = C('oldtown'); oldtown.ground(c); say('oldtown ground'); oldtown.build(c, say=say); s0, s1, d0, d1 = oldtown.ZONE
         for o in [o for o in c.objects if o.location.y > 366 and o.location.x > -14] + [o for o in bpy.data.collections['terrain'].objects if o.name.startswith('sidelamp') and s0 < o.location.y < s1 and d0 < o.location.x < -14]: bpy.data.objects.remove(o)      # a lamp of its own beyond Lincoln, where terrain.py's stands, and terrain.py's lights over the posts carve() took away
-    if 'valley' in use: c = C('valley'); valley.build(c); say('valley')
+        if 'lincoln' in use: onward(c); say('avenue carried on')
+    if 'valley' in use: c = C('valley'); valley.build(c, fine=1.3 if close['valley'] else 4.); say('valley')
+def onward(col, y0=262., y1=330.):
+    """Lincoln north of streetscape's sheet: oldtown paints it as bare wet road, streetscape as packed snow, and the change was a straight line across the street.
+    A thin sheet on oldtown's ground carries streetscape's surface on from y1 and lets it dissolve towards y0."""
+    from mathutils.bvhtree import BVHTree; from blocks import streetscape as sc
+    m = bpy.data.objects['oldtown_ground'].data; V = np.empty(len(m.vertices) * 3, 'f4'); m.vertices.foreach_get('co', V); V = V.reshape(-1, 3); F = np.empty(len(m.loops), 'i4'); m.loops.foreach_get('vertex_index', F); F = F.reshape(-1, 4); c = V[F].mean(1); F = F[(np.abs(c[:, 0]) < 16) & (c[:, 1] > y0 - 2) & (c[:, 1] < y1 + 1)]; B = BVHTree.FromPolygons(V.tolist(), F.tolist())
+    x, y = np.meshgrid(np.arange(-9.7, 12.21, .14), np.linspace(y0, y1, round((y1 - y0) / .25) + 1)); z = np.array([(h[0].z if h[0] else -99) for h in (B.ray_cast(Vector((a, min(b, y1 - .02), 99)), Vector((0, 0, -1))) for a, b in zip(x.ravel(), y.ravel()))]).reshape(x.shape)
+    _, bare, dirt = sc.surface(x, y); ss = sc.sm; k = ss((y - y0) / (y1 - y0) + .16 * sc.pn(x, y, .22, 41) + .10 * sc.pn(x, y, 1.1, 42), .32, .72); k = np.maximum(k, ss(y, y1 - 12, y1 - 4)) * ss(y, y0, y0 + 8) * ss(np.minimum(x + 9.7, 12.2 - x), 0, .6) * (z > -90)
+    M = sc.groundmat().copy(); M.name = 'avenue_onward'; nt = M.node_tree; o = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'on'; mx = nt.nodes.new('ShaderNodeMixShader'); nt.links.new(a.outputs['Fac'], mx.inputs[0]); nt.links.new(nt.nodes.new('ShaderNodeBsdfTransparent').outputs[0], mx.inputs[1]); nt.links.new(o.inputs[0].links[0].from_socket, mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs[0])
+    from terrain import mesh; n, w = x.shape; i = np.arange(n * w).reshape(n, w); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); q = q[(k.ravel()[q].max(1) > 0)]
+    o = mesh(col, 'avenue_onward', np.stack([x, y, z + .012], -1).reshape(-1, 3), [q], [M], attrs=dict(on=k.ravel(), bare=bare.ravel(), dirt=dirt.ravel(), lane=(x - J.trail(y1)[0]).ravel(), trail=0 * x.ravel()), smooth=True); o.visible_shadow = False
 def idle(t, k, on):
     """Slow head movements of a standing reindeer (neck, head angle); whole cycles in J.LOOP, so the resting shot repeats without a jump."""
     w = 2 * math.pi * (t - J.LOOP[0]) / (J.LOOP[1] - J.LOOP[0]); f = 1 + int(k * 97) % 3; dip = max(0, math.cos(w + k * 40)) ** 14; look = max(0, math.cos(w + k * 40 + 2.4)) ** 10
