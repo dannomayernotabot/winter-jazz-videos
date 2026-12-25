@@ -15,7 +15,7 @@ import sys, os, math, json, time; sys.path.insert(0, os.path.dirname(os.path.abs
 import numpy as np
 GX, WY, GS = (-6.4, 6.4), (-8., 19.), .08     # snow that receives shadow and lantern light: across, along (sleigh at 0, heading +y), grid step
 GY = (WY[0] - 11, WY[1] + 11)     # what a capture holds of it: captures are 20 m apart, so the sleigh is up to 10 m from the nearest one, and WY goes with the sleigh
-BOX = ((-1.0, 1.0), (-1.6, 12.4), (-.05, 2.75))   # everything that moves, in the sleigh's own space
+BOX = ((-1.15, 1.15), (-1.6, 12.9), (-.05, 2.75))   # everything that moves, in the sleigh's own space
 def hero_objects():
     import bpy; return list(bpy.data.collections['hero'].all_objects)
 

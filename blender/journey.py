@@ -23,7 +23,7 @@ def ZA(s):
     return np.interp(s, *_za)
 _za = None
 # x (d), y (s), clearance over the ground
-REST_AT, REST_LOOK = 184., 171.          # where the sleigh lies from the resting camera, and where that looks: degrees from +x (away from town) towards +y
+REST_AT, REST_LOOK = 191., 181.          # where the sleigh lies from the resting camera, and where that looks: degrees from +x (away from town) towards +y
 W = np.array([(ASPEN, 528, 0), (ASPEN, 509, 0), (ASPEN, 498, .5), (-361.6, 478, 3.6), (-358, 446, 10.5), (-346, 402, 18), (-318, 353, 25), (-270, 307, 30), (-205, 278, 32), (-136, 273, 30), (-77, 291, 24), (-35, 325, 15.5), (-10, 366, 7), (-1.2, 400, 1.7), (0, 420, .2), (.2, 436, 0), (-.7, 490, 0), (.4, 560, 0), (.9, 630, 0), (-.4, 700, 0), (.2, 760, 0), (0, 800, 0), (1, 835, 1.6), (7, 872, 7), (24, 908, 14), (58, 934, 22), (102, 944, 29), (150, 935, 34), (205, 905, 38), (262, 862, 38), (318, 811, 35), (372, 756, 30), (426, 705, 24), (484, 664, 17), (545, 640, 13), (610, 633, 13), (672, 628, 14), (728, 617, 13), (768, 605.5, 8), (792, 601, 1.8), (808, 602, .25), (820, 607, 0), (838, 621, 0)], float)
 # height of the last stretch: metres before the stopping point, height; the finished snow of the crest up to 26 m, beyond that the air over the slope below it
 RIDGE = np.array([(0.0, 136.72), (4.0, 136.81), (8.0, 136.89), (12.0, 136.98), (16.0, 137.08), (20.0, 137.14), (24.0, 137.14), (28.0, 137.1), (36.0, 136.95), (50.0, 135.9), (70.0, 133.5), (95.0, 131.0)]).T
