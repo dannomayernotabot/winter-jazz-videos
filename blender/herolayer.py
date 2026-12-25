@@ -380,6 +380,32 @@ def sound(S, root, out, path, near, *a, how=None, **k):
     d, i = edt(~ok, sampling=GS, return_indices=True); e = np.where(ok, old - t, 0)
     try: c['Z'] = np.where(ok, old, t + e[tuple(i)] * np.exp(-d / 2)).astype('f4'); return (how or even)(S, root, out, path, near, *a, **k)
     finally: c['Z'] = old
+def _true(S, side):
+    """Swaps the shell that attach() has made from capture `side` for one without invented snow, and gives back what undoes it. A capture sees the ground only down to 10.3 m under the sleigh; _filled() gives the rest of the
+    patch the nearest height it has. High above a steep slope that is a level sheet of snow in the air, over half of the patch, and the climbing sleigh passes through its height a few frames after the change to that
+    capture: the red back mirrored the lit slope below, then within five frames the sheet. Here the patch ends where the ground was seen (holes up to a metre stay filled), and the panorama's own slope shows behind it."""
+    import bpy; from scipy.ndimage import distance_transform_edt as edt; cap = load(side); ok = np.isfinite(cap['Z']); Z = _filled(cap)
+    if Z is None or ok.all(): return None
+    c = dict(cap, Z=np.where(edt(~ok) * GS < 1, Z, -1e6).astype('f4')); old = [(o, o.data) for o in bpy.data.objects if o.name.startswith(('relief', 'patch'))]
+    for o, m in old:
+        if o.name.startswith('relief'): q = _relief(c, 'relief')
+        else:
+            g = _ground(c, 'patch'); v = np.empty(3 * len(g.vertices), 'f4'); g.vertices.foreach_get('co', v); v = v.reshape(-1, 3); f = np.empty(4 * len(g.polygons), 'i4'); g.polygons.foreach_get('vertices', f); f = f.reshape(-1, 4); f = f[(v[f, 2] > -1e5).all(1)]; u, i = np.unique(f, return_inverse=True); q = bpy.data.meshes.new('patch'); q.from_pydata(v[u].tolist(), [], i.reshape(-1, 4).tolist()); q.shade_smooth()
+            for n in ('alb', 'inv'): x = np.empty(4 * len(v), 'f4'); g.color_attributes[n].data.foreach_get('color', x); q.color_attributes.new(n, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', x.reshape(-1, 4)[u].ravel())
+            bpy.data.meshes.remove(g)
+        [q.materials.append(k) for k in m.materials]; o.data = q
+    def undo():
+        for o, m in old: q = o.data; o.data = m; bpy.data.meshes.remove(q)
+    return undo
+def true_ground(S, root, out, side, W, H, spp, vectors=False):
+    """The sleigh among surroundings without invented snow (see _true), as out_true_hero.exr, or nothing where the capture saw all of the ground or too little for a patch. Call it after attach() and BEFORE layers(), and put
+    the file in place of out_hero.exr at the end: so it follows a shadow picture as every sleigh does (Cycles carries something over from the picture before), and all that comes after is made with the usual shell,
+    which is back in its place: shadow, coverage, distances and movement stay as they are. Returns whether there is such a picture."""
+    undo = _true(S, side)
+    if not undo: return False
+    try: layers(S, root, out + '_true', W, H, spp, ground=False, vectors=vectors)
+    finally: undo()
+    return True
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
