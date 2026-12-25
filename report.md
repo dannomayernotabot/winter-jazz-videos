@@ -57,3 +57,22 @@ viewed; brightness changes smoothly over all 208.
 -    fg = 1 - np.exp(-(np.minimum(dist, 330) / 210) ** 1.3); fg *= np.where(dist > 395, .55, 1); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
 +    fg = 1 - np.exp(-(np.minimum(dist, 330) / 210) ** 1.3); fg *= 1 - .45 * np.clip((dist - 330) / 65, 0, 1); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
 ```
+
+# Interim note, second round (commit a1cee4c): haze correction
+Point 3 above has a side effect: thin antlers against the sky turn pale. Use this instead (on top of a1cee4c, `git apply --unidiff-zero`):
+```diff
+diff --git a/blender/grade.py b/blender/grade.py
+index 99ba93b..e18ee6a 100644
+--- a/blender/grade.py
++++ b/blender/grade.py
+@@ -3 +3 @@ import sys, math, os, numpy as np, OpenEXR
+-from scipy.ndimage import gaussian_filter, median_filter, zoom
++from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter, zoom
+@@ -29 +29 @@ def grade(src, dst, t=0., cam=STILL):
+-    img = g('Combined')[..., :3]; m = g('Mist'); m = m[..., 0] if m.ndim == 3 else m; m = gaussian_filter(median_filter(m, 3), .7); dist = m * 400; H, W = m.shape      # this pass is not denoised: single samples on twigs and railings made specks
++    img = g('Combined')[..., :3]; m = g('Mist'); m = m[..., 0] if m.ndim == 3 else m; dist = m * 400; H, W = m.shape
+@@ -31 +31,2 @@ def grade(src, dst, t=0., cam=STILL):
+-    fg = 1 - np.exp(-(np.minimum(dist, 330) / 210) ** 1.3); fg *= 1 - .45 * np.clip((dist - 330) / 65, 0, 1); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
++    # a pixel half twig (or antler), half sky has a distance in between, where nothing is: mix the haze of the nearest and the farthest thing around it instead of taking the haze of that empty place
++    FG = lambda d: (1 - np.exp(-(np.minimum(d, 330) / 210) ** 1.3)) * (1 - .45 * np.clip((d - 330) / 65, 0, 1)); lo, hi = minimum_filter(dist, 5), maximum_filter(dist, 5); fg = FG(lo) + (FG(hi) - FG(lo)) * (dist - lo) / np.maximum(hi - lo, 1e-3); hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
+```
