@@ -1,5 +1,5 @@
 diff --git a/scripts/make_film.py b/scripts/make_film.py
-index cea890c..278db42 100644
+index cea890c..b6a1067 100644
 --- a/scripts/make_film.py
 +++ b/scripts/make_film.py
 @@ -23,8 +23,8 @@ import sys, os, json, time, math, hashlib, ast, io, re, tokenize, signal, subpro
@@ -22,6 +22,15 @@ index cea890c..278db42 100644
          k = h(code.whole(['journey'], ()), code.part('keys', ['plan']), st.set['key_spacing'], [st.data(f) for f in ('build/steamboat/dem_near.npz', 'build/steamboat/dem_far.npz')]); p = f'{st.work}/state/route-{k}.npz'; s.id = k
          try: z = dict(np.load(p))
          except Exception:
+@@ -211,7 +211,7 @@ class Film:
+         land = [n for n in ('settle', 'snow') if any(q[0] and n in q[0] for q in C.load('film')[1])]      # film.py stands the team in the snow of the crest, at the very end of the route
+         way_end = R.way[1:] - R.J.A_[-1] if land else np.full(R.N + 1, -1e3); crest = way_end >= -62      # how far the end of the route is
+         tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'])), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
+-                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
++                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c', 'grade.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
+                      join=C.text('do_join'), clip=C.text('do_clip'), video=C.text('do_video'), build=(C.text('do_town'), C.part('lean', ['lean'])), hero=C.text('do_hero'))
+         build = C.pick('film', ['build']); base = C.imports([q[2] for q in build]) - {'hero', 'journey', 'fast', 'lean', 'film'}; built = C.part('film', ['build'])
+         s.hero = Scene(st, 'hero', 'sleigh', [tools['hero'], C.whole(['hero'])]); s.life = Scene(st, 'life', 'places', [C.part('life', ['bake']), C.whole(['terrain'])]) if C.path('life') else None
 @@ -233,7 +233,7 @@ class Film:
          for f in map(int, s.cf):
              n = s.home(f); raw = Item(st, 'light0', f'c{f:05d}', [tools['cap'], cfg['light_size'], cfg['light_spp'], rd(R.pose[f + 1], 4), tools['pose'][int(crest[f])]], [s.towns[n]], now=rd(way_end[f]), frame=f, tool=h(tools['cap'], cfg['light_size'], cfg['light_spp']), size=cfg['light_size'], spp=cfg['light_spp']); s.towns[n].caps.append(raw); s.light[f] = Item(st, 'light', f'c{f:05d}', [tools['bake']], [raw], raw=lambda raw=raw: raw.base); s.light[f].raw = raw
@@ -115,7 +124,14 @@ index cea890c..278db42 100644
      for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), looks at {' '.join(q['blocks'])}")
  def status(f, a, plan=False):
      I = [i for i in f.items if id(i) in f.targets]; dn = [i.done for i in I]; f.st.learn(I); cp = a.cpu
-@@ -912,7 +920,7 @@ def selftest(d, only='all', budget='100000'):
+@@ -906,13 +914,13 @@ def selftest(d, only='all', budget='100000'):
+     import random; d = os.path.abspath(d); P = d + '/proj'; B = P + '/blender'; W = d + '/work'; log = lambda *a: print('TEST', *a, flush=True); rows = dict(b900=[('942', -13, 396, 8, (.4, .1, .08)), ('912', -13, 443, 5, (.1, .3, .15)), ('902', -13, 462, 6, (.5, .4, .3)), ('929', 13, 411, 7, (.3, .3, .4)), ('917', 13, 431, 7, (.5, .15, .1)), ('911', 13, 450, 7, (.35, .3, .2)), ('903', 13, 464, 6, (.2, .3, .4))], b800l=[('842', -13, 501, 9, (.45, .2, .1))], b800r=[('843', 13, 505, 9, (.2, .25, .3))], b700=[('744', -13, 614, 9, (.3, .1, .1))], b500=[('644', -13, 300, 9, (.3, .3, .1))])
+     if not os.path.exists(d + '/ready'):
+         shutil.rmtree(P, ignore_errors=True); os.makedirs(B + '/blocks'); os.makedirs(P + '/scripts'); os.makedirs(P + '/build'); os.symlink(os.path.realpath(ROOT + '/build/assets'), P + '/build/assets')
+-        for f in 'film.py lean.py fast.py keys.py warp.py warp.c grade.py herolayer.py herolayer.c kit.py village.py'.split(): shutil.copy2(f'{ROOT}/blender/{f}', B)
++        for f in 'film.py lean.py fast.py keys.py warp.py warp.c grade.py grade.c herolayer.py herolayer.c kit.py village.py'.split(): shutil.copy2(f'{ROOT}/blender/{f}', B)
+         t = open(B + '/film.py').read(); assert "'644': 730" in t; open(B + '/film.py', 'w').write(t.replace("'644': 730", "'644': 300"))      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
+         for f, t in TOY.items(): open(f'{B}/{f}', 'w').write(t)
          t = open(B + '/terrain.py').read(); open(B + '/terrain.py', 'w').write('import bpy, numpy as np\n' + next(q[3] for q in Code(ROOT).load('terrain')[1] if q[0] == {'mesh'}) + '\n' + t)      # the real way of making a mesh
          for b, r in rows.items(): open(f'{B}/blocks/{b}.py', 'w').write(TOY_BLOCK % ', '.join(f"'{n}': house({x}, {s}, {w}, {c})" for n, x, s, w, c in r))
          subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=220:d=7:r=48000', '-af', 'volume=.1', '-ac', '2', P + '/build/music.flac'], check=True); open(d + '/ready', 'w').close()
