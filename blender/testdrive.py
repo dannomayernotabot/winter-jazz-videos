@@ -66,11 +66,11 @@ def stretch(P, ts):
         for w in set(block):
             if len(block) >= 2: bad('VIEW BLOCKED BY', w, t, len(block))
         if J.off(t) == 0:                                          # on the road: every part of the rigid rig should follow the street
-            for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
+            for y, who in ((-.8, 'runners'), (1., 'runners'), (3.05, 'rear reindeer'), (10.85, 'lead reindeer')):
                 p = M @ Vector((0, y, 0)); e = p.z - J.height(p.x, p.y)
                 if abs(e) > .07: bad('OFF THE ROAD', who, t, round(e, 2))
         if J.A_[-1] - J.at(t)[1] < 14:                       # landed on the ridge: compare with the real snow under each part
-            for y, who in ((-.8, 'runners'), (1., 'runners'), (2.75, 'rear reindeer'), (10.1, 'lead reindeer')):
+            for y, who in ((-.8, 'runners'), (1., 'runners'), (3.05, 'rear reindeer'), (10.85, 'lead reindeer')):
                 for x in (-.5, .5):
                     p = M @ Vector((x, y, 0)); h = bvh.ray_cast(p + Vector((0, 0, .27)), Vector((0, 0, -1)), 6)
                     if h[0] is None or abs(p.z - h[0].z) > .12: bad('LANDING NOT ON SNOW', who, t, -9 if h[0] is None else round(p.z - h[0].z, 2))

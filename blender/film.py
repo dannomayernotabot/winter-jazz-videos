@@ -99,16 +99,21 @@ def settle(r, deer, t, air):
     """On the crest: lays the runners on the snow and stands every reindeer in it (3 cm), whatever the ground does between them. Fades in over the touch-down; before that nothing dips under."""
     left = J.A_[-1] - J.at(t)[1]; w = float(np.clip(1 - air / .25, 0, 1)); w = w * w * (3 - 2 * w); go = lambda c: c - (w * -.03 + (1 - w) * max(c, -.03))
     for a in deer: a.rotation_euler.x = 0
-    if left > 60: return
+    if left > 60: return touchdown(r, deer, t)
     M = lambda x, y: r.location + r.rotation_quaternion @ Vector((x, y, 0)); gap = lambda x, y: (lambda q: q.z - (snow(q.x, q.y) or -99))(M(x, y)); q = [(x, y) for x in (-.52, .52) for y in (-1, 0, 1)]; z, rx, ry = np.linalg.lstsq(np.array([(1, x, y) for x, y in q]), np.array([gap(x, y) for x, y in q]), rcond=None)[0]
     r.rotation_quaternion = r.rotation_quaternion @ (Matrix.Rotation(math.atan(rx) * w, 3, 'Y') @ Matrix.Rotation(-math.atan(ry) * w, 3, 'X')).to_quaternion(); r.location.z -= w * (z + .012) + (1 - w) * min(0, z + .012)      # the runners lie flat on the snow
     for a in deer: x, y = a.location[:2]; f, h = go(gap(x, y + .4)), go(gap(x, y - .65)); a.location.z -= h + (f - h) * .65 / 1.05; a.rotation_euler.x = -math.atan((f - h) / 1.05)
+def touchdown(r, deer, t, b=.03):
+    """Coming down on Lincoln the sleigh still points downwards when the front of the team is at the road already: from there on those reindeer run on the snow. A hoof goes at most b deeper than usual, and its way bends softly."""
+    if J.off(t) > 60: return
+    def up(x, y): q = r.location + r.rotation_quaternion @ Vector((x, y, 0)); u = J.height(q.x, q.y) - .02 - q.z if abs(q.x) < 14 and 330 < q.y < 940 else 0; return 0 if u <= 0 else u * u / (4 * b) if u < 2 * b else u - b
+    for a in deer: x, y = a.location[:2]; f, h = up(x, y + .4), up(x, y - .65); a.location.z += h + (f - h) * .65 / 1.05; a.rotation_euler.x = math.atan((f - h) / 1.05)
 def trodden(c, g, L):
     """Snow trampled by eight reindeer that stand there for an hour: a loose layer a few cm above the crest, round every animal, full of hoof prints with raised rims. Their hooves, 3 cm in the crest itself, stand up to the fetlock in it."""
-    from scipy.ndimage import gaussian_filter as G; e = J.A_[-1]; R = np.random.default_rng(8); h = .025; l, x = np.arange(1.7, 12.4, h), np.arange(-1.45, 1.451, h); X, Y = np.meshgrid(x, l); nz = lambda s: (lambda q: q / q.std())(G(R.standard_normal(X.shape), s / h, mode='wrap'))
-    near = np.zeros(X.shape); P = []                    # hero.team: pairs 2.45 m apart, 0.52 m to each side
+    from scipy.ndimage import gaussian_filter as G; e = J.A_[-1]; R = np.random.default_rng(8); h = .025; l, x = np.arange(1.7, 13.2, h), np.arange(-1.45, 1.451, h); X, Y = np.meshgrid(x, l); nz = lambda s: (lambda q: q / q.std())(G(R.standard_normal(X.shape), s / h, mode='wrap'))
+    near = np.zeros(X.shape); P = []                    # the places of hero.team
     for i in range(4):
-        for k in (-1, 1): a, b = k * .52, 2.75 + 2.45 * i; near = np.maximum(near, np.exp(-np.maximum(np.hypot((X - a) / .62, (Y - b + .1) / 1.12) - .75, 0) ** 2 / .07)); n = 64; P += list(zip(a + R.normal(0, .23, n), b - .1 + R.normal(0, .55, n))); P += [(a + j * .13 + R.normal(0, .03), b - .9 - m * .42 + R.normal(0, .05)) for m in range(3) for j in (-1, 1)]
+        for k in (-1, 1): a, b = k * (.52 + (.02, -.015, .01, -.02)[i]), 3.05 + 2.6 * i + (.05, -.04, -.03, .06)[i] * k; near = np.maximum(near, np.exp(-np.maximum(np.hypot((X - a) / .62, (Y - b + .1) / 1.12) - .75, 0) ** 2 / .07)); n = 64; P += list(zip(a + R.normal(0, .23, n), b - .1 + R.normal(0, .55, n))); P += [(a + j * .13 + R.normal(0, .03), b - .9 - m * .42 + R.normal(0, .05)) for m in range(3) for j in (-1, 1)]
     near = np.clip(near + .16 * nz(.16) * (near > .02) * (near < .98), 0, 1); T = near * (.050 + .011 * nz(.22) + .010 * nz(.075) + .005 * nz(.035)); bx, by = .016 * nz(.06), .016 * nz(.06); D = np.zeros(X.shape); rim = np.zeros(X.shape)
     for a, b in P:
         w = R.normal(0, .35); c1, c2 = math.cos(w), math.sin(w); u, v = (X + bx - a) * c1 + (Y + by - b) * c2, (Y + by - b) * c1 - (X + bx - a) * c2; r = R.uniform(.8, 1.15); q = np.hypot(u / (.050 * r), v / (.070 * r)); D = np.maximum(D * (1 - .5 * np.exp(-((q - 1.5) / .4) ** 2)), R.uniform(.3, 1) * np.clip((1.45 - q) / .9, 0, 1)); rim = np.maximum(rim * .97, R.uniform(.1, 1) * np.exp(-((q - 1.6) / .45) ** 2))      # a later print crumbles into the earlier ones
@@ -118,13 +123,13 @@ def trodden(c, g, L):
 def tracks(col):
     """What the landing leaves in the snow of the crest: two runner grooves and trodden prints, uncovered as the sleigh passes (pose sets NOW)."""
     from terrain import mesh; from kit import mat, principled
-    e = J.A_[-1]; v = J.way(J.ARR); v = v / np.hypot(*v[:2]); L = np.arange(e - 34, e + 13, .2); X = np.linspace(-1.05, 1.05, 11); c = np.array([[np.interp(l, J.A_, J.P[:, i]) for i in (0, 1)] + v[:2] * max(l - e, 0) for l in L]); g = np.gradient(c, axis=0); g /= np.hypot(*g.T)[:, None]
+    e = J.A_[-1]; v = J.way(J.ARR); v = v / np.hypot(*v[:2]); L = np.arange(e - 34, e + 14, .2); X = np.linspace(-1.05, 1.05, 11); c = np.array([[np.interp(l, J.A_, J.P[:, i]) for i in (0, 1)] + v[:2] * max(l - e, 0) for l in L]); g = np.gradient(c, axis=0); g /= np.hypot(*g.T)[:, None]
     q = c[:, None] + X[None, :, None] * np.c_[g[:, 1], -g[:, 0]][:, None]; V = np.array([(x, y, (snow(x, y) or 0) + .02) for x, y in q.reshape(-1, 2)]); n, k = len(L), len(X); i = np.arange(n * k).reshape(n, k); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)[:, ::-1]
     def f(N):
         x, l = N.n('Attribute', {'attribute_name': 'x'}).outputs['Fac'], N.n('Attribute', {'attribute_name': 'l'}).outputs['Fac']; now = N.n('Value'); now.name = 'NOW'; now.outputs[0].default_value = 1e6; a = N.m('ABSOLUTE', x); G = N.n('NewGeometry').outputs['Position']; since = lambda d, w: N.step(N.m('SUBTRACT', N.m('ADD', now.outputs[0], d), l), 0., w); touch = N.step(l, e - 31, e - 28); pk, pr, of = (N.n('Attribute', {'attribute_name': q}).outputs['Fac'] for q in ('trod', 'print', 'patch')); one = lambda v: N.m('SUBTRACT', 1, v)
         run = N.m('MULTIPLY', N.step(N.m('ABSOLUTE', N.m('SUBTRACT', a, .52)), .075, .035), since(1., .3)); hoof = N.m('MULTIPLY', N.step(N.n('TexVoronoi', {'feature': 'F1'}, Vector=G, Scale=2.6).outputs['Distance'], .30, .18), N.m('MULTIPLY', N.m('MULTIPLY', N.step(a, .95, .7), N.step(l, e + 2.6, e + 1.8)), since(10., 7.)))
         line = N.m('MULTIPLY', touch, N.m('MAXIMUM', N.m('MULTIPLY', run, .85), N.m('MULTIPLY', hoof, .6))); sh = principled(N, Base_Color=N.mix(of, N.mix(run, (.62, .69, .84, 1), (.42, .50, .70, 1)), N.mix(pr, (.80, .85, .93, 1), (.71, .77, .88, 1))), Roughness=.6, Normal=N.n('Bump', Strength=.35, Distance=.006, Height=N.noise(55., 3, .6, G)).outputs[0])
-        N.out(N.n('MixShader', i0=N.m('ADD', N.m('MULTIPLY', one(of), line), N.m('MULTIPLY', pk, since(12.9, 1.5))), i1=N.n('BsdfTransparent'), i2=sh))
+        N.out(N.n('MixShader', i0=N.m('ADD', N.m('MULTIPLY', one(of), line), N.m('MULTIPLY', pk, since(13.65, 1.5))), i1=N.n('BsdfTransparent'), i2=sh))
     V2, F2, x2, l2, tr, pr = trodden(c, g, L); m = len(V2); z = np.zeros(n * k)
     o = mesh(col, 'crest_tracks', np.r_[V, V2], [F, F2 + n * k], [mat('crest_tracks', f)], attrs={'x': np.r_[np.tile(X, n), x2], 'l': np.r_[np.repeat(L, k), l2], 'trod': np.r_[z, tr], 'print': np.r_[z, pr], 'patch': np.r_[z, np.ones(m)]}, smooth=True); o.visible_shadow = o.visible_diffuse = False
 def pose(S, t):

@@ -300,7 +300,8 @@ def _nose(t, ph):
     w = 2 * PI * (t - J.LOOP[0]) / SLEIGH; f = 1 + int(ph * 97) % 3; dip, look = max(0, math.cos(w + ph * 40)) ** 14, max(0, math.cos(w + ph * 40 + 2.4)) ** 10; on = 1 - J.gait(t); a, b = on * (.05 * math.sin(f * w + ph * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + ph * 31) - .25 * dip + .12 * look)
     def turn(p, o, a): y, z = p[1] - o[0], p[2] - o[1]; return np.array([p[0], o[0] + y * math.cos(a) - z * math.sin(a), o[1] + y * math.sin(a) + z * math.cos(a)])
     d = turn(turn(np.array([0, 1.38, 1.325]), (.93, 1.46), b), (.48, 1.1), a); v = np.array([0, math.cos(a + b - .35), math.sin(a + b - .35)]); return d, v
-TEAM = [((s * .52, 2.75 + i * 2.45, 0), (i * .19 + (.07 if s > 0 else 0)) % 1) for i in range(4) for s in (-1, 1)]        # hero.team: place in the sleigh's space and stride phase
+NOSE = ((-.67, 4.40, .97), (.64, 4.51, .92), (-.69, 7.00, 1.00), (.58, 7.02, .88), (-.31, 9.64, .89), (.45, 9.67, .99), (-.62, 12.14, .77), (.75, 12.28, .97))          # measured on hero.team at rest, in the sleigh's space
+TEAM = [((x, y - 1.38, z - 1.325), (k // 2 * .19 + .07 * (k % 2)) % 1) for k, (x, y, z) in enumerate(NOSE)]        # where _nose starts from, and the stride phase
 def breath(V, rgb, t, life=2.6, n=20):
     """Warm breath of the eight reindeer, and of Santa, in the frosty air: leaves the nose, slows, widens and is gone after two or three seconds."""
     p0, _ = _sleigh(t); d = np.linalg.norm(p0 - V.c)

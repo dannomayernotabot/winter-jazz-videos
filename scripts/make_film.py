@@ -587,9 +587,10 @@ def do_sleigh(s, job):
         else:
             for o in bpy.data.objects:
                 if o.animation_data and (o is S.camera or o == S.camera or o == root or 'ph' in o): o.animation_data_clear()
+            # sleigh and shadow with the same number of samples: Cycles keeps the noise pattern of the render before, so with two numbers the first picture of every turn had other edges than the rest, a flicker every 20 frames
             lay_snow(it['crest']); q = it['frame'] / J.FPS; film.pose(S, q); bpy.context.view_layer.update(); v = herolayer.sideways(S, root)
             if v: herolayer.keyed(S, lambda x: film.pose(S, x), q)
-            g = herolayer.attach(S, it['a'], it['b'], it['mix']); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], ground=g, vectors=v); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
+            g = herolayer.attach(S, it['a'], it['b'], it['mix']); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g, vectors=v); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
         last = time.time() - t; n += 1
 def tiny(im):
     """18 x 32 brightness values of a picture, for finding jumps between frames"""
@@ -781,7 +782,7 @@ class Run:
                     else: s.st.drop(u.kind, f'{u.name}.{u.fp}'); u._side = None; u in s.open[u.kind] or s.open[u.kind].append(u)
             if hurt or got: continue
             s.fail[key] = s.fail.get(key, 0) + 1; print('  no progress; see', log, '|', tail(log), flush=True); s.cool = time.time() + 2
-            if s.fail[key] >= 3: s.dead.add(id(its[0])); print('  given up after three attempts:', *key, '(what does not need it goes on)' + ('; it does not fit in a turn of 5 minutes, --alone would let it finish' if code == 3 and not s.a.alone else ''), flush=True)
+            if s.fail[key] >= (2 if code == 3 and j['do'] == 'town' else 3): s.dead.add(id(its[0])); print(f'  given up after {s.fail[key]} attempts:', *key, '(what does not need it goes on)' + ('; it does not fit in a turn of 5 minutes, --alone would let it finish' if code == 3 and not s.a.alone else ''), flush=True)
     def guard(s):
         """When memory gets short, our own newest helper is stopped; it loses one frame at most"""
         f = free_mb(); mine = {q: [n for n, j in s.jobs.items() if j['lane'] == q and not j.get('why')] for q in ('cpu', 'small', 'big')}
@@ -872,12 +873,13 @@ def make(a, read_only=False):
         k, v = q.split('=', 1); assert k in DEFAULTS, f'unknown setting {k}; there are {", ".join(DEFAULTS)}'; cfg[k] = type(DEFAULTS[k])(v)
     if not read_only: write_json(work + '/state/settings.json', cfg)
     now = [f'{work}/state/{q}' for q in os.listdir(work + '/state') if q.startswith('src-') and os.path.exists(f'{work}/state/{q}/ready')] if read_only and running(work) else []; src = snapshot(root, work) if not read_only else now[0] if now else root; st = Store(src, work, read_only); st.set = cfg; f = Film(src, st, cfg); f.choose(a.part, a.only); return f
-def table(f):
+def table(f, a):
     print(f"{f.R.N} sleigh pictures ({f.R.R} ride, {f.R.L} resting loop), {len(f.frames)} finished frames (smoke, cars and snow repeat after {f.cyc} loops), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; at most {f.lim} shopfronts in full detail in one stretch")
-    for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), {' '.join(q['parts']) or 'looks at ' + ' '.join(q['blocks'])}")
+    for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), {' '.join(q['parts']) or 'looks at ' + ' '.join(q['blocks'])}{'  (*)' if len(q['parts']) > 2 and 'lincoln' in q['parts'] else ''}")
+    if not a.alone and any(len(t.q['parts']) > 2 and 'lincoln' in t.q['parts'] for t in f.towns): print('  (*) too much to build in one turn of 5 minutes (the last stretch took 285 s and was stopped before it was saved, on 4 busy cores): give --alone on a machine that is ours')
 def status(f, a, plan=False):
     I = [i for i in f.items if id(i) in f.targets]; dn = [i.done for i in I]; f.st.learn(I); cp = a.cpu
-    if plan: table(f)
+    if plan: table(f, a)
     print(f"{'':10s}{'done':>7s} {'of':>6s}   {'seconds each':>12s}   left, one after another")
     for k in STAGES:
         q = [i for i in I if i.kind == k]
@@ -1074,7 +1076,7 @@ def selftest(d, only='all', budget='100000'):
         M = d + '/merged'; shutil.rmtree(M, ignore_errors=True)
         for i in (1, 2): subprocess.run(['cp', '-rn', f'{d}/m{i}/.', M], check=False)
         b = state(M); r, out, s = run(M); n = state(M); assert r == 0, out[-5:]; import numpy as np; from PIL import Image; A, C = shot(), shot(M); common = [k for k in A if k in C]; e = [np.abs(np.asarray(Image.open(A[k]), 'f4') - np.asarray(Image.open(C[k]), 'f4')) for k in common[::7]]
-        log(f'folders copied together, {s:.0f} s more: made', count(set(n) - set(b)), f'; {len(common)} frames, against the single machine: mean difference {np.mean([v.mean() for v in e]):.3f}, largest {max(v.max() for v in e):.0f} of 255'); done('parts')
+        log(f'folders copied together, {s:.0f} s more: made', count(set(n) - set(b)), f'; {len(common)} frames, against the single machine: mean difference {np.mean([v.mean() for v in e]):.3f}, largest {max(v.max() for v in e):.0f} of 255'); assert max(v.max() for v in e) < 60 and max(v.mean() for v in e) < .1, 'the same frame comes out differently on another machine or in another turn'; done('parts')
     if only in ('all', 'thin') and 'thin' not in note and left() > 0:
         files = lambda k: len([f for f in os.listdir(f'{W}/{k}') if f.endswith('.exr')]); r, out, s = run(W, '--thin'); b = state(); assert r == 0 and not files('keys') and not files('layers'), out[-5:]; r, out, s = run(); assert r == 0 and {k: v for k, v in state().items()} == b, out[-5:]
         p = sorted(f'{W}/frames/{f}' for f in os.listdir(W + '/frames') if f.endswith('.png')); [os.remove(p[i]) for i in (20, 70)]; r, out, s = run(W, '--thin'); n = state(); assert r == 0 and set(n) == set(b), out[-5:]; log(f'--thin threw away all key and sleigh pictures and the film stayed finished; two lost frames, {s:.0f} s: made again', count([k for k in n if n[k] != b[k]])); done('thin')
