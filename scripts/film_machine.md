@@ -2,7 +2,7 @@
 
 M is the number of the machine, P its part of 24; both are in the message that started the session. The machine is its own (4 cores, about 14 GB).
 
-1. SET UP: run scripts/setup_machine.sh in the background and wait for it. Then "python3 scripts/film_part.py check" must say exactly: programs 38 files 3f725ae6ade8, town 10 files f23cec6697f6, assets 378 files abdbc9f97142, all 45dd7d90e130. If one line differs, do not render; tell me which. Change nothing in blender/ or scripts/ (the code "all" would change and your part could not be joined).
+1. SET UP: run scripts/setup_machine.sh in the background and wait for it. Then "python3 scripts/film_part.py check" must say exactly: programs 38 files 752ed4bb776e, town 10 files f23cec6697f6, assets 378 files abdbc9f97142, all ea0e22bc9915. If one line differs, do not render; tell me which. Change nothing in blender/ or scripts/ (the code "all" would change and your part could not be joined).
 
 2. RENDER, in the background (a background command may live 2 hours at most: timeout 7200000, then start it again; everything finished stays valid, stop and start as you like with SIGINT, best just after a key picture is finished, i.e. a new .json in build/film/keys):
    NORMAL:  python3 scripts/film_part.py run P/24 --work build/film --alone --set size=1920x1080 crf=21 clip=120
