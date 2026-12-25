@@ -37,6 +37,16 @@ def build(t0, t1, W, H, spp):
     st = C('streetscape'); streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z, J.trail)
     streetscape.dress(st, max(372, y0) if ground else 372, 940, J.Z); street.MERGE.flush(tw); say('streetscape')
     import terrain; te = C('terrain'); [getattr(terrain, f)(te) or say(f) for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains') if hasattr(terrain, f)]; tracks(te)
+    h = C('hero'); hero.team(h); root = bpy.data.objects.new('ROOT', None); h.objects.link(root); root.rotation_mode = 'QUATERNION'
+    for o in list(h.objects):
+        if o is not root and not o.parent: o.parent = root
+    say('sleigh'); sky(S); c = bpy.data.cameras.new('c'); c.clip_end = 30000; c.dof.use_dof = True; c.dof.aperture_fstop = 3.2; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co
+    S.render.engine = 'CYCLES'; Y = S.cycles; Y.samples = spp; Y.use_adaptive_sampling = True; Y.adaptive_threshold = .03; Y.use_denoising = True; Y.denoiser = 'OPENIMAGEDENOISE'; Y.max_bounces = 6; Y.diffuse_bounces = 2; Y.glossy_bounces = 2; Y.transmission_bounces = 2; Y.transparent_max_bounces = 20; Y.sample_clamp_indirect = 3; Y.use_light_tree = True; Y.caustics_reflective = Y.caustics_refractive = False; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'
+    S.render.resolution_x, S.render.resolution_y = W, H; S.view_layers[0].use_pass_mist = True; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16'; im.exr_codec = 'DWAA'
+def idle(t, k, on):
+    """Slow head movements of a standing reindeer (neck, head angle); whole cycles in J.LOOP, so the resting shot repeats without a jump."""
+    w = 2 * math.pi * (t - J.LOOP[0]) / (J.LOOP[1] - J.LOOP[0]); f = 1 + int(k * 97) % 3; dip = max(0, math.cos(w + k * 40)) ** 14; look = max(0, math.cos(w + k * 40 + 2.4)) ** 10
+    return on * (.05 * math.sin(f * w + k * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + k * 31) - .25 * dip + .12 * look)
 _snow = []
 def snow(x, y):
     """Height of the hill's snow as it is rendered (None off the crest); terrain.H is finer than the mesh and differs by some centimetres."""
@@ -62,23 +72,13 @@ def tracks(col):
         run = N.m('MULTIPLY', N.step(N.m('ABSOLUTE', N.m('SUBTRACT', a, .52)), .075, .035), since(1., .3)); hoof = N.m('MULTIPLY', N.step(N.n('TexVoronoi', {'feature': 'F1'}, Vector=G, Scale=2.6).outputs['Distance'], .30, .18), N.m('MULTIPLY', N.step(a, .95, .7), since(10., 7.)))
         sh = principled(N, Base_Color=N.mix(run, (.62, .69, .84, 1), (.42, .50, .70, 1)), Roughness=.6); N.out(N.n('MixShader', i0=N.m('MULTIPLY', touch, N.m('MAXIMUM', N.m('MULTIPLY', run, .85), N.m('MULTIPLY', hoof, .6))), i1=N.n('BsdfTransparent'), i2=sh))
     o = mesh(col, 'crest_tracks', V, [F], [mat('crest_tracks', f)], attrs=dict(x=np.tile(X, n), l=np.repeat(L, k)), smooth=True); o.visible_shadow = o.visible_diffuse = False
-    h = C('hero'); hero.team(h); root = bpy.data.objects.new('ROOT', None); h.objects.link(root); root.rotation_mode = 'QUATERNION'
-    for o in list(h.objects):
-        if o is not root and not o.parent: o.parent = root
-    say('sleigh'); sky(S); c = bpy.data.cameras.new('c'); c.clip_end = 30000; c.dof.use_dof = True; c.dof.aperture_fstop = 3.2; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co
-    m = bpy.data.materials.get('crest_tracks')
-    if m: m.node_tree.nodes['NOW'].outputs[0].default_value = float(J.at(t)[1])
-    settle(r, [a for a in bpy.data.objects if 'ph' in a], t, air)
-    S.render.engine = 'CYCLES'; Y = S.cycles; Y.samples = spp; Y.use_adaptive_sampling = True; Y.adaptive_threshold = .03; Y.use_denoising = True; Y.denoiser = 'OPENIMAGEDENOISE'; Y.max_bounces = 6; Y.diffuse_bounces = 2; Y.glossy_bounces = 2; Y.transmission_bounces = 2; Y.transparent_max_bounces = 20; Y.sample_clamp_indirect = 3; Y.use_light_tree = True; Y.caustics_reflective = Y.caustics_refractive = False; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'
-    S.render.resolution_x, S.render.resolution_y = W, H; S.view_layers[0].use_pass_mist = True; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16'; im.exr_codec = 'DWAA'
-def idle(t, k, on):
-    """Slow head movements of a standing reindeer (neck, head angle); whole cycles in J.LOOP, so the resting shot repeats without a jump."""
-    w = 2 * math.pi * (t - J.LOOP[0]) / (J.LOOP[1] - J.LOOP[0]); f = 1 + int(k * 97) % 3; dip = max(0, math.cos(w + k * 40)) ** 14; look = max(0, math.cos(w + k * 40 + 2.4)) ** 10
-    return on * (.05 * math.sin(f * w + k * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + k * 31) - .25 * dip + .12 * look)
 def pose(S, t):
     import hero; p, yaw, pitch, roll, ph, air = J.sleigh(t); r = bpy.data.objects['ROOT']; r.location = p + np.array([0, 0, .015]); r.rotation_quaternion = (Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(pitch, 3, 'X') @ Matrix.Rotation(roll, 3, 'Y')).to_quaternion()
     for a in bpy.data.objects:
         if 'ph' in a: q = ph + a['ph']; go = J.gait(t); hero.set_pose(a, q, (1 + .25 * air) * go, idle(t, a['ph'], 1 - go)); a.location.z = .02 * go + .035 * go * math.sin(4 * math.pi * q + .6) + air * .10 * math.sin(t * 1.7 + a['ph'] * 9)
+    m = bpy.data.materials.get('crest_tracks')
+    if m: m.node_tree.nodes['NOW'].outputs[0].default_value = float(J.at(t)[1])
+    settle(r, [a for a in bpy.data.objects if 'ph' in a], t, air)
     c, l, f = J.camera(t); o = S.camera; o.location = c; o.rotation_euler = Vector(l - c).to_track_quat('-Z', 'Y').to_euler(); o.data.lens = f; o.data.dof.focus_distance = float(np.linalg.norm(p - c))
 def frames(out, F):
     F = list(F); import fast; S = bpy.context.scene; fast.apply(S, 'hero'); S.cycles.debug_bvh_type = 'STATIC_BVH'; S.cycles.debug_use_compact_bvh = True; S.cycles.samples = int(os.environ.get('SPP', S.cycles.samples)); S.render.use_persistent_data = len(F) > 4; print('READY', mem(), 'GB', flush=True)
