@@ -355,17 +355,31 @@ class _Side(float):
     """A share for attach() that says itself which capture the shell of the surroundings comes from (there the question is `mix < .5`)"""
     def __new__(c, v, first): o = float.__new__(c, v); o.first = first; return o
     def __lt__(s, x): return s.first if x == .5 else float.__lt__(s, x)
-def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False):
+def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
     """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
-    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture."""
+    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture.
+    Cycles carries something over from the picture before: a sleigh right after a sleigh gets other edges than one after a shadow picture (a sixth of all edge pixels, seen in the frame that follows). So a tiny shadow
+    picture of the usual kind ends this. bare: that of even() and street(), which is without the sleigh."""
     import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
     for p, q in zip(F.parts, G.parts):
         for k, v in p.channels.items():
-            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA'):
+            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA', 'Combined'):
                 u = q.channels[k].pixels; x = v.pixels.astype('f4'); y = x + (u.astype('f4') - x) * w
                 if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
                 v.pixels = y.astype(v.pixels.dtype); n += 1
     assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
+    hero = hero_objects(); keep = [(q, q.hide_render, q.visible_camera) for q in hero]; mb = S.cycles.max_bounces; S.cycles.max_bounces = 1
+    for q in hero: q.hide_render = bare or q.hide_render; q.visible_camera = False
+    _go(S, out + '_rest.exr', 64, 36, spp, 0., (0, 1, 0, 1)); os.remove(out + '_rest.exr'); S.cycles.max_bounces = mb
+    for q, v, c in keep: q.hide_render, q.visible_camera = v, c
+def sound(S, root, out, path, near, *a, how=None, **k):
+    """even() (or how=street) on a capture whose gaps are filled beforehand. _wide() mixes heights with a filler of -1e6 at the border of what the capture saw; in about every twelfth frame a grid point got
+    so small a share of it that it passed for a height, hundreds of metres too low, and its flanks drew thin outlines in the snow. Only for the frames where that happened: the others stay as they are"""
+    from scipy.ndimage import distance_transform_edt as edt; c = load(path); old = c['Z']; T = c['T']; X, Y = np.meshgrid(c['xs'], c['ys']); t = near((X * T[1, 0] + Y * T[1, 1] + T[1, 3]).ravel(), (X * T[0, 0] + Y * T[0, 1] + T[0, 3]).ravel()).reshape(old.shape).astype('f4'); ok = np.isfinite(old)
+    if not ok.any(): return (how or even)(S, root, out, path, near, *a, **k)
+    d, i = edt(~ok, sampling=GS, return_indices=True); e = np.where(ok, old - t, 0)
+    try: c['Z'] = np.where(ok, old, t + e[tuple(i)] * np.exp(-d / 2)).astype('f4'); return (how or even)(S, root, out, path, near, *a, **k)
+    finally: c['Z'] = old
 def keyed(S, pose, t, step=1 / 24):
     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
