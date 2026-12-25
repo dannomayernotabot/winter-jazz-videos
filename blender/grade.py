@@ -20,6 +20,13 @@ def flakes(img, dist, cam, t, lens):
         if x0 >= x1 or y0 >= y1 or a < .01: continue
         gy, gx = np.mgrid[y0:y1, x0:x1]; dx, dy = x2[i] - x[i], y2[i] - y[i]; n = math.hypot(dx, dy) + 1e-6; dx, dy = dx / n, dy / n; al = (gx - x[i]) * dx + (gy - y[i]) * dy; pe = (gx - x[i]) * -dy + (gy - y[i]) * dx; e = np.maximum(np.abs(al) - L / 2, 0); add[y0:y1, x0:x1] = np.maximum(add[y0:y1, x0:x1], a * np.exp(-((e ** 2 + pe ** 2) / (s * s)) * 1.2) * (dist[y0:y1, x0:x1] > z[i]))
     lit = gaussian_filter(img, (H / 14, H / 14, 0)); c = lit * 1.25 + np.array([.10, .13, .20]); return img * (1 - add[..., None]) + c * add[..., None]
+def guided(fg, img, r=2, eps=2e-4):
+    """The haze follows the edges of the finished picture, not the grain of the distance pass, which is not denoised (guided filter of He, Sun and Tang on the logarithm of the colours)."""
+    from scipy.ndimage import uniform_filter as U
+    g = np.log2(np.maximum(img, 1e-3)).astype('f4') / 12; u = lambda x: U(x, 2 * r + 1, mode='nearest'); m = [u(g[..., i]) for i in range(3)]; mf = u(fg); c = np.stack([u(g[..., i] * fg) - m[i] * mf for i in range(3)], -1); S = np.empty(fg.shape + (3, 3), 'f4')
+    for i in range(3):
+        for j in range(i, 3): S[..., i, j] = S[..., j, i] = u(g[..., i] * g[..., j]) - m[i] * m[j]
+    S[..., range(3), range(3)] += eps; a = np.linalg.solve(S, c[..., None])[..., 0]; b = mf - sum(a[..., i] * m[i] for i in range(3)); return (sum(u(a[..., i]) * g[..., i] for i in range(3)) + u(b)).clip(0, .6)
 STILL = lambda q: (np.zeros(3), np.array([0., 10., 0.]), 35.)
 def grade(src, dst, t=0., cam=STILL):
     from PIL import Image
@@ -29,7 +36,7 @@ def grade(src, dst, t=0., cam=STILL):
     img = g('Combined')[..., :3]; m = g('Mist'); m = m[..., 0] if m.ndim == 3 else m; dist = m * 400; H, W = m.shape
     # haze: cool distance fog, carrying the scattered glow of the street; it only ever thickens with distance (the pass ends at 400 m, so it levels off before that)
     # a pixel half roof, half sky has a mean distance that belongs to neither: mix the two hazes, not the distances
-    fog = lambda d: .52 * (1 - np.exp(-(d / 135) ** 1.4)); lo, hi = minimum_filter(dist, 5), maximum_filter(dist, 5); k = (dist - lo) / np.maximum(hi - lo, 1e-3); fg = fog(lo) * (1 - k) + fog(hi) * k
+    fog = lambda d: .52 * (1 - np.exp(-(d / 135) ** 1.4)); lo, hi = minimum_filter(dist, 5), maximum_filter(dist, 5); k = (dist - lo) / np.maximum(hi - lo, 1e-3); fg = fog(lo) * (1 - k) + fog(hi) * k; fg = guided(fg, img)
     hz = np.linspace(0, 1, H)[:, None]; sky = np.array([.030, .046, .090]); wide = gaussian_filter(img, (H / 9, H / 9, 0)); img = img * (1 - fg[..., None] * .82) + (sky + wide * .55) * (fg[..., None] * .82)
     img = flakes(img, dist, cam, t, cam(t)[2])
     # lens glow
