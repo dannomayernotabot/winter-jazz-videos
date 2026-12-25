@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The finished film as a small package. The film repeats itself (every ride is the same, and so are the resting loops), so most of its bytes occur several times.
 
-film_kit.py FILM.mp4 DIR [MB]  DIR gets pieces.1.bin, pieces.2.bin ... (every different byte range once, in files of MB at most, default 450), plan.txt (their order), and what puts the film together again
+film_kit.py FILM.mp4 DIR [MB]  DIR gets pieces.1.bin, pieces.2.bin ... (every different byte range once, in files of MB at most, default 300), plan.txt (their order), and what puts the film together again
                                on Windows (Make the film - Windows.bat) or a Mac (Make the film - Mac.command) with what these systems bring along. The result is the same file, byte for byte; the scripts check its SHA-256."""
 import sys, os, subprocess, hashlib
 NAME = 'Santa in Steamboat - 4 hours.mp4'
@@ -51,7 +51,7 @@ def ranges(film):
         a = l.strip().strip(',').split(',')
         if len(a) == 2: R.append((int(a[1]), int(a[0])))
     assert q.wait() == 0 and R; R.sort(); assert all(a + n <= b for (a, n), (b, _) in zip(R, R[1:])), 'overlapping pictures'; return R
-def main(film, d, mb=450):
+def main(film, d, mb=300):
     os.makedirs(d, exist_ok=True); size = os.path.getsize(film); whole = hashlib.sha256(); seen = {}; plan = []; end = 0; at = 0
     with open(film, 'rb') as f, open(d + '/pieces.bin', 'wb') as o:
         def put(b, once):
