@@ -7,3 +7,8 @@ Looked at so far (every third picture as an image, all pictures by numbers):
 - 148.0 to 154.2 s: run and lift-off. No contact seen, no jump of camera or light (mean brightness 103 to 109 of 255).
 - Far lit trees look smeared in some pictures. Probably the denoiser at 8 samples, not verified with more samples.
 - 154.2 to 160.0 s: climb over the parked cars, street trees and first roofs. Shaped roofs look right, their units, vents and snow stand on something. Brightness falls evenly from 102 to 82 as the lit street is left behind; no jump. Clearance to trees (156 to 158 s) and to the brick block (159 to 162 s) looks sufficient, to be measured with testdrive.py after the render.
+- 160.2 to 163.3 s: low over the brick block and its roof; brightness 81 to 93, even; no contact seen.
+
+Faults:
+1. 159 to 163 s, middle and lower half: snow on the rooftop units looks like a hard-edged tent. Cause: `hood` in blender/blocks/rooftops.py rounds over 16 cm, but its grid cells are up to 29 cm wide, so the rounding becomes one straight chamfer. Cure: hood.diff (fine steps at the rim); tested on one unit, see hood_before_after.png (194 to 386 faces per unit, which is built once and repeated). Not tested in the whole scene. Applying it changes the code of film_part.py check on all machines.
+2. 159 to 162 s, far left on the horizon: the farthest ridge is slightly teal against violet-blue surroundings. Probably the green base colour of the far firs (`farfir` in terrain.py). Cosmetic; I would leave it.

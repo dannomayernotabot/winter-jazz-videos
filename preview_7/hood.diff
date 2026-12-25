@@ -1,0 +1,15 @@
+--- a/blender/blocks/rooftops.py
++++ b/blender/blocks/rooftops.py
+@@ -50,10 +50,10 @@
+ # ---- parts, each built once and then only repeated; foot at z = 0 on the roof, front to -y --------------------------------
+ def hood(b, x0, x1, y0, y1, z, h=.2):
+     """Snow resting on a flat lid: rounded, a little higher on the lee side."""
+-    n, m = 8, 6; V, F = [], []
++    V, F = [], []; cut = lambda L: sorted({k / L for q in (0, .015, .05, .1, .16) if q < L / 2 for k in (q, L - q)} | {.3, .5, .7}); U, W = cut(x1 - x0), cut(y1 - y0); n, m = len(U) - 1, len(W) - 1      # fine steps on the rounded rim
+     for j in range(m + 1):
+         for i in range(n + 1):
+-            u, v = i / n, j / m; e = min(u, 1 - u) * (x1 - x0), min(v, 1 - v) * (y1 - y0); r = min(1, min(e) / .16); V.append((x0 - .02 + u * (x1 - x0 + .04), y0 - .02 + v * (y1 - y0 + .04), z - .01 + h * math.sqrt(1 - (1 - r) ** 2) * (.8 + .3 * v + .12 * math.sin(7 * u + 3 * v))))
++            u, v = U[i], W[j]; e = min(u, 1 - u) * (x1 - x0), min(v, 1 - v) * (y1 - y0); r = min(1, min(e) / .16); V.append((x0 - .02 + u * (x1 - x0 + .04), y0 - .02 + v * (y1 - y0 + .04), z - .01 + h * math.sqrt(1 - (1 - r) ** 2) * (.8 + .3 * v + .12 * math.sin(7 * u + 3 * v))))
+     b.mesh(V, [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(m) for i in range(n)], SNOW())
+ def pipe(b, x, y, z0, z1, r, m, n=10, r1=None):
+     r1 = r if r1 is None else r1; V = [(x + math.cos(a * 2 * PI / n) * q, y + math.sin(a * 2 * PI / n) * q, z) for q, z in ((r, z0), (r1, z1)) for a in range(n)]; b.mesh(V, [(a, (a + 1) % n, n + (a + 1) % n, n + a) for a in range(n)] + [tuple(range(n, 2 * n))], m)
