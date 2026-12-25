@@ -1,6 +1,7 @@
 """900 block of Lincoln Avenue (9th to 10th Street), both sides."""
 import facade
 from facade import *
+from blocks.b800l import F, stock
 class W(F):
     """A wall between any two street-level points p0 (viewer's left) and p1 (viewer's right), for side streets and angled corners."""
     def __init__(s, col, p0, p1, z=0., name='wall'):
@@ -277,7 +278,7 @@ def b941(col, z):
 
 def b929(col, z):
     """929 Lincoln (1948): peach painted brick, scalloped shingle parapet, shake eyebrow roofs, red bow windows."""
-    f = F(col, 1, 406.7, 416.4, 15.9, z, '929'); w = f.w; h = 8.1; m, RD = 'peach', (.33, .025, .03); shell2(f, h, 42, 'cream'); U = (2.75, 6.95); sc = pattern('scale', (.27, .19, .125), .24, .19)
+    f = F(col, 1, 406.7, 416.4, 15.9, z, '929'); w = f.w; h = 8.1; m, RD = scanmat('painted_brick', (.80, .42, .165), scale=1.01, bump=.7, dist=.008, keep=.12), (.33, .025, .03); shell2(f, h, 42, 'cream'); U = (2.75, 6.95); sc = pattern('scale', (.27, .19, .125), .24, .19)
     f.wall(m, 0, w, 0, h, [(4.3, 5.55, 0, 2.75), *[f.hole(u, 5.05, 1.75, 1.35) for u in U], *[(a, b, .85, 2.8) for a, b in ((.95, 3.45), (6.35, 8.85))]])
     T = [(0, 8.9), (1.25, 8.9), (1.42, 8.5), (3.3, 8.5), (3.5, 8.9), (6.2, 8.9), (6.4, 8.5), (8.28, 8.5), (8.45, 8.9), (w, 8.9)]; f.prof(sc, T, h, .16, .46); f.box(-.0, w, -.3, .15, h - .04, h + .02, (.14, .10, .07)); f.cope((.36, .36, .34), T, .05, .2, .5)
     for u in U: fix(f, u, 5.05, 1.75, 1.35, RD, 2, (), R.choice((.5, .8)), RD, .07, blind=.35); mansard(f, u - 1.7, u + 1.7, [(.0, 7.6), (.62, 6.45)], None, (.45,), .09); f.box(u - 1.7, u + 1.7, .55, .63, 6.38, 6.47, (.16, .11, .08))

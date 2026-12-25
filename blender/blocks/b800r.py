@@ -1,5 +1,6 @@
 """800 block of Lincoln Avenue, odd (southwest) side, from the 8th Street corner to the 9th Street corner."""
 from facade import *
+from blocks.b800l import F, stock, bond
 def STONE():
     """Rock-faced dressed sandstone: pitched, pitted faces, each block its own tone."""
     def f(N):
@@ -12,18 +13,18 @@ CHIEF = lambda: scanmat('factory_brick', (.34, .24, .13), bump=.9, dist=.01, kee
 def ROMAN():
     """Long thin mottled roman brick, tan through chocolate, laid on street-facing walls only."""
     def f(N):
-        P = N.n('SeparateXYZ', Vector=N.n('NewGeometry').outputs['Position']); v = N.n('CombineXYZ', X=P.outputs[1], Y=P.outputs[2]).outputs[0]; b = N.n('TexBrick', {'offset': .5}, Vector=v, Color1=(.52, .29, .14, 1), Color2=(.20, .075, .04, 1), Mortar=(.36, .28, .20, 1), Scale=1.)
+        P = N.n('SeparateXYZ', Vector=N.n('NewGeometry').outputs['Position']); v = N.n('CombineXYZ', X=P.outputs[1], Y=P.outputs[2]).outputs[0]; b = N.n('TexBrick', {'offset': .5}, Vector=v, Color1=(.45, .25, .125, 1), Color2=(.20, .075, .04, 1), Mortar=(.36, .28, .20, 1), Scale=1.)
         for k, q in (('Brick Width', .30), ('Row Height', .068), ('Mortar Size', .005), ('Mortar Smooth', .3), ('Bias', -.15)): b.inputs[k].default_value = q
         N.out(principled(N, Base_Color=N.mix(N.m('MULTIPLY', N.noise(9, 5, .65), .35), b.outputs[0], (.30, .17, .10, 1)), Roughness=.85, Normal=N.n('Bump', Strength=.8, Distance=.006, Height=N.m('SUBTRACT', N.m('MULTIPLY', N.noise(60, 3), .3), b.outputs[1])).outputs[0]))
     return mat('roman_brick', f)
-ORBLOND = lambda: scanmat('yellow_brick', (.76, .50, .25), bump=.8, dist=.01, keep=.3)
+ORBLOND = lambda: scanmat('yellow_brick', (.76, .50, .25), scale=1.95, bump=.8, dist=.01, keep=.3)
 stucco = lambda c, b=.6: scanmat('white_stucco', c, bump=b, dist=.006, keep=.08)
 DARK = (.035, .04, .035)
 
 def WORN():
     """Century-old soft red brick with ghosts of old whitewash."""
     def f(N):
-        c, rg, n = scan(N, 'brick_wall_006', 1, .9, .012); P = N.n('NewGeometry').outputs['Position']; v = N.n('MapRange', i0=N.n('RGBToBW', Color=c).outputs[0], i1=.05, i2=.6, i3=.5, i4=1.3).outputs[0]; k = N.n('CombineColor', i0=v, i1=v, i2=v)
+        c, rg, n = scan(N, 'brick_wall_006', 2.75, .9, .012); P = N.n('NewGeometry').outputs['Position']; v = N.n('MapRange', i0=N.n('RGBToBW', Color=c).outputs[0], i1=.05, i2=.6, i3=.5, i4=1.3).outputs[0]; k = N.n('CombineColor', i0=v, i1=v, i2=v)
         base = N.mix(N.step(N.noise(2.3, 6, .7, P), .46, .72), (.40, .145, .075, 1), (.50, .33, .24, 1)); N.out(principled(N, Base_Color=N.mix(.3, N.mix(1., base, k.outputs[0], 'MULTIPLY'), c), Roughness=.9, Normal=n))
     return mat('worn_brick', f)
 
@@ -106,7 +107,7 @@ class G(F):
 
 def b807(col, z):
     """807 Lincoln, First National Bank / Rehder Building (1905), Steamboat Art Museum: rock-faced sandstone below, red brick and quoins above."""
-    f = G(col, 1, 571.0, 585.6, 15.8, z, '807'); BK = scanmat('brick_wall_006', (.50, .19, .095), bump=.9, dist=.012, keep=.7); w, g1, h, D, B = f.w, 4.62, 8.65, 43.3, 12.4; gw = [(c - .87, c + .87) for c in (1.85, 4.55, 10.05, 12.75)]; up = (1.6, 3.4, 6.25, 8.35, 11.2, 13.0); fr = (.045, .05, .04)
+    f = G(col, 1, 571.0, 585.6, 15.8, z, '807'); BK = bond('press', (.36, .135, .068), (.50, .205, .105), (.31, .17, .105), .6); w, g1, h, D, B = f.w, 4.62, 8.65, 43.3, 12.4; gw = [(c - .87, c + .87) for c in (1.85, 4.55, 10.05, 12.75)]; up = (1.6, 3.4, 6.25, 8.35, 11.2, 13.0); fr = (.045, .05, .04)
     f.wall(ROCK(), 0, w, 0, g1, [(a, b, .74, 3.68, .36) for a, b in gw] + [(6.12, 8.48, 0, 3.48, 1.18)], t=.4)
     for a, b in gw: f.stones(a, b, 3.32, .36, .4, .05, 9); f.dressed(a - .12, b + .12, .56, .74, -.3, .09); snow_slab(col, f.T((a + b) / 2, -.02, .74), b - a, .2, .07, .05, a); f.store(a, b, 3.68, [1], fr, fr, 'gallery', bz=.74, tz=1.05, mull=3, y=-.2)
     f.stones(6.12, 8.48, 2.3, 1.18, .5, .06, 17); [f.dressed(a, b, 1.98, 2.3, -.4, .1) for a, b in ((5.62, 6.14), (8.46, 8.98))]; f.dressed(5.95, 8.65, 4.12, 4.52, -.1, .05); f.text(7.3, 4.32, "FIRST NAT'L BANK", .27, 'old', (.13, .09, .055), y=.066, ext=.014)
@@ -127,7 +128,7 @@ def b807(col, z):
     for u in su: g.pane(U(u) - .44, U(u) + .44, 4.9, 6.95, fr, split=(5.95,), kind='blind', lit=R.choice([0, .5, 1]), depth=.8); g.dressed(U(u) - .58, U(u) + .58, 6.95, 7.36, -.2, .06)
     # quoins wrap the corner; corbelled string courses; stone cap
     zq, i = g1 + .18, 0
-    while zq < h - .05: L, S = (.52, .34)[::1 if i % 2 else -1]; f.dressed(-.05, L, zq, zq + .285, -S, .05); f.dressed(w - (.52 if i % 2 else .34), w + .0, zq, zq + .285, -.3, .05); zq += .3; i += 1
+    while zq < h - .05: L, S = (.52, .34)[::1 if i % 2 else -1]; f.dressed(-.05, L, zq, zq + .285, -S, .05); f.dressed(w - (.52 if i % 2 else .34), w + .014, zq, zq + .285, -.27, .05); zq += .3; i += 1
     for t, a, b in ((f, .5, w - .5), (g, U(B), W - .2)):
         for zz in (7.68, 8.22): [t.box(a, b, -.1, .025 + .022 * k, zz + k * .1, zz + .055 + k * .1, BK, .004) for k in range(3)]
     f.course(-.1, w + .02, h, h + .2, -.42, .12, .8); g.course(U(B), W - .1, h, h + .2, -.42, .12, .8); snow_slab(col, f.T(w / 2, -.15, h + .2), w, .52, .2, .06, 5); snow_slab(col, g.T((U(B) + W) / 2, -.15, h + .2), W - U(B) - .2, .52, .2, .06, 6)
@@ -175,7 +176,7 @@ def b813(col, z):
     f.box(c - 1.6, c + 1.6, y - .06, y + .01, 2.2, 2.32, oak); [f.box(c - k, c + k, y - .05, y - .03 + .004 * i, 2.45 + i * .11, 2.56 + i * .11, nite, 0) for i, k in enumerate((1.0, .75, .48, .2))]; light(col, f.P(c, -.8, 3.0), 40, .6, (1, .66, .36))
     # marquee: rounded lit cabinets either side of a shaped centre (sizes read off a photo at the wall plane, so scaled for standing nearer the lens)
     M0 = f.M; f.M = f.b.M = M0 @ Matrix.Translation((0, 0, 1.6)) @ Matrix.Diagonal((.93, 1, .93, 1)) @ Matrix.Translation((0, 0, -1.6))
-    yf, z0, z1 = 1.62, 3.1, 5.02; A, Bz = 1.62, yf; el = [(c - 2.34 - A * math.cos(t * PI / 28), Bz * math.sin(t * PI / 28)) for t in range(15)]; lens = [0]; panel = glow((1, .90, .74), 1.5)
+    yf, z0, z1 = 1.62, 3.1, 5.02; A, Bz = 1.62, yf; el = [(c - 2.34 - A * math.cos(t * PI / 28) ** .7, Bz * math.sin(t * PI / 28) ** .62) for t in range(15)]; lens = [0]; panel = glow((1, .90, .74), 1.5)
     for p, q in zip(el, el[1:]): lens.append(lens[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
     def on(x):   # arc length from the wall -> plan point and outward normal on the left cabinet
         i = max(0, min(13, next((k for k in range(14) if lens[k + 1] >= x), 13))); t = (x - lens[i]) / (lens[i + 1] - lens[i]); p, q = el[i], el[i + 1]; d = Vector((q[0] - p[0], q[1] - p[1])).normalized(); return p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, -d.y, d.x
@@ -185,8 +186,8 @@ def b813(col, z):
         [f.ribbon((.35, .33, .3), [(u + (.004 if q else -.004), y + .004) for u, y in path], zz - .006, zz + .006) for zz in (3.68, 4.06, 4.44)]
         for i, t in enumerate(('WHITE CHRISTMAS', 'LIVE MUSIC', 'TONIGHT 7 PM', 'HAPPY HOLIDAYS')):
             def g(x, v, e, zz=4.60 - i * .375):
-                u, yy, nx, ny = on(L * .60 + (-x if q else x)); return (2 * c - u - nx * (.012 + e) if q else u + nx * (.012 + e)), yy + ny * (.012 + e), zz + v
-            f.warp(t, .225, 'sans', (.03, .03, .035), g, ext=.002)
+                u, yy, nx, ny = on(L - .80 + (-x if q else x)); return (2 * c - u - nx * (.012 + e) if q else u + nx * (.012 + e)), yy + ny * (.012 + e), zz + v
+            f.warp(t, .235, 'sans', (.03, .03, .035), g, ext=.002)
         bulbs(col, [f.P(u, y + .01, z0 - .02) for u, y in big] + [f.P((path[i][0] + path[i + 1][0]) / 2 * 1, (path[i][1] + path[i + 1][1]) / 2 + .03, z0 - .02) for i in range(14)], GOLD, .028)
         a = c + (3.05 if q else -3.05); snow_slab(col, f.T(a, .62, z1 + .05), 1.35, 1.2, .2, .07, q)
     sf = plain((.62, .55, .42), .5); f.b.mesh([(f.X(q(u)), y, z0 + .06) for q in (lambda u: u, lambda u: 2 * c - u) for u, y in el + [(c - 2.0, yf), (c - 2.0, 0)]], [tuple(range(17)), tuple(range(17, 34))], sf); f.box(c - 2.05, c + 2.05, .0, yf - .2, 3.68, 3.72, sf, 0); [f.box(a, b, 0, yf, z0 + .05, 3.72, sf, 0) for a, b in ((c - 2.05, c - 2.0), (c + 2.0, c + 2.05))]; f.box(c - 2.34, c + 2.34, .0, yf, z1 - .1, z1 + .04, blk, 0); snow_slab(col, f.T(c, .8, z1 + .04), 4.5, 1.5, .24, .07, 9)
@@ -218,7 +219,7 @@ def b817(col, z):
 
 def b821(col, z):
     """821 Lincoln, Allen Building (1941), Schmiggity's: golden brick above, brown stucco piers and dark green shopfront below."""
-    f = G(col, 1, 539.7, 547.7, 16.0, z, '821'); w, h = f.w, 5.7; f.shell(h, 29, 'concrete'); gr, br, ob = (.025, .085, .06), stucco((.21, .095, .04)), ORBLOND(); tn = CHIEF()
+    f = G(col, 1, 539.7, 547.7, 16.0, z, '821'); w, h = f.w, 5.7; f.shell(h, 29, 'concrete'); gr, br, ob = (.025, .085, .06), stucco((.20, .075, .028)), ORBLOND(); tn = CHIEF()
     f.wall(ob, 0, w, 4.16, h); f.dent(ob, 0, w, h - .16, h - .02, out=.02, step=.085, fill=.84); f.dent(ob, 0, w, 4.16, 4.32, out=.02, step=.085, fill=.84); f.box(0, w, -.3, .035, 4.32, 4.37, ob, .004); f.box(0, w, -.3, .035, h - .23, h - .18, ob, .004); f.cope((.03, .20, .15), [(0, h), (w, h)], .09)
     f.wall(tn, 0, w, 3.68, 4.16); f.wall(br, 0, w, 0, 3.68, [(.65, w - .65, 0, 2.66), (.65, w - .65, 2.96, 3.68)]); f.box(.65, w - .65, -.3, .03, 2.66, 2.96, br, .01); f.box(.6, w - .6, -.3, .05, 3.62, 3.70, gr); f.box(.6, w - .6, -.3, .06, 2.95, 3.0, gr)
     for a, b in ((.65, 2.75), (3.05, w - 3.05), (w - 2.75, w - .65)): f.pane(a, b, 2.98, 3.64, gr, y=-.12, depth=1.0, lit=.35, room=(.45, .22, .1))
@@ -296,7 +297,7 @@ def b845(col, z):
     n = 3; s = (gu - .1 - .24) / n; f.box(.24, gu - .1, -.3, -.02, 0, .55, dg)
     for i in range(n): a = .24 + s * i; f.pane(a, a + s, .55, 3.42, dg, y=-.1, transom=2.45, depth=0); f.box(a + .12, a + s - .12, -.03, .0, .12, .44, (.05, .12, .07)); f.box(a + .06, a + s - .06, -.03, -.012, .08, .48, mv)
     for a, b in ((gu + .22, gu + 1.18), (w - 1.26, w - .3)): f.box(a, b, -.3, -.02, 0, .55, dg); f.box(a + .1, b - .1, -.03, -.005, .1, .46, mv); f.box(a + .15, b - .15, -.03, .005, .15, .41, (.05, .12, .07)); f.pane(a, b, .55, 3.42, dg, y=-.1, transom=2.45, kind='shelf', depth=1.7 if a > w - 2 else 0)
-    f.pane(gu + 1.18, w - 1.26, .02, 3.42, dg, y=-.12, transom=2.45, kick=.85, depth=0, fw=.09); interior(f, 1.42 - w / 2, w / 2 - .06, .6, 3.4, 'candy'); f.box(gu + 1.36, w - 1.44, -.12, -.09, .2, .7, mv); f.box(gu + 1.42, w - 1.5, -.12, -.08, .26, .64, dg); street.wreath(col, f.M @ TRS(f.X((gu + w) / 2 - .04), -.02, 1.72, PI), .22)
+    f.pane(gu + 1.18, w - 1.26, .02, 3.42, dg, y=-.12, transom=2.45, kick=.85, depth=0, fw=.09); stock(f, 1.42 - w / 2, w / 2 - .06, .6, 3.4, 'candy'); f.box(gu + 1.36, w - 1.44, -.12, -.09, .2, .7, mv); f.box(gu + 1.42, w - 1.5, -.12, -.08, .26, .64, dg); street.wreath(col, f.M @ TRS(f.X((gu + w) / 2 - .04), -.02, 1.72, PI), .22)
     red, teal, gold = (.55, .02, .02), (.03, .33, .36), (.95, .50, .06); f.bow(cu, 5.35, 2.5, .82, [("FUZZIWIG'S", .34, .17, 'lob', (.05, .30, .45)), ('CANDY FACTORY', .34, -.19, 'sans', red)], gold, teal, .26); [f.goose(u, 6.2, on=24, c=(.05, .22, .14)) for u in (cu - .7, cu + .1)]
     for u, t in ((w - .16, 'ICE CREAM'),): f.box(u - .12, u + .12, .08, .1, .95, 2.75, (.03, .03, .03)); [f.text(u, 2.56 - i * .19, ch, .17, 'sans', (.92, .9, .85), y=.102, ext=.002) for i, ch in enumerate(t) if ch != ' ']
     f.blade(.75, 4.6, .6, 1.3, (.05, .25, .5), [('CANDY', .18, .2, 'sans'), ('FUDGE', .18, -.05, 'sans'), ('TOFFEE', .16, -.3, 'sans')], edge=gold)

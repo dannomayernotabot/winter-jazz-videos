@@ -7,7 +7,7 @@ from facade import interior as furnish
 TEAL, GREEN, PURPLE, BROWN, BARN, CREAM, SILVER, BLACK = (.022, .115, .115), (.005, .085, .052), (.20, .058, .115), (.075, .03, .024), (.23, .055, .04), (.70, .64, .52), (.42, .43, .44), (.012, .012, .013)
 rb = lambda: scanmat('red_brick_03', (.46, .185, .085), scale=1.02, bump=1., dist=.012, keep=.35)            # neat red-orange brick
 orb = lambda: scanmat('brick_wall_006', (.56, .11, .04), scale=1.9, bump=1., dist=.018, keep=.35)         # brick washed in orange-red paint
-old = lambda: scanmat('brick_wall_006', (.66, .42, .26), scale=1.88, bump=1., dist=.02, keep=.88)         # Pioneer's rough common brick
+old = lambda: scanmat('brick_wall_006', (.60, .36, .25), scale=1.88, bump=1., dist=.02, keep=.45)         # Pioneer's rough common brick
 blond = lambda: scanmat('brick_wall_12', (.74, .64, .47), scale=1.25, bump=1., dist=.02, keep=.15)
 wire = lambda: scanmat('brick_wall_12', (.47, .335, .205), scale=1.2, bump=1., dist=.02, keep=.2)
 buff = lambda: scanmat('yellow_brick', (.68, .50, .29), scale=1.75, bump=1., dist=.018, keep=.35)
@@ -24,6 +24,7 @@ def warm():
 
 def plainfont(o): o.data.font = bpy.data.curves.new('f', 'FONT').font; return o     # clean lower-case sans
 
+def bold(o, k=.007): o.data.offset = k; return o     # thin display faces vanish at street distance
 class Flush(Build):
     """Boxes grow by up to 2.4 mm depending on their material, so flush faces of different materials never fight for the same plane."""
     def box(s, x0, x1, y0, y1, z0, z1, m, bevel=.008): e = zlib.crc32(m.name.encode()) % 25 * 1e-4; super().box(x0 - e, x1 + e, y0 - e, y1 + e, z0 - e, z1 + e, m, bevel)
@@ -183,10 +184,10 @@ def b738(col, z):
     f.box(6.01, 7.1, -.3, -.12, 0, 3.4, GP); f.box(6.08, 7.03, -.14, -.09, 0, 2.12, RD); f.box(6.13, 6.98, -.12, -.07, 0, 2.07, GP); n = 24; ov = lambda k: [(6.555 + .23 * k * math.copysign(abs(math.cos(a * 2 * PI / n)) ** .6, math.cos(a * 2 * PI / n)), 1.22 + .68 * (k if k == 1 else 1.06) * math.copysign(abs(math.sin(a * 2 * PI / n)) ** .75, math.sin(a * 2 * PI / n))) for a in range(n)]
     f.ext(ov(1.2), -.055, -.1, RD); f.ext(ov(1.0), -.045, -.1, warm()); f.box(6.88, 6.92, -.07, .0, .95, 1.15, metal((.6, .45, .2)))
     f.awn(5.98, 7.14, 3.15, .62, .6, BLACK, .2, snow=0); f.drift(6.02, 7.1, .2, 2.97, .04, 3.15, .08, .05); f.text(6.56, 2.43, '738 LINCOLN', .15, 'sans', (.85, .85, .82), y=.635, em=.15)
-    f.board(4.0, 4.72, 1.95, 1.95, (.02, .02, .022), 'diamond', y=.2, edge=(.02, .02, .022), t=.24); f.board(4.0, 4.72, 1.72, 1.72, (.82, .82, .80), 'diamond', y=.225, edge=(.82, .82, .80)); f.text(4.0, 4.86, "JOHNNY B. GOOD'S", .175, 'deco', BLACK, y=.23); f.text(4.0, 4.60, 'DINER', .15, 'deco', BLACK, y=.23)
+    f.board(4.0, 4.72, 1.95, 1.95, (.02, .02, .022), 'diamond', y=.2, edge=(.02, .02, .022), t=.24); f.board(4.0, 4.72, 1.72, 1.72, (.82, .82, .80), 'diamond', y=.225, edge=(.82, .82, .80)); bold(f.text(4.0, 4.90, "JOHNNY B. GOOD'S", .175, 'deco', BLACK, y=.23), .0025); bold(f.text(4.0, 4.70, 'DINER', .15, 'deco', BLACK, y=.23), .0025)
     for p, q in (((-.34, 0), (0, .34)), ((0, .34), (.34, 0)), ((.34, 0), (0, -.34)), ((0, -.34), (-.34, 0))): f.rod((4 + p[0], .226, 4.60 + p[1] * .9), (4 + q[0], .226, 4.60 + q[1] * .9), .005, BLACK, 4) if p[1] + q[1] < 0 else 0
     f.goose(4.0, 5.75, out=.95, c=BLACK, on=30)
-    Wt = (.92, .9, .84); f.text(3.37, 2.32, "JOHNNY B. GOOD'S", .2, 'deco', Wt, y=-.05, em=.35); f.text(3.37, 1.32, 'BREAKFAST  LUNCH  DINNER', .15, 'deco', Wt, y=-.05, em=.35); f.text(3.37, 1.95, 'OPEN', .2, 'sans', (1, .06, .03), y=-.05, em=10); [f.rod((3.37 + a, -.05, 1.95 + b), (3.37 + c, -.05, 1.95 + d), .01, glow((.15, .3, 1), 6), 6) for a, b, c, d in ((-.26, -.14, .26, -.14), (-.26, .14, .26, .14), (-.26, -.14, -.26, .14), (.26, -.14, .26, .14))]
+    Wt = (.30, .012, .012); bold(f.text(3.37, 2.32, "JOHNNY B. GOOD'S", .2, 'deco', Wt, y=-.05), .005); bold(f.text(3.37, 1.32, 'BREAKFAST  LUNCH  DINNER', .15, 'deco', Wt, y=-.05), .005); f.text(3.37, 1.95, 'OPEN', .2, 'sans', (1, .06, .03), y=-.05, em=10); [f.rod((3.37 + a, -.05, 1.95 + b), (3.37 + c, -.05, 1.95 + d), .01, glow((.15, .3, 1), 6), 6) for a, b, c, d in ((-.26, -.14, .26, -.14), (-.26, .14, .26, .14), (-.26, -.14, -.26, .14), (.26, -.14, .26, .14))]
     C = [(3.37 + .3 * math.cos(a * PI / 12), 2.95 + .3 * math.sin(a * PI / 12)) for a in range(25)]; [f.rod((p[0], -.055, p[1]), (q[0], -.055, q[1]), .012, glow((1, .05, .03), 6), 6) for p, q in zip(C, C[1:])]
     f.outline([(.5, 3.76), (w - .3, 3.76)], y=.1, colors=[(1, .62, .25), (1, .08, .04)], step=.22); f.done()
 

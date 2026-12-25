@@ -1,0 +1,318 @@
+"""The moving sleigh as its own cheap layer, to be laid over a separately made picture of the still town.
+
+The town is needed only once per stretch of road: `capture` looks round from where the sleigh will be and stores
+what lights it (a panorama with distances, the lamps that reach it, the shape of the snow under it). `strip` keeps
+only the sleigh. After that each frame needs only the small file: the panorama is unfolded into a glowing relief
+of the street, so the light comes from the right distance and direction, and the real lamps are put back as lamps.
+
+herolayer.py capture town.blend outdir frame[,frame...]          one capture per listed frame (24 fps film time)
+herolayer.py strip town.blend hero.blend                         the sleigh, its materials and nothing else
+herolayer.py bake hero.blend capturedir                           finishes the captures (snow light without the sleigh); once
+herolayer.py render hero.blend capturedir outdir frame[,...] [W H spp]
+In other programs: capture(S, root, path), bake(path), attach(S, pathA, pathB, mix), layers(S, root, out, W, H), then
+lay(plate, distances, out) on the finished files, without Blender."""
+import sys, os, math, json, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+GX, GY, GS = (-6.4, 6.4), (-8., 19.), .08     # snow patch that receives shadow and lantern light: across, along (sleigh at 0, heading +y), grid step
+BOX = ((-1.0, 1.0), (-1.6, 12.4), (-.05, 2.75))   # everything that moves, in the sleigh's own space
+def hero_objects():
+    import bpy; return list(bpy.data.collections['hero'].all_objects)
+
+# ---------- once per stretch of street, with the whole town loaded ----------
+def _exr(S, on=True):
+    im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16' if on else '32'; im.exr_codec = 'ZIP'
+def capture(S, root, path, W=1024, spp=32, reach=60., lamps_max=60, reuse=False):
+    """Panorama + distances + lamps + snow heights around the sleigh `root` (its matrix gives place and heading). Writes path.exr and path.npz."""
+    import bpy, fast; from mathutils import Vector, Matrix; fast.quiet_emitters()
+    H = hero_objects(); keep = [(o, o.hide_render, o.hide_viewport) for o in H]
+    vl = bpy.context.view_layer; vl.update(); M = root.matrix_world.copy()
+    for o in H: o.hide_render = o.hide_viewport = True
+    vl.update(); R0 = M.to_translation(); yaw = math.atan2(M[1][0], M[0][0]); T = Matrix.Translation(R0) @ Matrix.Rotation(yaw, 4, 'Z'); c = T @ Vector((0, 4.5, 2.3)); dg = bpy.context.evaluated_depsgraph_get()
+    L = []
+    for it in dg.object_instances:
+        o = it.object
+        if o.type != 'LIGHT': continue
+        mw = it.matrix_world.copy(); d = o.data; q = (mw.to_translation() - c).length
+        if q > reach or d.energy <= 0: continue
+        L.append(dict(type=d.type, energy=d.energy, color=list(d.color), soft=getattr(d, 'shadow_soft_size', 0), shape=getattr(d, 'shape', ''), sx=getattr(d, 'size', 0), sy=getattr(d, 'size_y', 0), spread=getattr(d, 'spread', math.pi), spot=getattr(d, 'spot_size', 0), blend=getattr(d, 'spot_blend', 0), m=[list(r) for r in mw], ob=o.original.name, near=d.energy / q ** 2))
+    L.sort(key=lambda l: -l['near'])
+    # the panorama leaves the lamps themselves out: they come back as real lamps
+    lamps = [o for o in bpy.data.objects if o.type == 'LIGHT']; lv = [o.visible_camera for o in lamps]
+    for o in lamps: o.visible_camera = False
+    cam = bpy.data.cameras.new('pano'); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; cam.clip_end = 30000; co = bpy.data.objects.new('pano', cam); S.collection.objects.link(co); co.location = c; co.rotation_euler = (math.pi / 2, 0, 0); r = S.render; Y = S.cycles; old = (S.camera, r.resolution_x, r.resolution_y, Y.samples, r.use_border, r.filepath, Y.use_denoising); S.camera = co
+    dp = vl.use_pass_z; vl.use_pass_z = True; r.resolution_x, r.resolution_y = W, W // 2; Y.samples = spp; r.use_border = False; r.filepath = path + '.exr'; _exr(S, False)
+    if reuse and os.path.exists(path + '.npz'): z = np.load(path + '.npz'); im = {'Combined': z['rgb'].astype('f4')}; D = z['depth']
+    else: bpy.ops.render.render(write_still=True); im = read(path + '.exr'); D = im['Depth']; os.remove(path + '.exr')
+    # the snow's shape and colour, seen straight down from just above head height with a parallel camera
+    xs, ys = np.arange(GX[0] + GS / 2, GX[1], GS), np.arange(GY[0] + GS / 2, GY[1], GS); cam.type = 'ORTHO'; cam.ortho_scale = GY[1] - GY[0]; cam.clip_start = .01; cam.clip_end = 12; co.location = T @ Vector(((GX[0] + GX[1]) / 2, (GY[0] + GY[1]) / 2, 1.7)); co.rotation_euler = (0, 0, yaw); r.resolution_x, r.resolution_y = len(xs), len(ys); Y.samples = 4; Y.use_denoising = False; dc = vl.use_pass_diffuse_color; vl.use_pass_diffuse_color = True; r.filepath = path + '_g.exr'; bpy.ops.render.render(write_still=True); vl.use_pass_diffuse_color = dc
+    g = read(path + '_g.exr'); Z = g['Depth'][::-1]; Z = np.where((Z > 0) & (Z < 12), co.location.z - Z, np.nan).astype('f4'); alb = next(v for k, v in g.items() if k.lower().replace(' ', '') in ('diffcol', 'diffusecolor'))[::-1, :, :3]; os.remove(path + '_g.exr')
+    # how much of each lamp really arrives: white balls where the sleigh will be, lit by one lamp at a time, first in the town and then without it
+    top = list(dict.fromkeys(l['ob'] for l in L))[:lamps_max]; po = _balls(T); S.collection.objects.link(po)
+    _over(cam, co, T, r); mb = Y.max_bounces; Y.max_bounces = 4; Y.samples = 128; ada = Y.use_adaptive_sampling; Y.use_adaptive_sampling = False; r.filepath = path + '_p.exr'; bpy.ops.render.render(write_still=True); whole = _each(read(path + '_p.exr')['Combined']); Y.max_bounces = 0; Y.samples = 192
+    S2 = bpy.data.scenes.new('free'); S2.collection.objects.link(po); S2.collection.objects.link(co); S2.camera = co; S2.render.engine = 'CYCLES'; S2.render.use_persistent_data = False; Y2 = S2.cycles; Y2.max_bounces = 0; Y2.samples = 192; Y2.use_denoising = False; Y2.use_adaptive_sampling = False; S2.render.resolution_x, S2.render.resolution_y = 16, 280; S2.render.film_transparent = r.film_transparent; _exr(S2, False); res = []; og = {n: bpy.data.objects[n].lightgroup for n in top}
+    for i, n in enumerate(top): bpy.data.objects[n].lightgroup = f'L{i:03d}'
+    bare = []
+    for l in L:
+        if l['ob'] in top: o = bpy.data.objects.new('bare', bpy.data.objects[l['ob']].data); o.matrix_world = Matrix(l['m']); o.visible_camera = False; o.lightgroup = f"L{top.index(l['ob']):03d}"; S2.collection.objects.link(o); bare.append(o)
+    for q, v in ((S, vl), (S2, S2.view_layers[0])):
+        for i in range(len(top)): v.lightgroups.add(name=f'L{i:03d}')
+        q.render.filepath = path + '_p.exr'; bpy.ops.render.render(write_still=True, scene=q.name); im2 = read(path + '_p.exr'); res.append(np.array([_each(im2[f'Combined_L{i:03d}']) for i in range(len(top))])); os.remove(path + '_p.exr')
+        for g in [g for g in v.lightgroups if g.name[0] == 'L' and g.name[1:].isdigit()]: v.lightgroups.remove(g)
+    for n, g in og.items(): bpy.data.objects[n].lightgroup = g
+    bpy.data.batch_remove(bare)
+    town, free = res; fill = free.max(1, keepdims=True) * .02 + 1e-9; through = {n: ((town[i] + fill[i] * (town[i].sum(0) + 1e-9) / (free[i].sum(0) + 1e-9)) / (free[i] + fill[i])).clip(0, 1.02) for i, n in enumerate(top)}; bpy.data.scenes.remove(S2); me = po.data; bpy.data.objects.remove(po); bpy.data.meshes.remove(me)   # [ball, colour]
+    S.camera, r.resolution_x, r.resolution_y, Y.samples, r.use_border, r.filepath, Y.use_denoising = old; Y.max_bounces = mb; Y.use_adaptive_sampling = ada; vl.use_pass_z = dp; bpy.data.objects.remove(co)
+    for o, v in zip(lamps, lv): o.visible_camera = v
+    for o, a, b in keep: o.hide_render, o.hide_viewport = a, b
+    K = []; big = max([l['near'] * through[l['ob']].max() for l in L if l['ob'] in through] or [0])
+    for l in L:
+        t = through.get(l['ob'])
+        if t is not None and l['near'] * t.max() > .004 * big: l['through'] = t.round(4).tolist(); K.append(l)
+    np.savez_compressed(path + '.npz', rgb=im['Combined'][..., :3].astype('f2'), depth=D.astype('f4'), c=np.array(c), T=np.array(T), Z=Z, alb=alb.astype('f2'), xs=xs, ys=ys, whole=whole, lamps=json.dumps(K)); return dict(lamps=(len(K), len(L)), through=[(l['ob'], round(l['near'], 2), [round(q[0], 2) for q in l['through']]) for l in K[:12]], ground=float(np.isfinite(Z).mean()), z=float(np.nanmedian(Z)) if np.isfinite(Z).any() else None, albedo=alb.mean((0, 1)).round(2).tolist())
+BALLS = np.linspace(-1, 11.5, 6)
+def _balls(T):
+    """White balls along the place of the sleigh: test bodies for the light."""
+    import bpy, bmesh; from mathutils import Matrix; me = bpy.data.meshes.new('probe'); bm = bmesh.new()
+    for y in BALLS: bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=.3, matrix=T @ Matrix.Translation((0, y, 1.35)))
+    bm.to_mesh(me); bm.free(); me.shade_smooth(); m = bpy.data.materials.get('probe')
+    if m is None: m = bpy.data.materials.new('probe'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); nt.links.new(nt.nodes.new('ShaderNodeBsdfDiffuse').outputs[0], nt.nodes.new('ShaderNodeOutputMaterial').inputs[0])
+    me.materials.append(m); return bpy.data.objects.new('probe', me)
+def _over(cam, co, T, r):
+    from mathutils import Vector, Matrix; cam.type = 'ORTHO'; cam.ortho_scale = 14.; cam.clip_start = .01; cam.clip_end = .8; co.matrix_world = T @ Matrix.Translation((0, float(BALLS.mean()), 1.75)); r.resolution_x, r.resolution_y = 16, 280
+def _each(im):
+    """mean colour on each ball, in the order of BALLS"""
+    n, w = im.shape[:2]; y = ((n / 2 - np.arange(n) - .5) * 14. / n + BALLS.mean())[:, None]; x = ((np.arange(w) + .5 - w / 2) * 14. / n)[None]; return np.array([im[(y - b) ** 2 + x ** 2 < .25 ** 2][:, :3].mean(0) for b in BALLS])
+def strip(S, path):
+    """Removes the town and saves the sleigh by itself."""
+    import bpy; H = set(hero_objects()) | {S.camera}
+    bpy.data.batch_remove([o for o in bpy.data.objects if o not in H]); hc = bpy.data.collections['hero']
+    bpy.data.batch_remove([c for c in bpy.data.collections if c is not hc])
+    if hc.name not in S.collection.children: S.collection.children.link(hc)
+    bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=False, copy=True)
+
+# ---------- the small scene ----------
+def read(path):
+    """OpenEXR layers of a render as {pass: array}, whatever way the channels were split."""
+    import OpenEXR; out = {}
+    for p in OpenEXR.File(path).parts:
+        for k, v in p.channels.items():
+            n = (p.header.get('name', '') + '.' + k).split('.'); n = [q for q in n if q]; a = v.pixels.astype('f4')
+            if a.ndim == 3: out[n[-2] if n[-1] in ('RGBA', 'RGB', 'XYZW', 'XYZ') and len(n) > 1 else n[-1]] = a
+            else: out.setdefault('_' + n[-2], {})[n[-1]] = a
+    for k in [k for k in out if k[0] == '_']:
+        d = out.pop(k); a = [d[c] for c in 'RGBAXYZW' if c in d and not ('R' in d and c in 'XYZW')] or list(d.values()); out[k[1:]] = np.stack(a, -1) if len(a) > 1 else a[0]
+    return {k: (v[..., 0] if k in ('Depth', 'Mist') and v.ndim == 3 else v) for k, v in out.items()}
+_cap = {}
+def load(path):
+    if path not in _cap: _cap.clear() if len(_cap) > 6 else 0; z = np.load(path + '.npz'); _cap[path] = {k: z[k] for k in z.files}; _cap[path]['lamps'] = json.loads(str(z['lamps']))
+    return _cap[path]
+def _image(path, rgb):
+    """One image per capture, never overwritten: a running Cycles session would keep showing the old contents."""
+    import bpy; n = 'hl ' + path[-55:]; im = bpy.data.images.get(n)
+    if im is None: h, w = rgb.shape[:2]; im = bpy.data.images.new(n, w, h, alpha=False, float_buffer=True, is_data=True); im.pixels.foreach_set(np.concatenate([rgb.astype('f4'), np.ones((h, w, 1), 'f4')], -1)[::-1].ravel()); im.update(); im.pack()
+    return im
+def _relief(cap, name, far=1500.):
+    """The panorama pushed out to its measured distances: a shell of the street as seen from the sleigh."""
+    import bpy; D = np.minimum(np.where(np.isfinite(cap['depth']) & (cap['depth'] > 0), cap['depth'], far), far); h, w = D.shape; k = max(1, w // 256); m, n = h // k, w // k; d = np.median(D[:m * k, :n * k].reshape(m, k, n, k).transpose(0, 2, 1, 3).reshape(m, n, -1), -1)
+    # each cell is a facet of its own; it shares corners only with neighbours at a similar distance, so nothing stretches from a garland to the sky
+    e = np.zeros((m, n, 4)); q = np.pad(np.pad(d, ((0, 0), (1, 1)), mode='wrap'), ((1, 1), (0, 0)), mode='edge')
+    for c, (cj, ci) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        sm = np.zeros((m, n)); ct = np.zeros((m, n))
+        for dj in (cj - 1, cj):
+            for di in (ci - 1, ci): v = q[1 + dj:1 + dj + m, 1 + di:1 + di + n]; ok = np.abs(v - d) < .3 * np.minimum(v, d); sm += np.where(ok, v, 0); ct += ok
+        e[..., c] = sm / ct
+    J, I = np.meshgrid(np.arange(m), np.arange(n), indexing='ij'); th = np.pi / 2 - np.stack([J, J + 1, J + 1, J], -1) / m * np.pi; ph = np.pi - np.stack([I, I, I + 1, I + 1], -1) / n * 2 * np.pi    # equirectangular, middle column looks along +y
+    P = np.stack([-np.cos(th) * np.sin(ph), np.cos(th) * np.cos(ph), np.sin(th)], -1) * e[..., None] + cap['c']; F = np.arange(m * n * 4).reshape(-1, 4)
+    # leave out the piece that the real snow patch replaces
+    Ti = np.linalg.inv(cap['T']); C = P.reshape(-1, 3)[F].mean(1); q = C @ Ti[:3, :3].T + Ti[:3, 3]; g = np.nanmedian(cap['Z']) if np.isfinite(cap['Z']).any() else -1e9; cut = (q[:, 0] > GX[0]) & (q[:, 0] < GX[1]) & (q[:, 1] > GY[0]) & (q[:, 1] < GY[1]) & (np.abs(C[:, 2] - g) < 1.0); F = F[~cut]
+    me = bpy.data.meshes.new(name); me.from_pydata(P.reshape(-1, 3).tolist(), [], F.tolist()); return me
+def _ground(cap, name):
+    import bpy; Z = cap['Z']; ok = np.isfinite(Z)
+    if ok.mean() < .2: return None
+    if not ok.all():
+        from scipy.ndimage import distance_transform_edt as edt; i = edt(~ok, return_distances=False, return_indices=True); Z = Z[tuple(i)]
+    X, Y = np.meshgrid(cap['xs'], cap['ys']); T = cap['T']; V = np.stack([X * T[0, 0] + Y * T[0, 1] + T[0, 3], X * T[1, 0] + Y * T[1, 1] + T[1, 3], Z], -1).reshape(-1, 3); h, w = Z.shape; I = np.arange(h * w).reshape(h, w); F = np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 4); me = bpy.data.meshes.new(name); me.from_pydata(V.tolist(), [], F.tolist()); me.shade_smooth(); at = me.color_attributes.new('alb', 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('color', np.concatenate([cap['alb'].astype('f4').reshape(-1, 3), np.ones((h * w, 1), 'f4')], 1).ravel()); me.color_attributes.new('inv', 'FLOAT_COLOR', 'POINT'); return me
+def attach(S, a, b=None, mix=0.):
+    """Lights the small scene from capture a, or from a blend of a and b while the sleigh travels between them."""
+    import bpy; from mathutils import Matrix; A = load(a); B = load(b) if b else A; near = A if mix < .5 else B; key = f'{a}|{b}'; side = f'{a if mix < .5 else b}'
+    c = bpy.data.collections.get('proxy') or bpy.data.collections.new('proxy')
+    if c.name not in S.collection.children: S.collection.children.link(c)
+    m = bpy.data.materials.get('panorama')
+    if m is None:
+        m = bpy.data.materials.new('panorama'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; geo = N('ShaderNodeNewGeometry'); mx = N('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.name = 'mix'; mx.inputs[0].default_value = 0
+        for i in (0, 1):
+            v = N('ShaderNodeVectorMath'); v.operation = 'SUBTRACT'; v.name = f'c{i}'; tx = N('ShaderNodeTexEnvironment'); tx.name = f't{i}'; nt.links.new(geo.outputs['Position'], v.inputs[0]); rot = N('ShaderNodeVectorRotate'); rot.rotation_type = 'Z_AXIS'; rot.inputs['Angle'].default_value = -math.pi / 2; nt.links.new(v.outputs[0], rot.inputs['Vector']); nt.links.new(rot.outputs[0], tx.inputs[0]); nt.links.new(tx.outputs[0], mx.inputs[6 + i])
+        em = N('ShaderNodeEmission'); out = N('ShaderNodeOutputMaterial'); nt.links.new(mx.outputs[2], em.inputs[0]); nt.links.new(em.outputs[0], out.inputs[0]); m.cycles.emission_sampling = 'NONE'
+    nd = m.node_tree.nodes
+    if c.get('hl_key') != key:
+        for i, (q, n) in enumerate(((A, a), (B, b or a))): nd[f't{i}'].image = _image(n, q['rgb']); nd[f'c{i}'].inputs[1].default_value = q['c'].tolist()
+        c['hl_key'] = key
+    nd['mix'].inputs[0].default_value = mix
+    if c.get('hl_side') != side:
+        for o in [o for o in c.objects if o.type == 'MESH']: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+        me = _relief(near, 'relief'); me.materials.append(m); o = bpy.data.objects.new('relief', me); c.objects.link(o); o.visible_camera = False; o.visible_shadow = False
+        g = _ground(near, 'patch')
+        if g: g.materials.append(_snow()); o = bpy.data.objects.new('patch', g); c.objects.link(o); o.visible_camera = False
+        c['hl_side'] = side
+    lamps = {}; ny = np.linspace(-6, 17, 12); Tn = near['T']; W = Tn[:3, 3] + ny[:, None] * Tn[:3, 1]      # points along the way at which each lamp's reach is set
+    for q, w in ((A, 1 - mix if b else 1), (B, mix if b else 0)):
+        s = (W - q['T'][:3, 3]) @ q['T'][:3, 1]
+        for l in q['lamps']: k = tuple(np.round([r[3] for r in l['m'][:3]], 2)); t = np.array(l['through']); t = t if t.ndim == 2 else np.ones((len(BALLS), 3)); e = lamps.setdefault(k, [l, np.zeros((len(ny), 3))]); e[1] += w * np.stack([np.interp(s, BALLS, t[:, i]) for i in range(3)], 1)
+    names = set()
+    for k, (l, e) in lamps.items():
+        n = f'lamp{k}'; names.add(n); o = bpy.data.objects.get(n)
+        if o is None:
+            d = bpy.data.lights.new(n, l['type']); d.color = l['color']; d.use_shadow = True; d.cycles.use_multiple_importance_sampling = False
+            if l['type'] == 'AREA': d.shape = l['shape'] or 'SQUARE'; d.size = l['sx']; d.size_y = l['sy']; d.spread = l['spread']
+            else:
+                d.shadow_soft_size = l['soft']
+                if l['type'] == 'SPOT': d.spot_size, d.spot_blend = l['spot'], l['blend']
+            o = bpy.data.objects.new(n, d); o.matrix_world = Matrix(l['m']); c.objects.link(o); o.visible_camera = False; _screen(d, len(ny))
+        m = max(float(e.max()), 1e-6); o.data.energy = l['energy'] * m; ln = o.data.node_tree.nodes
+        for el, v in zip(ln['reach'].color_ramp.elements, e / m): el.color = (*v, 1)
+        ln['from'].inputs[1].default_value = Tn[:3, 3] + np.array([0, 0, 1.35]); ln['along'].inputs[1].default_value = Tn[:3, 1]
+    for o in [o for o in c.objects if o.type == 'LIGHT' and o.name not in names]: d = o.data; bpy.data.objects.remove(o); bpy.data.lights.remove(d)
+    _level(S, near, A, B, mix); w = S.world
+    if w is None or w.name != 'behind':   # seen through the gaps between facets: the same picture at infinity
+        w = bpy.data.worlds.get('behind') or bpy.data.worlds.new('behind'); S.world = w; w.use_nodes = True; nt = w.node_tree; nt.nodes.clear(); N, K_ = nt.nodes.new, nt.links.new; tc = N('ShaderNodeTexCoord'); rot = N('ShaderNodeVectorRotate'); rot.rotation_type = 'Z_AXIS'; rot.inputs['Angle'].default_value = -math.pi / 2; K_(tc.outputs['Generated'], rot.inputs['Vector']); mx = N('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.name = 'mix'
+        for i in (0, 1): tx = N('ShaderNodeTexEnvironment'); tx.name = f't{i}'; K_(rot.outputs[0], tx.inputs[0]); K_(tx.outputs[0], mx.inputs[6 + i])
+        bg = N('ShaderNodeBackground'); K_(mx.outputs[2], bg.inputs[0]); K_(bg.outputs[0], N('ShaderNodeOutputWorld').inputs[0]); w.cycles.sampling_method = 'NONE'
+    for i in (0, 1): w.node_tree.nodes[f't{i}'].image = nd[f't{i}'].image
+    w.node_tree.nodes['mix'].inputs[0].default_value = mix
+    for im in [im for im in bpy.data.images if im.name.startswith('hl ') and not im.users]: bpy.data.images.remove(im)
+    return any(o.name.startswith('patch') for o in c.objects)
+def _screen(d, n):
+    """What stands round a lamp (its housing, a window, a wreath) dims it differently towards each part of the team. The lamp looks where
+    its ray crosses the height of the deer's backs, and takes its strength from a scale along the way."""
+    d.use_nodes = True; nt = d.node_tree; nt.nodes.clear(); N, K = nt.nodes.new, nt.links.new; g = N('ShaderNodeNewGeometry')
+    def v(op, a, b=None, name=''):
+        q = N('ShaderNodeVectorMath'); q.operation = op; q.name = name or op; K(a, q.inputs[0]); b is not None and K(b, q.inputs[1]); return q
+    def m(op, a, b=None, c=None):
+        q = N('ShaderNodeMath'); q.operation = op
+        for i, x in enumerate((a, b, c)):
+            if x is None: continue
+            if isinstance(x, (int, float)): q.inputs[i].default_value = x
+            else: K(x, q.inputs[i])
+        return q.outputs[0]
+    p = v('SUBTRACT', g.outputs['Position'], name='from').outputs[0]; dz = N('ShaderNodeSeparateXYZ'); K(g.outputs['Incoming'], dz.inputs[0]); pz = N('ShaderNodeSeparateXYZ'); K(p, pz.inputs[0]); t = m('DIVIDE', pz.outputs[2], m('MAXIMUM', m('ABSOLUTE', dz.outputs[2]), .02)); sc = N('ShaderNodeVectorMath'); sc.operation = 'SCALE'; K(g.outputs['Incoming'], sc.inputs[0]); K(m('ABSOLUTE', t), sc.inputs['Scale'])
+    hit = v('ADD', p, sc.outputs[0]).outputs[0]; al = v('DOT_PRODUCT', hit, name='along'); f = m('DIVIDE', m('ADD', al.outputs['Value'], 6.), 23.); r = N('ShaderNodeValToRGB'); r.name = 'reach'; K(f, r.inputs[0]); e = r.color_ramp.elements
+    while len(e) < n: e.new(.5)
+    for i in range(n): e[i].position = i / (n - 1)
+    em = N('ShaderNodeEmission'); K(r.outputs[0], em.inputs[0]); K(em.outputs[0], N('ShaderNodeOutputLight').inputs[0])
+def _snow():
+    """Snow as it is for every ray but the camera's. The camera sees light divided by the light that falls there without the sleigh,
+    so an undisturbed patch renders as plain 1 and the picture is directly the factor for the background. Fades out at the rim."""
+    import bpy; m = bpy.data.materials.get('patchsnow')
+    if m is None:
+        m = bpy.data.materials.new('patchsnow'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N, K = nt.nodes.new, nt.links.new; a, i, lp, mx, d, tr, ms, o = N('ShaderNodeVertexColor'), N('ShaderNodeVertexColor'), N('ShaderNodeLightPath'), N('ShaderNodeMix'), N('ShaderNodeBsdfDiffuse'), N('ShaderNodeBsdfTransparent'), N('ShaderNodeMixShader'), N('ShaderNodeOutputMaterial'); a.layer_name = 'alb'; i.layer_name = 'inv'; mx.data_type = 'RGBA'
+        cam = lp.outputs['Is Camera Ray']; K(cam, mx.inputs[0]); K(a.outputs[0], mx.inputs[6]); K(i.outputs[0], mx.inputs[7]); K(mx.outputs[2], d.inputs[0]); g = N('ShaderNodeMath'); g.operation = 'SUBTRACT'; g.inputs[0].default_value = 1; K(i.outputs['Alpha'], g.inputs[1]); q = N('ShaderNodeMath'); q.operation = 'MULTIPLY'; K(g.outputs[0], q.inputs[0]); K(cam, q.inputs[1]); K(q.outputs[0], ms.inputs[0]); K(d.outputs[0], ms.inputs[1]); K(tr.outputs[0], ms.inputs[2]); K(ms.outputs[0], o.inputs[0])
+    return m
+def _level(S, near, A, B, mix):
+    """Tells the patch how much light it gets without the sleigh. Kept as S['hl_gain'] times the inverse, so colours stay below 1."""
+    import bpy; o = bpy.data.objects.get('patch')
+    if o is None: return
+    from scipy.ndimage import map_coordinates; h, w = near['Z'].shape; X, Y = np.meshgrid(near['xs'], near['ys'])
+    def at(q):
+        if 'E0' not in q: return None
+        if q is near: return q['E0'].astype('f4')
+        P = np.stack([X, Y, 0 * X, 0 * X + 1], -1) @ near['T'].T @ np.linalg.inv(q['T']).T; c = [(P[..., 1] - q['ys'][0]) / GS, (P[..., 0] - q['xs'][0]) / GS]; v = np.stack([map_coordinates(q['E0'][..., i].astype('f4'), c, order=1, cval=-1.) for i in range(3)], -1); return np.where(v < 0, near['E0'], v)
+    a, b = at(A), at(B); a = b if a is None else a; b = a if b is None else b; E = np.ones((h, w, 3), 'f4') if a is None else a * (1 - mix) + b * mix; E = np.maximum(E, 1e-3); c = max(float(np.percentile(E, 3)), .12); rim = np.minimum(np.minimum(np.arange(w), np.arange(w)[::-1])[None], np.minimum(np.arange(h), np.arange(h)[::-1])[:, None]) * GS; r = np.clip(rim / 1.2, 0, 1); r = r * r * (3 - 2 * r)
+    if a is None: r = np.ones_like(r); c = 1.
+    o.data.color_attributes['inv'].data.foreach_set('color', np.concatenate([np.minimum(c / E, 40), r[..., None]], -1).astype('f4').ravel()); o.data.update(); S['hl_gain'] = c
+def bake(path):
+    """Adds to a capture the light that reaches the snow patch in the small scene without the sleigh. Once per capture, a few seconds.
+    Returns, for six white balls from the back of the sleigh to the first deer, light here / light in the town, by colour: should be near 1."""
+    import bpy; from mathutils import Matrix, Vector; S = bpy.data.scenes.new('bake'); cap = load(path); cap.pop('E0', None); ok = attach(S, path)
+    if ok:
+        r, Y = S.render, S.cycles; setup(S, None); r.use_persistent_data = False; Y.max_bounces = 1; Y.samples = 64; Y.use_adaptive_sampling = False; r.film_transparent = False; cam = bpy.data.cameras.new('bake'); cam.type = 'ORTHO'; cam.ortho_scale = GS * len(cap['ys']); cam.clip_start = .01; cam.clip_end = 40; co = bpy.data.objects.new('bake', cam); S.collection.objects.link(co); T = Matrix(cap['T'].tolist()); co.matrix_world = T @ Matrix.Translation((float(cap['xs'].mean()), float(cap['ys'].mean()), 6.)); S.camera = co; p = bpy.data.objects['patch']; v = p.visible_camera; p.visible_camera = True
+        r.resolution_x, r.resolution_y = len(cap['xs']), len(cap['ys']); r.filepath = path + '_e.exr'; bpy.ops.render.render(write_still=True, scene=S.name); p.visible_camera = v; cap['E0'] = read(path + '_e.exr')['Combined'][::-1, :, :3].astype('f2'); po = _balls(T); S.collection.objects.link(po); _over(cam, co, T, r); Y.max_bounces = 4; Y.use_denoising = False; bpy.ops.render.render(write_still=True, scene=S.name); cap['here'] = _each(read(path + '_e.exr')['Combined']); bpy.data.objects.remove(po); os.remove(path + '_e.exr'); np.savez_compressed(path + '.npz', **{k: (json.dumps(q) if k == 'lamps' else q) for k, q in cap.items()}); bpy.data.objects.remove(co)
+    bpy.data.scenes.remove(S); return (cap['here'] / cap['whole']).round(2).tolist() if 'here' in cap and 'whole' in cap else ok
+def setup(S, fur=.5):
+    """Render settings for the layer passes. Call once, before the first render."""
+    import fast; fast.quiet_emitters()
+    if fur: fast.thin_fur(2, fur)
+    C = S.cycles; S.render.engine = 'CYCLES'; S.render.film_transparent = True; C.max_bounces = 4; C.diffuse_bounces = 2; C.glossy_bounces = 2; C.transmission_bounces = 2; C.transparent_max_bounces = 16; C.sample_clamp_indirect = 3; C.use_light_tree = True; C.use_denoising = True; C.denoiser = 'OPENIMAGEDENOISE'; C.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; C.denoising_prefilter = 'ACCURATE'; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'; S.render.use_compositing = S.render.use_sequencer = False
+    v = S.view_layers[0]; v.use_pass_z = True; v.use_pass_mist = False; _exr(S)
+def border(S, root, pad=.015, box=BOX):
+    import bpy; from bpy_extras.object_utils import world_to_camera_view as w2c; from mathutils import Vector
+    bpy.context.view_layer.update(); P = np.array([w2c(S, S.camera, root.matrix_world @ Vector((x, y, z)))[:] for x in np.linspace(*box[0], 3) for y in np.linspace(*box[1], 11) for z in np.linspace(*box[2], 3)]); P = P[P[:, 2] > .3]
+    if not len(P): return None
+    lo, hi = np.clip(P[:, :2].min(0) - pad, 0, 1), np.clip(P[:, :2].max(0) + pad, 0, 1); return (float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])) if (hi > lo + .002).all() else None
+def _go(S, path, W, H, spp, thr, bd):
+    import bpy; r = S.render; r.resolution_x, r.resolution_y = W, H; S.cycles.samples = spp; S.cycles.use_adaptive_sampling = thr > 0; S.cycles.adaptive_threshold = max(thr, .001); r.use_border = True; r.use_crop_to_border = False; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = bd; r.filepath = path; bpy.ops.render.render(write_still=True)
+def layers(S, root, out, W=1280, H=720, spp=16, shadow_spp=16, shadow_div=3, thr=0., ground=True, vectors=False):
+    """Two renders: out_hero.exr (colour, alpha, depth) and out_shadow.exr (what the sleigh does to the light on the snow: 1 = nothing).
+    vectors adds the Vector pass for blur(); the scene must then be posed with keyed()."""
+    import bpy; hero = hero_objects(); patch = [o for o in bpy.data.objects if o.name.startswith('patch')]; bd = border(S, root)
+    for o in hero:
+        if 'hl_cam' not in o: o['hl_cam'] = o.visible_camera
+    def view(h, p):
+        S.cycles.max_bounces = 4 if h else 1; S.cycles.film_exposure = 1. if h else 1 / S.get('hl_gain', 1.)
+        for o in hero:
+            q = h and bool(o['hl_cam'])
+            if o.visible_camera != q: o.visible_camera = q
+        for o in patch:
+            if o.visible_camera != p: o.visible_camera = p
+    view(True, False); S.view_layers[0].use_pass_vector = vectors; _go(S, out + '_hero.exr', W, H, spp, thr, bd or (0, .02, 0, .02)); S.view_layers[0].use_pass_vector = False
+    if ground and patch:
+        gb = border(S, root, .0, ((-5.5, 5.5), (-6.5, 17.), (-.1, .2))); view(False, True); _go(S, out + '_shadow.exr', W // shadow_div, H // shadow_div, shadow_spp, thr, gb or (0, 1, 0, 1)); view(True, False)
+
+def keyed(S, pose, t, step=1 / 24):
+    """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
+    The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
+    import bpy; obs = [o for o in [S.camera, bpy.data.objects['ROOT']] + [o for o in bpy.data.objects if 'ph' in o]]
+    for o in obs:   # a pose set by hand must not be fought by last frame's keys
+        if o.animation_data: o.animation_data.action = None
+    for k in (-1, 1, 0):
+        pose(t + k * step)
+        for o in obs:
+            q = 'rotation_quaternion' if o.rotation_mode == 'QUATERNION' else 'rotation_euler'; o.keyframe_insert('location', frame=2 + k); o.keyframe_insert(q, frame=2 + k)
+            if o.type == 'ARMATURE': [b.keyframe_insert('rotation_quaternion', frame=2 + k) for b in o.pose.bones if b.rotation_mode == 'QUATERNION']
+    S.frame_set(2); [bpy.data.actions.remove(a) for a in list(bpy.data.actions) if not a.users]
+# ---------- putting the picture together ----------
+_so = None
+def _c():
+    """herolayer.c, compiled once into build/."""
+    global _so
+    if _so is None:
+        import ctypes, subprocess, hashlib; d = os.path.dirname(os.path.abspath(__file__)); src = d + '/herolayer.c'; b = os.path.join(d, '..', 'build'); so = f"{b}/herolayer_{hashlib.md5(open(src, 'rb').read()).hexdigest()[:8]}.so"
+        if not os.path.exists(so): t = f'{so}.{os.getpid()}'; subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-shared', '-fPIC', '-o', t, src, '-lm'], check=True); os.replace(t, so)
+        _so = ctypes.CDLL(os.path.abspath(so))
+    return _so
+def _p(x):
+    import ctypes; return None if x is None else x.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+_f = lambda x: None if x is None else np.ascontiguousarray(x, dtype='f4')
+def blur(rgba, vec, shutter=.5, taps=17):
+    """Motion blur after the fact for the premultiplied sleigh layer. vec: the Vector pass, pixels to the previous and the next frame."""
+    q = _f(rgba); v = _f(.5 * (vec[..., 2:4] + vec[..., :2]) * shutter * np.array([1, -1])); o = np.empty_like(q); _c().hl_blur(*q.shape[:2], _p(q), _p(v), _p(o), taps); return o
+def edges(q, spp=16, s=.5):
+    """Calms the dotted edge of antlers and fur: the denoiser smooths the colour but not the coverage, so coverage is moved towards what the smooth colour implies, by at most half its own sampling error."""
+    from scipy.ndimage import gaussian_filter as G
+    a = q[..., 3:4].clip(0, 1); g = lambda x: np.stack([G(x[..., i], s) for i in range(x.shape[-1])], -1); C = g(q[..., :3]) / np.maximum(g(a), 1e-3)
+    w = .5 * np.sqrt(a * (1 - a) / spp); A = ((q[..., :3] * C).sum(-1, keepdims=True) / np.maximum((C * C).sum(-1, keepdims=True), 1e-6)).clip(0, 1); return np.concatenate([q[..., :3], np.clip(A, a - w, a + w)], -1).astype('f4')
+def composite(plate, hero, shadow=None, plate_depth=None):
+    """plate: linear RGB of the still town, plate_depth its distances. hero: passes of _hero.exr. shadow: passes of _shadow.exr (factor for the light on the snow), any size. Returns linear RGB."""
+    H, W = plate.shape[:2]; p, q, d, e = _f(plate[..., :3]), _f(hero['Combined']), _f(plate_depth), _f(hero.get('Depth')); o = np.empty_like(p); r = None if shadow is None else _f(np.concatenate([shadow['Combined'][..., :3] + 1 - shadow['Combined'][..., 3:4].clip(0, 1), np.minimum(shadow['Depth'], 1e4)[..., None]], -1)); h, w = r.shape[:2] if r is not None else (0, 0)
+    _c().hl_comp(H, W, _p(p), _p(d), _p(q), _p(e), h, w, _p(r), _p(o)); return o
+def lay(plate, plate_depth, base, shutter=.5):
+    """plate and its distances + base_hero.exr and base_shadow.exr -> finished linear RGB and distances (for haze and falling snow)."""
+    h = read(base + '_hero.exr'); g = read(base + '_shadow.exr') if os.path.exists(base + '_shadow.exr') else None
+    h['Combined'] = edges(h['Combined'])
+    if 'Vector' in h: h['Combined'] = blur(h['Combined'], h['Vector'], shutter)
+    d = np.minimum(plate_depth, 1e10); return composite(plate, h, g, d), np.where(h['Combined'][..., 3] > .5, np.minimum(d, h['Depth']), d)
+def sideways(S, root, deg=25):
+    """True when the camera looks at the team enough from the side for the moving legs to need blur; from behind they hardly move in the picture."""
+    from mathutils import Vector; f = S.camera.matrix_world.to_3x3() @ Vector((0, 0, -1)); h = root.matrix_world.to_3x3() @ Vector((0, 1, 0)); return abs(f.normalized().dot(h.normalized())) < math.cos(math.radians(deg))
+if __name__ == '__main__':
+    import fcntl; lk = open('/tmp/blender-render.lock', 'w'); fcntl.flock(lk, fcntl.LOCK_EX); import bpy; a = sys.argv[1:]; bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene; T0 = time.time()
+    if a[0] == 'strip': strip(S, a[2])
+    else:
+        import film, journey as J; root = bpy.data.objects['ROOT']; root.rotation_mode = 'QUATERNION'   # film.pose turns the sleigh by quaternion
+        if a[0] == 'capture':
+            for f in map(int, a[3].split(',')): film.pose(S, f / J.FPS); bpy.context.view_layer.update(); t = time.time(); print('CAPTURE', f, capture(S, root, f'{a[2]}/cap{f:05d}', 768, 24), round(time.time() - t, 1), 's', flush=True)
+        elif a[0] == 'bake':
+            import glob; [print('BAKE', p, bake(p[:-4]), flush=True) for p in sorted(glob.glob(a[2] + '/cap*.npz')) if 'E0' not in np.load(p).files]
+        else:
+            import glob; caps = sorted(int(os.path.basename(p)[3:8]) for p in glob.glob(a[2] + '/cap*.npz')); W, H, n = [int(x) for x in a[5:8]] or (1280, 720, 16); setup(S)
+            for f in map(int, a[4].split(',')):
+                t = time.time(); [o.animation_data_clear() for o in bpy.data.objects if o.animation_data and (o is S.camera or o is root or 'ph' in o)]; film.pose(S, f / J.FPS); bpy.context.view_layer.update(); v = sideways(S, root); i = max([k for k, c in enumerate(caps) if c <= f] or [0]); j = min(i + 1, len(caps) - 1); w = 0. if i == j else float(np.clip((f - caps[i]) / (caps[j] - caps[i]), 0, 1)); v and keyed(S, lambda q: film.pose(S, q), f / J.FPS); g = attach(S, f'{a[2]}/cap{caps[i]:05d}', f'{a[2]}/cap{caps[j]:05d}', w); layers(S, root, f'{a[3]}/f{f:05d}', W, H, n, ground=g, vectors=v); print('LAYERS', f, round(time.time() - t, 1), 's', flush=True)

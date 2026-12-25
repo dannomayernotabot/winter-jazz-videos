@@ -1,13 +1,25 @@
 """800 block of Lincoln Avenue, even (north-east) side: 842 Squire Building, 830 F.M. Light & Sons, 828 Allen's,
 824 Moose Mountain Trading, 822 Lucchese, 818 Besame, 810 Furlong Building, 802 bank building."""
+import facade
 from facade import *
 from mathutils import noise as NZ
 BRN, BRONZE, DARK, CREAM = (.13, .055, .03), (.10, .095, .085), (.03, .028, .028), (.74, .70, .60)
 WW = [(1, .74, .42)]                                     # warm white roofline bulbs
 RD = random.Random(8)
-MATS.update(l8rock=lambda: scanmat('white_stucco', (.56, .47, .34), scale=.7, bump=1., dist=.014, keep=.12), l8gblock=lambda: mat('l8gblock', lambda N: N.out(principled(N, Base_Color=(.5, .55, .55, 1), Roughness=.2, Emission_Color=(1, .7, .42, 1), Emission_Strength=.35))),
+MATS.update(l8rock=lambda: mat('l8rockface', rockface), l8gblock=lambda: mat('l8gblock', lambda N: N.out(principled(N, Base_Color=(.5, .55, .55, 1), Roughness=.2, Emission_Color=(1, .7, .42, 1), Emission_Strength=.35))),
             l8orange=lambda: bond('orange', (.47, .145, .055), (.65, .25, .105), (.36, .15, .085)), l8red=lambda: bond('red', (.45, .115, .042), (.63, .20, .08), (.24, .10, .065)), l8paintred=lambda: bond('paint', (.42, .095, .055), (.50, .13, .08), (.52, .23, .17), .35), l8buff=lambda: bond('buff', (.60, .47, .30), (.78, .64, .44), (.30, .235, .165)), l8mixed=lambda: bond('mixed', (.15, .055, .035), (.55, .21, .12), (.46, .37, .29)), l8amber=lambda: bond('amber', (.27, .125, .05), (.66, .42, .18), (.36, .27, .17)),
-            l8rubble=lambda: scanmat('stone_wall', (.50, .44, .36), scale=1.3, bump=1., dist=.05, keep=.45), l8stripe=lambda: mat('l8stripe', stripe_), l8flemish=lambda: mat('l8flemish', flemish_), l8fir=lambda: scanmat('dark_wooden_planks', (.60, .29, .09), scale=.8, bump=.4, keep=.25, coat=.15), l8shingle=lambda: scanmat('roof_slates_02', (.30, .25, .20), scale=.7, bump=1., dist=.015, keep=.3))
+            l8rubble=lambda: scanmat('stone_wall', (.50, .44, .36), scale=1.3, bump=1., dist=.05, keep=.45), l8stripe=lambda: mat('l8stripe', stripe_), l8flemish=lambda: mat('l8flemish', flemish_), l8fir=lambda: timber('v'), l8firh=lambda: timber('h'), l8shingle=lambda: scanmat('roof_slates_02', (.30, .25, .20), scale=.7, bump=1., dist=.015, keep=.3))
+def timber(way):
+    """Oiled honey-coloured fir with drawn-out grain, each stick its own tone. way: v upright, h lying along the street."""
+    def f(N):
+        g = N.n('NewGeometry'); p = N.n('SeparateXYZ', Vector=g.outputs['Position']); rnd = g.outputs['Random Per Island']; k = (.7, 9.) if way == 'v' else (9., .7); along = N.m('ADD', N.m('MULTIPLY', rnd, 37.), N.m('MULTIPLY', p.outputs[2], k[0])); q = N.n('CombineXYZ', X=N.m('MULTIPLY', p.outputs[0], 9.), Y=N.m('MULTIPLY', p.outputs[1], k[1]), Z=along).outputs[0]
+        a, b = N.noise(2.4, 5, .62, q), N.noise(11, 3, .6, q); t = N.m('ADD', N.m('MULTIPLY', a, .75), N.m('MULTIPLY', b, .25)); c = N.mix(N.step(t, .34, .64), (.24, .085, .022, 1), (.66, .30, .075, 1)); v = N.m('MULTIPLY', N.n('MapRange', i0=rnd, i1=0, i2=1, i3=.72, i4=1.12).outputs[0], N.n('MapRange', i0=N.noise(1.1, 4, .6, g.outputs['Position']), i1=.3, i2=.7, i3=.8, i4=1.1).outputs[0])
+        N.out(principled(N, Base_Color=N.mix(1., c, N.n('CombineColor', i0=v, i1=v, i2=v).outputs[0], 'MULTIPLY'), Roughness=.5, Coat_Weight=.12, Normal=N.n('Bump', Strength=.5, Distance=.004, Height=t).outputs[0]))
+    return mat('l8timber' + way, f)
+def rockface(N):
+    """Pitched sandstone: every block its own tone, dark in the hollows, pitted."""
+    g = N.n('NewGeometry'); P = g.outputs['Position']; c, r, n = scan(N, 'white_stucco', .7, .6, .012); big = N.n('Bump', Strength=.9, Distance=.035, Height=N.noise(9, 6, .66, P), Normal=n); v = N.m('MULTIPLY', N.n('MapRange', i0=g.outputs['Random Per Island'], i1=0, i2=1, i3=.70, i4=1.12).outputs[0], N.n('MapRange', i0=N.noise(6, 6, .68, P), i1=.32, i2=.68, i3=.62, i4=1.16).outputs[0])
+    N.out(principled(N, Base_Color=N.mix(1., N.mix(N.noise(1.9, 3, .6, P), (.60, .47, .31, 1), (.52, .45, .36, 1)), N.n('CombineColor', i0=v, i1=v, i2=v).outputs[0], 'MULTIPLY'), Roughness=.88, Normal=big.outputs[0]))
 def bond(key, c0, c1, mortar, var=1.):
     """Running-bond brick at true size, every brick with its own firing colour, soot and chipped edges."""
     def f(N):
@@ -29,6 +41,118 @@ def warm(k=1., c=(1, .56, .26), key='lamp'):
     def f(N): g = N.n('NewGeometry').outputs['Position']; z = N.m('FRACT', N.m('DIVIDE', N.n('SeparateXYZ', Vector=g).outputs[2], .055)); e = N.m('MULTIPLY', N.n('MapRange', i0=N.noise(.9, 3, .6, g), i1=.3, i2=.7, i3=.35, i4=1.15).outputs[0], N.n('MapRange', i0=z, i1=0, i2=.4, i3=.55, i4=1).outputs[0] if key == 'blind' else 1.); N.out(N.n('Emission', Color=(*c, 1), Strength=N.m('MULTIPLY', e, k)))
     m = mat(f'l8warm{key}{k}{c}', f); m.cycles.emission_sampling = 'NONE'; return m
 
+class F(F):
+    """F whose clothing, western and candy shops are stocked with real-looking goods instead of the kit's plain blocks."""
+    def store(s, *a, **k):
+        keep = facade.interior
+        if keep is not interior: return super().store(*a, **k)      # the caller has already swapped the room
+        facade.interior = stock
+        try: return super().store(*a, **k)
+        finally: facade.interior = keep
+KNIT = [(.05, .065, .11), (.075, .08, .085), (.24, .035, .035), (.05, .10, .07), (.52, .45, .34), (.32, .20, .10), (.12, .17, .24), (.38, .33, .27), (.30, .13, .05)]
+def loft(b, P, m, n=14, caps=(1, 1)):
+    """Skin over elliptical rings (x, y, z, half width, half depth), top to bottom."""
+    V = [(x + math.cos(a * 2 * PI / n) * p, y + math.sin(a * 2 * PI / n) * q, z) for x, y, z, p, q in P for a in range(n)]; k = len(P); b.mesh(V, [(i * n + (a + 1) % n, i * n + a, i * n + n + a, i * n + n + (a + 1) % n) for i in range(k - 1) for a in range(n)] + ([tuple(range(n))] if caps[0] else []) + ([tuple(range(k * n - 1, k * n - n - 1, -1))] if caps[1] else []), m, .0012)
+def limb(b, P, m, n=10):
+    """Tube through (x, y, z, r) points with rounded ends."""
+    Q = [Vector(p[:3]) for p in P]; V = []
+    for i, p in enumerate(P):
+        d = (Q[min(i + 1, len(Q) - 1)] - Q[max(i - 1, 0)]).normalized(); e = d.cross(Vector((0, 1, 0)) if abs(d.y) < .8 else Vector((1, 0, 0))).normalized(); g = d.cross(e); V += [Q[i] + (e * math.cos(a * 2 * PI / n) + g * math.sin(a * 2 * PI / n)) * p[3] for a in range(n)]
+    k = len(P); b.mesh(V, [(i * n + a, i * n + (a + 1) % n, i * n + n + (a + 1) % n, i * n + n + a) for i in range(k - 1) for a in range(n)] + [tuple(range(n))[::-1], tuple(range(k * n - n, k * n))], m, .0012)
+def cloth(c): return scanmat('knitted_fleece', c, keep=.08, bump=.7)
+def hat(b, x, y, z, c):
+    m = scanmat('poly_wool_herringbone', c, keep=.05, bump=.1); n = 20; V = []
+    for r, h, k in ((.0, .105, 0), (.045, .108, 0), (.078, .125, .4), (.088, .10, .2), (.096, .02, 0), (.10, .004, 0), (.155, .0, .5), (.195, .014, 1), (.198, .006, 1), (.10, -.004, 0)): V += [(x + r * (.92 if r < .15 else 1.) * math.cos(a * 2 * PI / n), y + r * 1.2 * math.sin(a * 2 * PI / n), z + h + .045 * k * math.cos(a * 2 * PI / n) ** 2 * (1 if r > .15 else .3)) for a in range(n)]
+    b.mesh(V, [(i * n + a, i * n + n + a, i * n + n + (a + 1) % n, i * n + (a + 1) % n) for i in range(9) for a in range(n)], m, .0012); limb(b, [(x + .1 * math.cos(t * PI / 8), y + .117 * math.sin(t * PI / 8), z + .016, .006) for t in range(17)], plain((.05, .025, .015), .5), 6)
+def boot(b, x, y, z, c):
+    m = plain(c, .32, coat=.35); loft(b, [(x, y - .01, z + .36, .062, .075), (x, y, z + .27, .058, .068), (x, y, z + .16, .045, .055), (x, y + .01, z + .10, .043, .062), (x, y + .02, z + .05, .042, .07)], m, 12); limb(b, [(x, y - .055, z + .045, .03), (x, y + .03, z + .055, .043), (x, y + .11, z + .045, .04), (x, y + .18, z + .032, .028), (x, y + .215, z + .026, .012)], m); b.box(x - .03, x + .03, y - .075, y - .02, z, z + .04, plain((.03, .02, .015), .6), .004); b.box(x - .036, x + .036, y + .02, y + .19, z, z + .012, plain((.03, .02, .015), .6), .004)
+def dummy(b, x, y, z, k=1., west=False):
+    """Headless shop mannequin in winter clothes, about 1.5 m to the neck."""
+    P = lambda *p: tuple((x + q[0] * k, y + q[1] * k, z + q[2] * k) + tuple(v * k for v in q[3:]) for q in p); c = R.choice(KNIT); puff = not west and R.random() < .55; j = plain(c, .42, coat=.25) if puff else cloth(c); tr = cloth(R.choice([(.045, .06, .10), (.03, .032, .036), (.10, .13, .19), (.17, .13, .09)])); sk = plain((.62, .52, .42), .5); tw = R.uniform(-.05, .05)
+    T = [(1.40, .062, .062), (1.375, .085, .078), (1.345, .15, .092), (1.31, .192, .10), (1.25, .20, .118), (1.14, .19, .128), (1.02, .172, .12), (.92, .168, .118), (.82, .182, .125), (.72, .19, .13), (.70, .182, .122)]
+    if puff: T = T[:4] + [(1.29 - i * .59 / 28, .196 - .012 * math.sin(i / 28 * PI) - .011 * (i % 4 == 0), .124 - .011 * (i % 4 == 0)) for i in range(29)]
+    loft(b, P(*[(0, 0, h, p, q) for h, p, q in T]), j); loft(b, P((0, 0, 1.47 if west else 1.52, .045, .048), (0, 0, 1.36, .052, .055)), sk)
+    for g in (-1, 1): arm = [(g * .175, 0, 1.305, .05), (g * .205, 0, 1.27, .062), (g * .235, -.005, 1.16, .06), (g * .255, .0, 1.04, .054), (g * .262, .035 + tw, .93, .048), (g * .25, .075 + tw, .82, .043)]; limb(b, P(*arm), j); limb(b, P((g * .249, .08 + tw, .82, .03), (g * .244, .10 + tw, .75, .032), (g * .238, .115 + tw, .69, .018)), sk); loft(b, P((g * .085, 0, .76, .098, .11), (g * .09, 0, .6, .085, .096), (g * .095, .004, .44, .068, .078), (g * .1, -.004, .24, .062, .07), (g * .1, 0, .07, .064, .072)), tr, 12); boot(b, x + g * .1 * k, y + .01, z, R.choice([(.14, .06, .025), (.04, .03, .025)]))
+    if R.random() < .6 or west: s = cloth(R.choice([(.36, .04, .04), (.6, .53, .42), (.10, .16, .28), (.40, .27, .09)])); limb(b, P(*[(math.cos(t * PI / 7) * .083, math.sin(t * PI / 7) * .08 + .004, 1.40 + .012 * math.sin(t), .03) for t in range(15)]), s); loft(b, P((.03, .092, 1.39, .035, .014), (.035, .128, 1.24, .04, .013), (.04, .142, 1.08, .045, .012)), s, 10)
+    else: b.box(*sorted((x - .006 * k, x + .006 * k)), y + .06, y + .136 * k, z + .74 * k, z + 1.3 * k, plain((.3, .3, .3), .3, .8), .002)
+    if west: loft(b, P((0, .012, 1.70, .02, .025), (0, .012, 1.688, .055, .07), (0, .012, 1.635, .078, .10), (0, .014, 1.575, .077, .102), (0, .02, 1.505, .064, .087), (0, .026, 1.45, .038, .055), (0, .022, 1.435, .015, .02)), sk, 14); hat(b, x, y + .012 * k, z + 1.60 * k, R.choice([(.30, .19, .10), (.06, .045, .035), (.55, .45, .32), (.17, .09, .045)]))
+def candy(i):
+    B = [((.62, .03, .04), (.80, .72, .62)), ((.75, .30, .03), (.72, .55, .08)), ((.10, .22, .42), (.55, .10, .20)), ((.10, .30, .10), (.70, .60, .20)), ((.20, .07, .03), (.45, .22, .08)), ((.62, .16, .28), (.74, .62, .55))][i % 6]
+    return mat(f'l8candy{i % 6}', lambda N: N.out(principled(N, Base_Color=N.mix(N.step(N.n('SeparateColor', Color=N.n('TexVoronoi', Vector=N.n('NewGeometry').outputs['Position'], Scale=42.).outputs['Color']).outputs[0], .45, .55), (*B[0], 1), (*B[1], 1)), Roughness=.22, Coat_Weight=.6, Normal=N.n('Bump', Strength=.9, Distance=.01, Height=N.m('SUBTRACT', 1, N.n('TexVoronoi', Vector=N.n('NewGeometry').outputs['Position'], Scale=42.).outputs[0])).outputs[0])))
+def scene_(i):
+    """Oil landscape for gallery walls: sky, ranges, timber and snowfield, a different valley for each index."""
+    P = [((.62, .33, .20), (.16, .20, .34), (.10, .11, .20), (.03, .05, .05), (.62, .60, .62)), ((.30, .42, .55), (.62, .56, .45), (.18, .24, .32), (.05, .08, .04), (.36, .30, .12)), ((.60, .46, .22), (.36, .22, .22), (.16, .09, .12), (.06, .03, .02), (.40, .17, .05)), ((.12, .17, .30), (.40, .42, .50), (.06, .09, .17), (.015, .03, .04), (.40, .46, .58)), ((.52, .50, .44), (.30, .36, .36), (.20, .25, .20), (.07, .10, .05), (.50, .43, .24))][i % 5]
+    def f(N):
+        q = N.n('SeparateXYZ', Vector=N.n('UVMap').outputs[0]); u, v = q.outputs[0], q.outputs[1]; ln = lambda k, sc, a, h, r=.55, d=5: N.m('ADD', h, N.m('MULTIPLY', N.m('SUBTRACT', N.noise(sc, d, r, N.n('CombineXYZ', X=N.m('ADD', u, i * 7.3 + k * 3.1)).outputs[0]), .5), a)); below = lambda e, w=.012: N.step(N.m('SUBTRACT', e, v), 0, w)
+        dab = N.noise(28, 4, .7, N.n('CombineXYZ', X=u, Y=N.m('MULTIPLY', v, 2.2), Z=i * 1.7).outputs[0]); c = N.mix(N.step(v, .45, 1.), (*P[0], 1), (*P[1], 1)); c = N.mix(below(ln(1, 2.2, .75, .66)), c, (*P[2], 1)); c = N.mix(below(ln(2, 3.1, .42, .45), .03), c, tuple(a * .55 + b * .45 for a, b in zip(P[2], P[4])) + (1,)); c = N.mix(below(ln(3, 19., .30, .36, .8), .01), c, (*P[3], 1)); c = N.mix(below(ln(4, 1.6, .22, .24), .02), c, (*P[4], 1))
+        N.out(principled(N, Base_Color=N.mix(.4, c, N.mix(dab, (.25, .22, .2, 1), (1, .97, .9, 1)), 'OVERLAY'), Roughness=.45, Normal=N.n('Bump', Strength=.4, Distance=.004, Height=dab).outputs[0]))
+    return mat(f'l8scene{i % 5}_{i}', f)
+def painting(b, x, y, z, a, h, i):
+    """Framed canvas hung facing the street, lower edge at z."""
+    fr = plain(((.20, .11, .04), (.42, .29, .10), (.04, .03, .025))[i % 3], .35, .5 if i % 3 == 1 else 0); t = .045; [b.box(x - a / 2 - t, x + a / 2 + t, y - .02, y + .03, p, q, fr, .006) for p, q in ((z - t, z), (z + h, z + h + t))]; [b.box(p, q, y - .02, y + .03, z, z + h, fr, .006) for p, q in ((x - a / 2 - t, x - a / 2), (x + a / 2, x + a / 2 + t))]; b.quad([(x + a / 2, y + .008, z), (x - a / 2, y + .008, z), (x - a / 2, y + .008, z + h), (x + a / 2, y + .008, z + h)], scene_(i))
+def bottle(b, x, y, z, k=1.):
+    c = R.choice([(.42, .15, .02), (.10, .20, .06), (.50, .36, .16), (.30, .05, .02), (.40, .44, .42), (.07, .10, .05)]); m = mat(f'l8bottle{c}', lambda N: N.out(N.n('MixShader', i0=.55, i1=N.n('BsdfTranslucent', Color=(*c, 1)), i2=principled(N, Base_Color=(*c, 1), Roughness=.08, Coat_Weight=.5)))); h = R.uniform(.26, .33) * k; r = R.uniform(.034, .045); loft(b, [(x, y, z + h, .013, .013), (x, y, z + h * .72, .014, .014), (x, y, z + h * .6, r, r), (x, y, z, r, r)], m, 9); b.box(x - r * .8, x + r * .8, y + r * .55, y + r + .001, z + h * .16, z + h * .42, plain(R.choice([(.6, .52, .36), (.05, .05, .05), (.45, .08, .05)]), .6), 0)
+def rail(b, x0, x1, y, h):
+    """Clothes rail at height h, full of shirts and jackets seen edge-on."""
+    limb(b, [(x0, y, h, .014), (x1, y, h, .014)], plain((.05, .05, .05), .4, .8), 8); x = x0 + .12; c = R.choice(KNIT)
+    while x < x1 - .1:
+        if R.random() < .3: c = R.choice(KNIT)
+        t, L, dd = R.uniform(.016, .032), R.uniform(.62, .84), R.uniform(-.02, .02); q = [(.0, h - .04), (.06, h - .05), (.21, h - .13), (.225, h - .04 - L * .6), (.20, h - .04 - L), (-.20, h - .04 - L), (-.225, h - .04 - L * .6), (-.21, h - .13), (-.06, h - .05)]; n = len(q); b.mesh([(x + s * t + (.012 * math.sin(yy * 30 + x * 9) if zz < h - .3 else 0), y + yy + dd, zz) for s in (-1, 1) for yy, zz in q], [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)], cloth(c), .008); x += t * 2 + R.uniform(.015, .05)
+def stock(f, x0, x1, z0, z1, kind):
+    """Shop room with folded knitwear, rails, dressed mannequins, hats and boots, or candy jars and barrels."""
+    if F.lod or kind not in ('clothes', 'west', 'candy', 'bar', 'gallery', 'ski'): return interior(f, x0, x1, z0, z1, kind)
+    b, col, M = f.b, f.col, f.M; D = -3.4; w = x1 - x0; wall = scanmat('weathered_plank_siding', R.choice([(.50, .37, .24), (.44, .32, .21), (.52, .46, .37)])) if kind != 'candy' else plain((.42, .33, .22), .8); wd = scanmat('wood_table_001'); dk = scanmat('dark_wooden_planks', (.24, .14, .08)); ir = plain((.05, .05, .05), .4, .8)
+    if kind == 'gallery': wall = plain((.36, .29, .21), .85)
+    if kind == 'bar': wall = scanmat('dark_wooden_planks', (.36, .20, .10))
+    b.box(x0 - .04, x1 + .04, D, D + .04, 0, z1, wall, 0); b.box(x0 - .04, x0, D, -.2, 0, z1, wall, 0); b.box(x1, x1 + .04, D, -.2, 0, z1, wall, 0); b.box(x0, x1, D, -.2, 0, .04, scanmat('dark_wooden_planks'), 0); b.box(x0, x1, D, -.2, z1, z1 + .04, plain((.5, .43, .34), .85), 0); kind == 'bar' or (b.box(x0, x1, -.95, -.12, z0 - .12, z0 - .05, wd), b.box(x0, x1, -.95, -.92, .04, z0 - .12, wd, 0))
+    if kind == 'gallery':
+        x, i = x0 + .25, R.randrange(40)
+        while x < x1 - .5: a = min(R.uniform(.75, 1.35), x1 - x - .15); h = a * R.uniform(.62, .85); painting(b, x + a / 2, D + .08, 1.55 - h / 2, a, h, i); bulbs(col, [M @ Vector((x + a / 2, D + .5, min(z1 - .1, 2.6)))], [(1, .8, .55)], .03); x += a + .3; i += 1
+        n = max(1, round(w / 1.3)); ez = plain((.22, .13, .06), .5)
+        for j in range(n):
+            x = x0 + w * (j + .5) / n; a = min(.85, w / n * .72); h = min(a * R.uniform(.68, .85), z1 - z0 - .55); z = z0 + .12; painting(b, x, -.52, z, a, h, i + j); b.box(x - a / 2 - .05, x + a / 2 + .05, -.56, -.46, z - .09, z - .05, ez); [limb(b, [(x + g * a * .3, -.5, z0 - .05, .014), (x + g * .06, -.62, z + h + .25, .012)], ez, 6) for g in (-1, 1)]; limb(b, [(x, -.88, z0 - .05, .012), (x, -.62, z + h + .25, .012)], ez, 6)
+    elif kind == 'bar':
+        glowp = mat('l8backbar', lambda N: N.out(N.n('Emission', Color=(1, .42, .12, 1), Strength=N.m('MULTIPLY', N.n('MapRange', i0=N.noise(1.4, 2), i1=.3, i2=.7, i3=.5, i4=1.1).outputs[0], .34)))); glowp.cycles.emission_sampling = 'NONE'; bw = min(w, 3.4); bx0, bx1 = (x0 + x1 - bw) / 2 + .12, (x0 + x1 + bw) / 2 - .12; b.quad([(bx1, D + .06, 1.2), (bx0, D + .06, 1.2), (bx0, D + .06, min(2.5, z1 - .1)), (bx1, D + .06, min(2.5, z1 - .1))], glowp)
+        for k in range(3):
+            z = 1.26 + k * .42; b.box(bx0, bx1, D + .06, D + .3, z - .03, z, dk); x = bx0 + .08
+            while x < bx1 - .06 and z + .35 < z1: bottle(b, x, D + .2, z); x += R.uniform(.085, .12) if R.random() < .9 else .3
+        [b.box(q - .05, q + .05, D + .04, D + .34, 0, min(2.6, z1), dk) for q in (bx0 - .05, bx1 + .05)]; b.box(x0 + .1, x1 - .1, D + 1.0, D + 1.5, .04, 1.06, dk); b.box(x0 + .05, x1 - .05, D + .95, D + 1.58, 1.06, 1.12, scanmat('wood_table_001', (.42, .20, .08), coat=.5), .015); n = max(1, int(w / 1.5))
+        for i in range(max(1, int(w / .7))): x = x0 + w * (i + .5) / max(1, int(w / .7)); loft(b, [(x, D + 1.95, .78, .16, .16), (x, D + 1.95, .72, .17, .17)], plain((.16, .05, .03), .4), 14); [limb(b, [(x, D + 1.95, .74, .015), (x + gx * .16, D + 1.95 + gy * .16, .04, .013)], ir, 5) for gx in (-1, 1) for gy in (-1, 1)]
+        for i in range(n):
+            x = x0 + w * (i + .5) / n; b.box(x - .36, x + .36, -1.2, -.55, .73, .77, wd, .012); limb(b, [(x, -.88, .73, .035), (x, -.88, .06, .035)], ir, 8); loft(b, [(x, -.88, .08, .06, .06), (x, -.88, .04, .22, .22)], ir, 14); loft(b, [(x + .1, -.85, .86, .035, .035), (x + .1, -.85, .77, .03, .03)], plain((.6, .2, .05), .2), 10); bulbs(col, [M @ Vector((x + .1, -.85, .875))], [(1, .6, .25)], .018)
+            for g in (-1, 1):                                          # ladder-back chairs
+                q = x + g * .52; b.box(q - .2, q + .2, -1.07, -.67, .43, .465, dk, .01); [b.box(q + e * .18 - .017, q + e * .18 + .017, -.87 + v * .18 - .017, -.87 + v * .18 + .017, .04, .95 if e == g else .43, dk, .004) for e in (-1, 1) for v in (-1, 1)]; [b.box(q + g * .17, q + g * .19, -1.05, -.69, zz, zz + .06, dk, .004) for zz in (.58, .72, .87)]
+            loft(b, [(x, -.88, z1 - .62, .02, .02), (x, -.88, z1 - .68, .07, .07), (x, -.88, z1 - .8, .16, .16)], ir, 16, (1, 0)); limb(b, [(x, -.88, z1, .006), (x, -.88, z1 - .62, .006)], ir, 5); bulbs(col, [M @ Vector((x, -.88, z1 - .78))], [(1, .66, .32)], .045)
+    elif kind == 'candy':
+        for k in range(5):
+            z = .45 + k * .42; b.box(x0 + .05, x1 - .05, D + .04, D + .36, z - .03, z, dk)
+            for i in range(int((w - .2) / .19)):
+                if R.random() < .08: continue
+                x = x0 + .18 + i * .19; h = R.choice((.2, .24, .27)); loft(b, [(x, D + .2, z + h, .066, .066), (x, D + .2, z + h - .03, .076, .076), (x, D + .2, z, .076, .076)], candy(R.randrange(6)), 12); loft(b, [(x, D + .2, z + h + .035, .05, .05), (x, D + .2, z + h, .058, .058)], plain((.45, .42, .38), .3, .8), 12)
+        n = max(1, int(w / .62))
+        for i in range(n):
+            x = x0 + w * (i + .5) / n + R.uniform(-.04, .04); z = z0 - .05; h = R.uniform(.34, .46); loft(b, [(x, -.5, z + h, .185, .185), (x, -.5, z + h * .66, .21, .21), (x, -.5, z + h * .33, .21, .21), (x, -.5, z, .18, .18)], dk, 18); [limb(b, [(x + math.cos(t * PI / 9) * r, -.5 + math.sin(t * PI / 9) * r, z + h * q, .009) for t in range(19)], ir, 6) for r, q in ((.196, .84), (.195, .16))]; c = candy(R.randrange(6)); loft(b, [(x, -.5, z + h + .085, .03, .03), (x, -.5, z + h + .07, .10, .10), (x, -.5, z + h + .035, .155, .155), (x, -.5, z + h - .01, .178, .178)], c, 18)
+    else:
+        def pile(x, y, z, n=None):
+            c = R.choice(KNIT)
+            for i in range(n or R.randint(3, 6)): d = R.uniform(-.012, .012); q = tuple(min(1, v * R.uniform(.8, 1.25)) for v in c) if i % 3 == 0 else c; c = q; b.box(x - .15 + d, x + .15 + d, y - .13, y + .13, z + i * .042, z + i * .042 + .038, cloth(q), .014)
+        tall = z1 > 2.75
+        for z in (1.86, 2.24) if tall else (1.86,):
+            if z + .3 > z1: continue
+            b.box(x0 + .08, x1 - .08, D + .04, D + .42, z - .035, z, wd); x = x0 + .28
+            while x < x1 - .25: hat(b, x, D + .23, z + .01, R.choice([(.30, .19, .10), (.06, .045, .035), (.55, .45, .32)])) if kind == 'west' else pile(x, D + .23, z, R.randint(3, 5)); x += .46 if kind == 'west' else .38
+        rail(b, x0 + .1, x1 - .1, D + .4, 1.62)
+        x = x0 + .3
+        while x < x1 - .28 and w > .9: pile(x, D + .25, .5, R.randint(3, 6)); x += .37
+        b.box(x0 + .08, x1 - .08, D + .04, D + .42, .465, .5, wd); hd = z1 - z0 - .1; k = min(1., hd / (1.76 if kind == 'west' else 1.56)); n = max(1, round(w / 1.05)); z = z0 - .05
+        for i in range(n):
+            x = x0 + w * (i + .5) / n + R.uniform(-.06, .06); dummy(b, x, -.55, z, k * R.uniform(.96, 1.), kind == 'west')
+            if kind == 'ski' and i % 2 == 0:
+                c = R.choice([(.42, .05, .05), (.05, .12, .26), (.55, .5, .42)]); q = x + w / n * .4; [(b.box(q + e - .045, q + e + .045, -.80, -.785, z, z + 1.5, plain(c, .2, coat=.6), .004), limb(b, [(q + e, -.792, z + 1.5, .042), (q + e, -.76, z + 1.6, .034), (q + e, -.70, z + 1.66, .012)], plain(c, .2, coat=.6), 8), b.box(q + e - .03, q + e + .03, -.785, -.74, z + .62, z + .84, plain((.04, .04, .04), .4), .01)) for e in (-.06, .06)]
+            for g in (-1, 1):
+                q = x + g * w / n * .46
+                if x0 + .2 < q < x1 - .2 and (g > 0 or i == 0): pile(q, -.42, z) if R.random() < (.35 if kind == 'west' else .8) else [boot(b, q + e, -.45, z, cc) for cc in [R.choice([(.25, .1, .04), (.06, .035, .025), (.34, .18, .08)])] for e in (-.065, .065)]
+    light(col, M @ Vector(((x0 + x1) / 2, -1.6, z1 - .1)), (60 if kind == 'bar' else 95) * w, w * .7, (1, .64, .34), sy=1.6); kind == 'bar' or bulbs(col, [M @ Vector((x0 + .1 + i * .16, -.16, z1 - .12 - .05 * math.sin(i * .9))) for i in range(int((w - .1) / .16))], GOLD, .011)
 class W(F):
     """A facade facing any way: L and R are its lower corners (world x, s) as the viewer sees them."""
     def __init__(s, col, L, R_, z, name): L, R_ = Vector(L), Vector(R_); d = R_ - L; s.w = d.length; s.col = col; s.side = 0; s.seed = int(abs(L.x * 13 + L.y * 7)); m = (L + R_) / 2; s.M = Matrix.Translation((m.x, m.y, z)) @ Matrix.Rotation(math.atan2(-d.y, -d.x), 4, 'Z'); s.b = Build(col, name); s.b.M = s.M
@@ -45,13 +169,16 @@ def course(f, u0, u1, z0, z1, out=.07, L=.62, m='l8rock', y=0, snow=0):
     while u < u1 - 1e-4: v = u + L * RD.uniform(.75, 1.3); v = u1 if u1 - v < L * .5 else v; rock(f, u + .004, v - .004, z0, z1, out, m, y); u = v
     if snow: snow_slab(f.col, f.T((u0 + u1) / 2, y + out * .3, z1), u1 - u0, out * 1.5, snow, .07, f.seed + u0, .01)
 def voussoirs(f, a, b, zs, rise, wd=.34, out=.07, n=9, m='l8rock', y=0):
-    p = f.arc(a, b, zs, rise, n * 3); sd = RD.random() * 40
+    q_ = 6; p = f.arc(a, b, zs, rise, n * q_); sd = RD.random() * 40; f.ring((.20, .165, .12), a, b, zs, rise, wd - .02, -.004, n * 2, y, 0)
     for k in range(n):
-        q = p[k * 3:k * 3 + 4]; V = []
-        for j in range(4):
-            r = wd * j / 3
-            for i, (u, z, t) in enumerate(q): e = i in (0, 3) or j in (0, 3); V.append((f.X(u + r * math.sin(t)), y + (.015 if e else out * (.75 + .9 * NZ.noise(Vector((u * 6, z * 6 + j, sd)))) ), z + r * math.cos(t)))
-        V += [(f.X(u), y - .1, z) for u, z, t in q]; f.b.mesh(V, [(j * 4 + i, j * 4 + 4 + i, j * 4 + 5 + i, j * 4 + 1 + i) for j in range(3) for i in range(3)] + [(16 + i, i, i + 1, 17 + i) for i in range(3)], Mt(m))
+        q = p[k * q_:k * q_ + q_ + 1]; V = []; mid = q[q_ // 2]; o_ = out * RD.uniform(.75, 1.2); wo = wd * RD.uniform(.95, 1.04); N_ = q_ + 1
+        for j in range(N_):
+            r = wo * j / q_
+            for i, (u, z, t) in enumerate(q):
+                e = i in (0, q_) or j in (0, q_); uu, zz = u + r * math.sin(t), z + r * math.cos(t)
+                if i in (0, q_): sg = .006 if i == 0 else -.006; uu, zz = uu + sg * math.cos(t), zz - sg * math.sin(t)      # open joint
+                V.append((f.X(uu), y + (.014 if e else o_ * (.65 + .8 * NZ.noise(Vector((u * 5, z * 5 + r * 5, sd))) + .4 * NZ.noise(Vector((uu * 16, zz * 16, sd))))), zz))
+        m0 = len(V); V += [(x, y - .1, z) for x, _, z in V[:]]; f.b.mesh(V, [(j * N_ + i, (j + 1) * N_ + i, (j + 1) * N_ + i + 1, j * N_ + i + 1) for j in range(q_) for i in range(q_)] + [(m0 + i, i, i + 1, m0 + i + 1) for i in range(q_)] + [(m0 + q_ * N_ + i + 1, q_ * N_ + i + 1, q_ * N_ + i, m0 + q_ * N_ + i) for i in range(q_)] + [(m0 + (j + 1) * N_, (j + 1) * N_, j * N_, m0 + j * N_) for j in range(q_)] + [(m0 + j * N_ + q_, j * N_ + q_, (j + 1) * N_ + q_, m0 + (j + 1) * N_ + q_) for j in range(q_)], Mt(m))
 def cop(f, pts, h=.13, out=.09, y=0, t=.34, L=.55):
     """Rock-faced coping stones along a parapet outline, with snow."""
     for (a, za), (c, zc) in zip(pts, pts[1:]):
@@ -80,13 +207,20 @@ def display(f, u0, u1, z0, z1, dep=.75, kind='drug', y=-.14):
     """Shallow stocked window for places where a full room would run into the one round the corner."""
     wd = scanmat('wood_table_001'); f.box(u0, u1, y - dep - .04, y - dep, z0 - .1, z1 + .02, scanmat('weathered_plank_siding', (.62, .5, .36)), 0); f.box(u0 - .03, u0, y - dep, y, z0, z1, wd, 0); f.box(u1, u1 + .03, y - dep, y, z0, z1, wd, 0); f.box(u0, u1, y - dep, y, z1, z1 + .03, wd, 0); f.box(u0, u1, y - dep, y - .02, z0 - .06, z0, wd, 0); goods(f, u0, u1, z0, z1, y - dep, kind); light(f.col, f.P((u0 + u1) / 2, y - dep * .45, z1 - .08), 26 * (u1 - u0), (u1 - u0) * .7, (1, .66, .36), sy=.3)
 def goods(f, u0, u1, z0, z1, yb, kind):
-    C = [(.6, .05, .05), (.08, .3, .15), (.85, .8, .7), (.1, .22, .45), (.75, .5, .12), (.35, .12, .3), (.55, .75, .72)]; wd = scanmat('wood_table_001')
+    C = [(.62, .58, .50), (.70, .68, .62), (.30, .38, .42), (.24, .05, .05), (.12, .19, .15), (.45, .33, .16), (.08, .11, .19), (.52, .42, .34), (.66, .62, .52)]; wd = scanmat('wood_table_001'); lab = [plain(c, .6) for c in ((.74, .70, .60), (.20, .04, .04), (.10, .14, .22))]; X = f.X
     for k in range(int((z1 - z0 - .3) / .38) + 1):
         z = z0 + .02 + k * .38; f.box(u0 + .03, u1 - .03, yb, yb + .22, z - .025, z, wd, .003); u = u0 + .1
-        while u < u1 - .12:
-            s, h = RD.uniform(.06, .13), RD.uniform(.1, .28); f.box(u, u + s, yb + .05, yb + .17, z, z + h, plain(RD.choice(C), .3, coat=.4), .012); u += s + RD.uniform(.01, .06)
-    for i in range(int((u1 - u0) / .3)):                 # plush toys heaped in front
-        u = u0 + .2 + i * .3 + RD.uniform(-.05, .05); m = scanmat('curly_teddy_natural', RD.choice([(.35, .2, .1), (.6, .5, .35), (.55, .08, .06), (.1, .3, .16), (.12, .25, .5)]), keep=.1); r = RD.uniform(.085, .12); yy = yb + .42
+        while u < u1 - .15:                              # runs of the same packet, tin or bottle, as on a real shelf
+            c = plain(RD.choice(C), .4, coat=.2); lb = RD.choice(lab); t = RD.random(); s_, h = RD.uniform(.05, .085), RD.uniform(.13, .27)
+            for _ in range(RD.randint(2, 5)):
+                if u + s_ > u1 - .06: break
+                x = X(u + s_ / 2); y = yb + .12
+                if t < .5: f.box(u, u + s_, y - .05, y + .05, z, z + h, c, .003); f.box(u + .004, u + s_ - .004, y + .05, y + .0515, z + h * .3, z + h * .72, lb, 0)
+                else: rr = s_ * .46; loft(f.b, [(x, y, z + h, rr * .45, rr * .45), (x, y, z + h * .86, rr * .47, rr * .47), (x, y, z + h * .78, rr, rr), (x, y, z, rr, rr)] if t < .85 else [(x, y, z + h * .7, rr, rr), (x, y, z, rr, rr)], c, 10); f.box(u + s_ * .14, u + s_ * .86, y + rr * .8, y + rr * 1.02, z + h * .18, z + h * .55, lb, 0)
+                u += s_ + .006
+            u += RD.choice((.012, .02, .06))
+    for i in range(int((u1 - u0) / .45)):                 # plush toys heaped in front
+        u = u0 + .28 + i * .45 + RD.uniform(-.05, .05); m = scanmat('curly_teddy_natural', RD.choice([(.30, .17, .08), (.55, .45, .32), (.20, .12, .07), (.60, .55, .47)]), keep=.1); r = RD.uniform(.085, .12); yy = yb + .42
         for du, dz, k in ((0, r * .9, 1), (0, r * 2.2, .72), (-r * .55, r * 2.8, .3), (r * .55, r * 2.8, .3), (-r * .8, r * .4, .45), (r * .8, r * .4, .45), (-r * .85, r * 1.3, .38), (r * .85, r * 1.3, .38)): ball(f, u + du, yy, z0 + dz, r * k, m)
 def ball(f, u, y, z, r, m, n=8, q=5): V = [(f.X(u) + r * math.sin(PI * j / q) * math.cos(2 * PI * i / n), y + r * math.sin(PI * j / q) * math.sin(2 * PI * i / n), z + r * math.cos(PI * j / q)) for j in range(q + 1) for i in range(n)]; f.b.mesh(V, [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(q) for i in range(n)], m, .0001)
 def door(f, u, w, h, y=-.2, color=BRN, leaves=1, transom=.0, glow_=.9, kick=.35, wreath=True):
@@ -263,11 +397,11 @@ def b828(col, z):
     f.awn(0, w, 3.56, .72, 1.2, 'l8shingle', .27, snow=0); snow_slab(col, f.T(w / 2, .36, 3.36) @ Matrix.Rotation(math.atan2(.72, 1.2), 4, 'X'), w - .04, .78, .10, .07, 5, .02); icicles(col, f.P(0, 1.22, 2.57), f.P(w, 1.22, 2.57), 3, .3); f.box(0, w, 0, 1.18, 2.53, 2.56, (.62, .58, .5), 0); f.box(0, w, 1.17, 1.22, 2.55, 2.86, (.20, .15, .12)); f.outline([(0.05, 2.6), (w - .05, 2.6)], WW, .2, .02, y=1.26)
     # shop level
     st = 'ledge'; bur = (.24, .04, .045); sage = (.42, .47, .40); wall = scanmat('dark_wooden_planks', (.3, .2, .13)); f.box(0, w, -.3, 0, 2.5, 2.75, (.14, .1, .08), 0); f.box(0, .22, -.3, 0, 0, 2.5, bur); f.box(0, 2.0, -.35, .04, 0, .92, st, .02); f.box(.22, 2.0, -.06, .02, .92, 1.0, (.05, .05, .05)); [f.box(u, u + .07, -.06, .02, .92, 2.5, (.05, .05, .05)) for u in (.2, 1.93)]; f.b.quad([(f.X(.22), -.02, .95), (f.X(1.98), -.02, .95), (f.X(1.98), -.02, 2.5), (f.X(.22), -.02, 2.5)], glass())
-    f.b.quad([(f.X(2.0), -.02, .9), (f.X(2.0), -2.0, .9), (f.X(2.0), -2.0, 2.5), (f.X(2.0), -.02, 2.5)], glass()); f.box(1.94, 2.0, -2.0, -.3, 0, .9, st, 0); interior(f, f.X(1.9), f.X(.24), .95, 2.5, 'west')
+    f.b.quad([(f.X(2.0), -.02, .9), (f.X(2.0), -2.0, .9), (f.X(2.0), -2.0, 2.5), (f.X(2.0), -.02, 2.5)], glass()); f.box(1.94, 2.0, -2.0, -.3, 0, .9, st, 0); stock(f, f.X(1.9), f.X(.24), .95, 2.5, 'west')
     fl = scanmat('stone_brick_wall_001', (.3, .28, .26)); f.box(2.0, 7.9, -2.0, 0, -.1, .015, fl, 0); X = f.X; f.b.quad([(X(2.0), -2.0, .1), (X(5.85), -2.0, .1), (X(5.85), -2.0, 2.5), (X(2.0), -2.0, 2.5)], glass()); [f.box(u - .035, u + .035, -2.04, -1.96, 0, 2.5, (.42, .43, .44)) for u in (2.03, 3.3, 4.35, 5.82)]; f.box(3.3, 4.35, -2.04, -1.96, 2.12, 2.2, (.42, .43, .44)); f.box(2.0, 5.85, -2.04, -1.96, 0, .1, (.42, .43, .44)); street.wreath(col, f.M @ TRS(X(3.82), -1.9, 1.6, PI), .24)
-    f.box(2.0, 5.85, -5.2, -5.1, 0, 2.6, wall, 0); f.box(2.0, 2.04, -5.1, -3.5, 0, 2.6, wall, 0); f.box(5.81, 5.85, -5.1, -2.0, 0, 2.6, wall, 0); f.box(2.0, 5.85, -5.1, -2.0, -.02, .0, wall, 0); f.box(0, w, -5.1, 0, 2.55, 2.6, (.5, .45, .38), 0); K = [(.35, .03, .03), (.03, .08, .2), (.05, .18, .1), (.6, .42, .16), (.65, .6, .52), (.12, .28, .4), (.3, .1, .25)]
-    for yy, uu in ((-5.05, (2.2, 5.6)), (-3.4, (2.3, 3.2)), (-3.1, (4.5, 5.6))):
-        for lv in ((.35, 1.4) if yy < -5 else (.35,)): f.box(uu[0], uu[1], yy + .22, yy + .25, lv + .98, lv + 1.01, plain((.5, .5, .5), .3, 1), 0); [f.box(uu[0] + .05 + i * .1, uu[0] + .12 + i * .1, yy + .02, yy + .46, lv + RD.uniform(0, .15), lv + .95, scanmat('knitted_fleece', K[(i // 2 + int(-yy)) % 7], keep=.1), .02) for i in range(int((uu[1] - uu[0] - .1) / .1))]
+    f.box(2.0, 5.85, -5.2, -5.1, 0, 2.6, wall, 0); f.box(2.0, 2.04, -5.1, -3.5, 0, 2.6, wall, 0); f.box(5.81, 5.85, -5.1, -2.0, 0, 2.6, wall, 0); f.box(2.0, 5.85, -5.1, -2.0, -.02, .0, wall, 0); f.box(0, w, -5.1, 0, 2.55, 2.6, (.5, .45, .38), 0)
+    for yy, uu, hh in ((-4.8, (2.2, 5.6), 2.2), (-4.75, (2.2, 5.6), 1.25), (-3.15, (2.3, 3.2), 1.45), (-3.0, (4.5, 5.6), 1.45)): rail(f.b, f.X(uu[1]), f.X(uu[0]), yy, hh); [limb(f.b, [(f.X(q), yy, hh, .016), (f.X(q), yy, .0, .016)], plain((.05, .05, .05), .4, .8), 8) for q in uu]
+    for i in range(2): dummy(f.b, f.X(3.0 + 2.05 * i), -2.5, 0., 1.08)
     light(col, f.P(3.9, -3.6, 2.45), 190, 2.2, (1, .66, .36), sy=1.6); light(col, f.P(3.9, -1.0, 2.42), 30, .8, (1, .68, .4))
     f.box(5.85, 6.68, -.6, .02, 0, 2.5, sage); f.box(5.82, 6.7, -.62, .06, 0, .92, st, .02); f.box(5.8, 5.86, -2.0, -.6, 0, 2.5, bur, 0); f.board(6.26, 1.75, .5, .95, (.12, .05, .035), 'arch', y=.06, edge=(.4, .3, .18)); f.text(6.26, 1.6, 'STUDIO', .11, 'serif', (.85, .78, .6), y=.064, ext=.003, em=.2); f.text(6.26, 1.45, 'UPSTAIRS', .08, 'serif', (.85, .78, .6), y=.064, ext=.003, em=.2)
     f.box(6.62, 6.68, -1.7, -.6, 0, 2.5, sage, 0); f.box(7.86, w, -1.7, .02, 0, 2.5, 'l8amber', 0); f.box(6.6, 7.9, -1.95, -1.9, 0, 2.5, sage, 0); g = f; door(f, 7.25, .85, 2.1, y=-1.72, color=(.32, .15, .06), kick=.9, wreath=False); light(col, f.P(7.25, -.8, 2.42), 14, .2, (1, .68, .4)); f.done()
@@ -302,12 +436,13 @@ def b818(col, z):
         if q > 4.55: course(f, p, w - p, q + .003, q + k - .003, .13, .95, st)
         q += .305
     f.cope('l8rock', [(0, h), (w, h)], .09, .05); red = (.40, .07, .035); f.box(p, w - p, -.3, .03, 4.28, 4.6, red); wd = 'l8fir'; L = [(.8, 1.84), (2.06, 3.08), (3.5, 4.45), (4.7, 5.66), (6.3, 6.96)]; X = f.X
-    f.box(p, w - p, -.12, .05, 4.12, 4.28, wd); f.box(p, w - p, -.12, .06, 2.84, 3.04, wd); f.box(p, w - p, -.12, .035, 2.56, 2.84, wd); e = p
-    for a, c in L + [(w - p, w)]: f.box(e, a, -.12, .03, 0, 4.12, wd); e = c
+    f.box(p, w - p, -.12, .05, 4.12, 4.28, 'l8firh'); f.box(p, w - p, -.12, .06, 2.84, 3.04, 'l8firh'); f.box(p, w - p, -.12, .036, 2.56, 2.84, 'l8firh'); e = p
+    for a, c in L + [(w - p, w)]: [f.box(q0 + .002, q1 - .002, -.115, .03, z0, z1, wd) for q0, q1 in ([(e, (e + a) / 2), ((e + a) / 2, a)] if a - e > .3 else [(e, a)]) for z0, z1 in ((0, 2.56), (3.04, 4.12))]; e = c
     for a, c in L: f.b.quad([(X(a), -.05, 3.04), (X(c), -.05, 3.04), (X(c), -.05, 4.12), (X(a), -.05, 4.12)], glass()); [f.box(q - .025, q + .025, -.08, -.01, 3.04, 4.12, wd) for q in (a + .025, c - .025)]
-    for a, c in L[:4]: f.b.quad([(X(a), -.05, .4), (X(c), -.05, .4), (X(c), -.05, 2.56), (X(a), -.05, 2.56)], glass()); f.box(a, c, -.09, .0, 0, .42, wd); [f.box(q - .05, q + .05, -.09, .0, .4, 2.56, wd) for q in (a + .05, c - .05)]; f.box(a, c, -.09, .0, 2.46, 2.56, wd); f.box(a + .1, c - .1, .02, .035, 1.0, 1.02, plain((.04, .04, .04), .4, .8), 0)
+    for a, c in L[:4]: f.b.quad([(X(a), -.05, .4), (X(c), -.05, .4), (X(c), -.05, 2.56), (X(a), -.05, 2.56)], glass()); f.box(a, c, -.09, .0, 0, .42, wd); [f.box(q - .05, q + .05, -.09, .0, .42, 2.46, wd) for q in (a + .05, c - .05)]; f.box(a, c, -.09, .0, 2.46, 2.56, wd); f.box(a + .1, c - .1, .02, .035, 1.0, 1.02, plain((.04, .04, .04), .4, .8), 0)
+    f.b.quad([(X(6.22), -.85, 2.8), (X(7.05), -.85, 2.8), (X(7.05), -.85, 4.2), (X(6.22), -.85, 4.2)], warm(.6)); f.box(6.2, 7.1, -.85, -.12, 2.75, 2.8, wd, 0)
     door(f, (L[4][0] + L[4][1]) / 2, .66 * .92, 2.4, y=-.35, color=(.34, .15, .05), glow_=1.1); [f.box(q, q + .04, -.4, -.05, 0, 2.56, wd) for q in (6.26, 6.96)]
-    interior(f, X(6.2), X(p + .05), .5, 4.2, 'bar'); f.box(p, w - p, -.3, -.1, 0, .05, (.2, .12, .07), 0); snow_slab(col, f.T(w / 2, .05, 4.6), w - 2 * p, .06, .04, .06, 3, .0); f.outline([(p, 4.2), (w - p, 4.2)], WW, .16, y=.09)
+    stock(f, X(6.2), X(p + .05), .5, 4.2, 'bar'); f.box(p, w - p, -.3, -.1, 0, .05, (.2, .12, .07), 0); snow_slab(col, f.T(w / 2, .05, 4.6), w - 2 * p, .06, .04, .06, 3, .0); f.outline([(p, 4.2), (w - p, 4.2)], WW, .16, y=.09)
     f.board(w / 2 + .08, 5.0, 3.15, .72, (.045, .05, .05), y=.17, edge=(.62, .43, .18), t=.12); f.text(w / 2 + .08, 5.02, 'Besame', .66, 'lob', (1, .74, .36), y=.175, em=.35); [f.goose(u, 6.12, 30) for u in (2.3, 4.0, 5.65)]; f.done()
 
 # ---- 810, 802 ----
@@ -326,7 +461,7 @@ def pier(f, a, c, zs, out=.05):
 def b810(col, z):
     """810 Lincoln, E.O. Furlong Building (1920): five sandstone arches with etched fanlights, copper-hooded oriels, corbelled red brick top. Steamboat Trading Company."""
     RD.seed(810); f = F(col, -1, 555.2, 570.3, 12.9, z, '810'); w, h = f.w, 10.25; f.shell(h, 43.5, 'l8rubble'); pr, zs, r = .5, 3.0, 1.12; pit = (w - 2 * pr - .36) / 5; cs = [pr + .18 + pit * (i + .5) for i in range(5)]; OR = [3.05, w / 2, w - 3.05]; ow = 2.75
-    arcade(f, cs, r, zs, 'l8buff', 8.12, .33, [(u - ow / 2 + .1, u + ow / 2 - .1, 5.95, 7.9) for u in OR]); f.wall('l8red', 0, w, 8.12, h); [f.box(a, c, -.1, .035, 0, h, 'l8red', 0) for a, c in ((0, pr), (w - pr, w))]
+    arcade(f, cs, r, zs, 'l8buff', 8.12, .33, [(u - ow / 2 + .1, u + ow / 2 - .1, 5.95, 7.9) for u in OR]); f.wall('l8red', 0, w, 8.12, h); [f.box(a, c, -.32, .035, 0, h - .004, 'l8red', 0) for a, c in ((-.006, pr), (w - pr, w + .006))]
     ed = [pr] + [q for c in cs for q in (c - r, c + r)] + [w - pr]; [pier(f, a + .005, c - .005, zs) for a, c in zip(ed[::2], ed[1::2])]; seg = [(pr, OR[0] - ow / 2)] + [(OR[i] + ow / 2, OR[i + 1] - ow / 2) for i in (0, 1)] + [(OR[2] + ow / 2, w - pr)]
     course(f, pr, w - pr, 5.68, 5.83, .06, 1.0); [course(f, a, c, 7.84, 8.1, .07, 1.0) for a, c in seg]; f.box(w / 2 - .85, w / 2 + .85, -.05, .025, 4.98, 5.38, 'concrete'); f.text(w / 2, 5.18, 'E. O. FURLONG', .22, 'serif', (.16, .14, .12), y=.026, ext=.003)
     frieze(f, pr + .06, w - pr - .06, 8.86, True); f.dent('l8red', .05, w - .05, 9.92, 10.05, out=.07, step=.2); f.box(0, w, -.1, .09, 10.06, 10.14, 'l8red', .004); f.cope('concrete', [(0, h - .08), (w, h - .08)], .14, .13)
@@ -351,7 +486,7 @@ def b810(col, z):
         a, b, fr = c - r + .02, c + r - .02, red if i < 3 else blue; fan(f, a, b, zs, r * .97, 'scroll' if i != 2 else 'sun', fr)
         if i == 2: f.store(a, b, zs - .04, [-1], (.16, .06, .035), 'l8rock', 'gifts', tz=.5, rec=1.5, door=(.36, .17, .07)); continue
         f.store(a, b, zs - .04, [1], fr, 'l8rock', ['clothes', 'clothes', 0, 'ski', 'clothes'][i], bz=.5, tz=0, mull=9); course(f, a, b, .42, .55, .06, 1.2, y=.0); course(f, a, b, 0, .42, .03, 1.1, y=-.03)
-        if i > 2: f.box(a + .06, b - .06, -.07, -.045, 2.62, 2.9, blue); f.text(c, 2.76, 'STEAMBOAT TRADING COMPANY', .148, 'west' if 0 else 'fat', (.95, .92, .84), y=-.042, ext=.003, em=.35)
+        if i > 2: f.box(a + .06, b - .06, -.07, -.045, 2.62, 2.9, blue); o = f.text(c, 2.76, 'STEAMBOAT TRADING COMPANY', .155, 'fat', (.95, .92, .84), y=-.042, ext=.003, em=.35); o.matrix_world = o.matrix_world @ Matrix.Diagonal((1, 1.4, 1, 1))
         else: f.text(c, 2.7, ('Mountain Attire', 'Gifts & Home')[i], .2, 'script', (.95, .86, .66), y=-.06, ext=.003, em=.35)
     pawn(f, (cs[3] + cs[4]) / 2, 3.72, .6, .42, 'Trading Co.', '', blue, (.95, .92, .84), (.6, .6, .55), y=(.35, 1.0), size=.12); pawn(f, (cs[0] + cs[1]) / 2, 3.45, .7, .3, 'Upstairs Shops', '', (.22, .05, .04), (.9, .8, .6), (.5, .35, .2), y=(.3, 1.0), size=.09)
     f.outline([(.02, h + .02), (w - .02, h + .02)], WW, .24, y=.17); [street.wreath(col, f.M @ TRS(X((cs[i] + cs[i + 1]) / 2), .12, 2.35, PI), .2) for i in (1, 2)]; f.done()
@@ -359,7 +494,7 @@ def b802(col, z):
     """802 Lincoln, bank and mercantile block (1919): six stone arches with sunburst fanlights, blond brick panels framed in painted red. Wild Horse Gallery."""
     RD.seed(802); f = F(col, -1, 570.3, 586.0, 12.6, z, '802'); w, h, dep, two = f.w, 10.4, 43.6, 27.0; m = 'l8paintred'; pl, pr = .32, .55; r, zs = 1.02, 3.2; pit = (w - pl - pr - .3) / 6; cs = [pl + .15 + pit * (i + .5) for i in range(6)]
     f.box(0, .25, -two, -.29, 0, h, 'l8rubble', 0); f.box(0, w - .3, -two - .3, -two, 0, h, 'l8rubble', 0); f.box(.25, w - .3, -two, -.28, h - .6, h - .5, (.1, .1, .1), 0); snow_slab(col, f.T(w / 2, -two / 2 - .15, h - .5), w - .5, two - .4, .42, .3, 8, 0); f.box(0, .25, -dep, -two - .3, 0, 4.1, m, 0); f.box(0, w, -dep - .25, -dep, 0, 4.1, m, 0); f.box(.25, w - .3, -dep, -two - .3, 3.7, 3.8, (.1, .1, .1), 0); snow_slab(col, f.T(w / 2, -(two + dep) / 2 - .15, 3.8), w - .5, dep - two - .5, .3, .3, 9, 0)
-    WN = [2.82, 7.75, 12.7]; ww = 3.1; arcade(f, cs, r, zs, 'l8buff', 8.1, .33, [(u - ww / 2, u + ww / 2, 6.02, 7.86) for u in WN]); f.wall(m, 0, w - .05, 8.1, h); [f.box(a, c, -.1, .035, 0, h, m, 0) for a, c in ((0, pl), (w - pr, w + .035))]
+    WN = [2.82, 7.75, 12.7]; ww = 3.1; arcade(f, cs, r, zs, 'l8buff', 8.1, .33, [(u - ww / 2, u + ww / 2, 6.02, 7.86) for u in WN]); f.wall(m, 0, w - .05, 8.1, h); [f.box(a, c, y_, .035, 0, h - .004, m, 0) for a, c, y_ in ((-.006, pl, -.32), (w - pr, w + .035, -.1))]
     ed = [pl] + [q for c in cs for q in (c - r, c + r)] + [w - pr]; [pier(f, a + .005, c - .005, zs) for a, c in zip(ed[::2], ed[1::2])]; course(f, pl, w - pr, 5.86, 6.0, .06, 1.1, snow=.04); course(f, pl, w - pr, 7.87, 8.12, .06, 1.1); [sash(f, u, 6.02, ww, 1.84, BRONZE, 3, .58, kind=k, fw=.1, snow=False) for u, k in zip(WN, ('blind', 'room', 'blind'))]
     def top(g, u0, u1, w_): frieze(g, u0, u1, 8.6); g.dent('l8buff', .02, w_ - .02, 10.08, 10.22, out=.05, step=.2); g.box(0, w_, -.1, .07, 10.22, 10.27, m, .004); g.cope((.05, .05, .055), [(0, h - .12), (w_, h - .12)], .16, .11, y=.0)
     top(f, .3, w - .42, w); gold = (.80, .58, .26)

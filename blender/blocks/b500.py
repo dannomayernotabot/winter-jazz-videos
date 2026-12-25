@@ -4,7 +4,7 @@ import facade
 from mathutils import noise
 from street import XM
 import numpy as np
-NAVY, WHITE, CREAM = (.018, .03, .085), (.74, .74, .71), (.70, .64, .50); PCLAP, LCLAP = (.42, .52, .62), (.34, .45, .48); TEAL, MAROON = (.03, .12, .18), (.20, .02, .045); OLIVE, YEL = (.09, .11, .03), (.92, .80, .40); SBLUE, SRED = (.012, .10, .50), (.52, .012, .02)
+NAVY, WHITE, CREAM = (.018, .03, .085), (.74, .74, .71), (.70, .64, .50); PCLAP, LCLAP = (.42, .52, .62), (.34, .45, .48); TEAL, MAROON = (.03, .12, .18), (.20, .02, .045); OLIVE, YEL = (.09, .11, .03), (.92, .80, .40); SBLUE, SRED = (.012, .125, .56), (.52, .012, .02)
 TERRA = lambda: scanmat('white_stucco', (.80, .76, .67), scale=.8, bump=.35, dist=.004, keep=.12)
 BLOND = lambda: scanmat('yellow_brick', (.98, .82, .54), bump=.8, dist=.01, keep=.10)
 PALE = lambda: scanmat('yellow_brick', (1.05, .92, .66), scale=.9, bump=.8, dist=.01, keep=.08)
@@ -87,6 +87,21 @@ def batten(g, m, u0, u1, z0, z1, step=.32, y=0.): n = max(1, round((u1 - u0) / s
 def swag(col, a, b, sag=.35, step=.3, r=.028, c=GOLD): n = max(2, int((b - a).length / step)); bulbs(col, [a.lerp(b, i / n) - Vector((0, 0, sag * 4 * i / n * (1 - i / n))) for i in range(n + 1)], c, r)
 
 # ---- 644 Space Station ----
+def gas_letter(h, u, z, t, y):
+    """Tall slab letter that nearly fills its box."""
+    o = h.text(u, z, t, 1.80, 'fat', (.42, .004, .012), y=y, em=.25, ext=.006); o.scale.x = .53; return o
+def stateflag(col, s, d, z, H=8.8):
+    """Tall black pole with the Colorado flag hanging in light snow, at the edge of the forecourt."""
+    g = Fr(col, Matrix.Translation((d, s, z)) @ Matrix.Rotation(PI / 2, 4, 'Z'), 1., 'flagpole'); m = plain((.012, .013, .014), .4, .3); u = .5; rod(g, (u, 0, -.2), (u, 0, .5), .11, m, 12, .075); rod(g, (u, 0, .5), (u, 0, H), .075, m, 12, .045); rod(g, (u, 0, H), (u, 0, H + .1), .05, m, 10, .07); rod(g, (u, 0, H + .1), (u, 0, H + .3), .07, m, 10, .005)
+    W, L, nx, nz = 1.0, 1.75, 10, 14; C = dict(b=canvas((.012, .04, .20)), w=canvas((.72, .72, .70)), r=canvas((.45, .012, .02)), y=canvas((.75, .48, .05)))   # hoist along the pole, the fly sagging down in folds
+    def P(i, j): a, b = i / nx, j / nz; f = b * L; x = f * (.34 - .10 * a) + .05 * math.sin(b * 9 + a * 2) * b; return (g.X(u + .06 + x), .09 * math.sin(b * 11 + a * 1.3) * min(1, b * 3), H - .12 - a * W - f * .80)
+    V = [P(i, j) for i in range(nx + 1) for j in range(nz + 1)]; Q = {k: [] for k in C}
+    for i in range(nx):
+        for j in range(nz):
+            a, f = (i + .5) / nx * W, (j + .5) / nz * L; q = math.hypot(a - W / 2, f - .62); k = 'y' if q < .19 else 'r' if q < .36 and not (f > .62 and abs(a - W / 2) < .16) else 'w' if W / 3 < a < W * 2 / 3 else 'b'; n = nz + 1; Q[k].append((i * n + j, i * n + j + 1, i * n + n + j + 1, i * n + n + j))
+    for k, F_ in Q.items():
+        if F_: g.b.mesh(V, F_, C[k])
+    g.done()
 def spacesign(col, s, d, z):
     """The 1960s roadside sign: LIQUOR square, staggered GAS boxes, notched red name box and the starburst ball."""
     w = 1.94; M = Matrix.Translation((d, s, z)) @ Matrix.Rotation(PI, 4, 'Z'); fr = [Fr(col, M @ Matrix.Rotation(PI * q, 4, 'Z'), w, 'spacesign') for q in (0, 1)]; g = fr[0]; c = w / 2; blue, red, wh = plain(SBLUE, .35, coat=.4), lit(SRED, .25), lit((.92, .9, .84), .75); D = .31
@@ -97,28 +112,28 @@ def spacesign(col, s, d, z):
     V = [C + rb * Vector((math.sin(PI * i / 12) * math.cos(PI * j / 12), math.sin(PI * i / 12) * math.sin(PI * j / 12), math.cos(PI * i / 12))) for i in range(13) for j in range(24)]; g.b.mesh(V, [(i * 24 + j, i * 24 + 24 + j, i * 24 + 24 + (j + 1) % 24, i * 24 + (j + 1) % 24) for i in range(12) for j in range(24)], ball)
     dirs = [Vector(q).normalized() for q in ((0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0), (1, .0, .5), (1, 0, -.5), (-1, 0, .5), (-1, 0, -.5), (.62, .8, 0), (-.62, .8, 0), (.62, -.8, 0), (-.62, -.8, 0), (.3, .75, .8), (-.3, -.75, .8), (.3, -.75, -.8), (-.3, .75, -.8))]
     for q in dirs[:12]:
-        a, b = C + q * (rb - .03), C + q * .70; tu = lambda p: (c - p.x, p.y, p.z); rod(g, tu(a), tu(b), .062, red, 8, .036)
+        a, b = C + q * (rb - .03), C + q * .70; tu = lambda p: (c - p.x, p.y, p.z); rod(g, tu(a), tu(b), .085, red, 8, .036)
         if q.z > -.9: bulbs(col, [M @ (C + q * .73)], [(1, .74, .42)], .032)
     bulbs(col, [M @ (C + Vector((math.cos(i * 2.4) * math.sqrt(1 - t * t), math.sin(i * 2.4) * math.sqrt(1 - t * t), t)) * (rb + .015)) for i in range(18) for t in (1 - 2 * (i + .5) / 18,)], [(1, .74, .42)], .017)
     snow_slab(col, M @ TRS(0, 0, 6.6), 2.3, .6, .12, .05, 3); [snow_slab(col, M @ TRS(q, 0, 5.32), .6, .6, .1, .05, 3) for q in (-.65, .65)]; snow_slab(col, M @ TRS(0, 0, 7.36 + rb * .9), .3, .3, .07, .04, 5)
     for h in fr:
-        for a, b, z0, z1, t in ((0, .64, 4.05, 5.32, 'G'), (.65, 1.29, 4.42, 5.72, 'A'), (1.3, 1.94, 4.05, 5.32, 'S')): h.box(a + .035, b - .035, D - .01, D + .02, z0 + .04, z1 - .04, wh, .004); h.text((a + b) / 2, (z0 + z1) / 2, t, 1.42, 'fat', (.42, .004, .012), y=D + .024, em=.25, ext=.006).scale.x = .56
-        h.box(.70, 1.24, D - .01, D + .02, 3.78, 4.35, wh, .004); o = h.text(c, 4.065, 'LIQUOR', .17, 'fat', (.42, .004, .012), y=D + .024, em=.25, ext=.004); o.matrix_world = o.matrix_world @ Matrix.Rotation(-.62, 4, 'Z')
+        for a, b, z0, z1, t in ((0, .64, 4.05, 5.32, 'G'), (.65, 1.29, 4.42, 5.72, 'A'), (1.3, 1.94, 4.05, 5.32, 'S')): h.box(a + .035, b - .035, D - .01, D + .02, z0 + .04, z1 - .04, wh, .004); gas_letter(h, (a + b) / 2, (z0 + z1) / 2, t, D + .024)
+        h.box(.70, 1.24, D - .01, D + .02, 3.78, 4.35, wh, .004); h.text(c, 4.19, '7TH STREET', .115, 'sans', (.05, .035, .02), y=D + .024, ext=.002); h.text(c, 4.0, 'LIQUOR', .19, 'sans', (.30, .17, .03), y=D + .024, em=.1, ext=.003)
         brush(h, c, 6.2, 'Space Station', .262, D + .05, lit((.95, .93, .88), .7))
-        h.box(c - .5, c + .5, .17, .24, 1.35, 2.75, wh, .01); h.text(c, 2.60, 'UNLEADED', .17, 'sans', (.03, .03, .03), y=.25, ext=.004); h.text(c - .04, 2.27, '2.89', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 2.38, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004); h.text(c, 1.98, 'DIESEL', .15, 'sans', (.01, .2, .04), y=.25, ext=.004); h.text(c - .04, 1.65, '3.29', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 1.76, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004)
+        h.box(c - .5, c + .5, .17, .24, 1.35, 2.75, wh, .01); h.text(c, 2.60, 'UNLEADED', .20, 'sans', (.03, .03, .03), y=.25, ext=.004); h.text(c - .04, 2.27, '2.89', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 2.38, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004); h.text(c, 1.98, 'DIESEL', .19, 'sans', (.01, .2, .04), y=.25, ext=.004); h.text(c - .04, 1.65, '3.29', .46, 'sans', (.42, .004, .012), y=.25, em=.2, ext=.004); h.text(c + .36, 1.76, '9', .2, 'sans', (.42, .004, .012), y=.25, ext=.004)
         h.done()
     light(col, M @ Vector((0, .9, 4.8)), 14, .5, (1, .85, .7), 'POINT'); light(col, M @ Vector((0, -.9, 4.8)), 14, .5, (1, .85, .7), 'POINT')
 def b644(col, z):
     """644 Lincoln, Space Station: canopy, landmark sign, brick store with rust-red roof, and the little brown stand next door."""
     p = F(col, -1, 717, 755.6, 13.6, z, '644lot'); lot = lambda: mat('lot644', lambda N: [N.out(principled(N, Base_Color=N.mix(N.step(N.noise(.55, 6, .62, N.n('NewGeometry').outputs['Position']), .44, .60), (.84, .89, .97, 1), N.mix(.25, scan(N, 'asphalt_snow', 1, .8, .02)[0], (.35, .4, .5, 1))), Roughness=.55, Normal=scan(N, 'snow_02', 1, .9, .03)[2]))]); p.box(3.6, p.w, -31, 0, -.35, .03, lot(), 0); p.done(); blue, red, wh = plain(SBLUE, .35, coat=.4), lit(SRED, .2), plain((.8, .8, .78), .5)
-    spacesign(col, 723.4, -16.9, z); q = F(col, -1, 720.9, 726.4, 15.4, z, '644bed')
+    spacesign(col, 723.4, -16.9, z); stateflag(col, 730.4, -13.2, z); q = F(col, -1, 720.9, 726.4, 15.4, z, '644bed')
     for a, b, c, d in ((0, 5.5, -.25, 0), (0, 5.5, -3.0, -2.75), (0, .25, -2.75, -.25), (5.25, 5.5, -2.75, -.25)): q.box(a, b, c, d, 0, .55, 'orange', 0); q.box(a - .03, b + .03, c - .03, d + .03, .55, .62, 'stonetrim')
     q.box(.2, 5.3, -2.8, -.2, .2, .42, plain((.1, .07, .05), .9), 0); snow_slab(col, q.T(2.75, -1.5, .42), 5.2, 2.6, .38, .1, 9); q.done()
     # canopy
     w, dp = 15.7, 7.3; f = F(col, -1, 728.7, 728.7 + w, 18.2, z, '644can'); z0, z1 = 4.45, 5.72; f.box(.1, w - .1, -dp + .1, -.1, z0 + .1, z0 + .16, wh, 0); f.box(.1, w - .1, -dp + .1, -.1, z1 - .3, z1 - .2, wh, 0); snow_slab(col, f.T(w / 2, -dp / 2, z1 - .2), w - .2, dp - .2, .46, .16, 644, 0)
     sides = [f, flank(f, False, dp), flank(f, True, dp), Fr(col, f.M @ Matrix.Translation((0, -dp, 0)) @ Matrix.Rotation(PI, 4, 'Z'), w, '644back')]
     for g in sides:
-        n = 4; [g.box(0, g.w, -.16, 0, z0 + .24 + (z1 - z0 - .24) * i / n + .008, z0 + .24 + (z1 - z0 - .24) * (i + 1) / n - .008, blue, .012) for i in range(n)]; g.box(0, g.w, -.12, -.03, z0 + .2, z1 - .02, (.01, .04, .2), 0); g.box(-.03, g.w + .03, -.2, .035, z0, z0 + .22, red, .015); bulbs(col, [g.P(g.w * (i + .5) / int(g.w / .45), .05, z1 - .03) for i in range(int(g.w / .45))], GOLD, .022)
+        n = 4; c0 = .162 if g in sides[1:3] else 0; [g.box(c0, g.w - c0, -.16, 0, z0 + .24 + (z1 - z0 - .24) * i / n + .008, z0 + .24 + (z1 - z0 - .24) * (i + 1) / n - .008, blue, .012) for i in range(n)]; g.box(0, g.w, -.12, -.03, z0 + .2, z1 - .02, (.01, .04, .2), 0); g.box(-.03, g.w + .03, -.2, .035, z0, z0 + .22, red, .015); bulbs(col, [g.P(g.w * (i + .5) / int(g.w / .45), .05, z1 - .03) for i in range(int(g.w / .45))], GOLD, .022)
     for g, u in ((f, 3.1), (sides[1], dp / 2)): poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.75, .92)], -.02, .10, red, .02); poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.6, .78)], .06, .112, lit((.9, .88, .84), .9)); poly(g, [(u + a, 5.18 + b) for a, b in lozenge(2.53, .71)], .06, .122, lit(SRED, .3)); brush(g, u, 5.2, 'Space Station', .275, .135, lit((.95, .93, .88), .7))
     for u in (3.0, 12.6):
         f.box(u - .22, u + .22, -dp / 2 - .22, -dp / 2 + .22, 0, z0 + .1, blue, .03); f.box(u - .24, u + .24, -dp / 2 - .24, -dp / 2 + .24, 0, .75, red, .02)
@@ -134,11 +149,11 @@ def b644(col, z):
         if c: f.store(a, b, 2.4, [1], (.05, .04, .035), BR, 'candy', bz=.75, tz=0, mull=1.2)
     f.store(6.4, 10.0, 2.5, [.9, -1.8, .9], (.05, .04, .035), (.05, .04, .035), 'candy', bz=.3, tz=0, rec=.35, door=(.06, .05, .05)); f.store(20.0, 21.1, 2.3, [-1.1], (.05, .04, .035), (.05, .04, .035), rec=.3, tz=0, door=(.06, .05, .05))
     f.box(-.02, 5.05, 0, 1.45, 2.62, 2.7, (.3, .22, .15), 0); f.box(11.35, w, 0, 1.45, 2.62, 2.7, (.3, .22, .15), 0)
-    for a, b in ((-.1, 5.6), (10.8, w)): f.awn(a, b, 4.1, 1.15, 1.6, RUST(), .2, True, .2, y=-.05)
+    for a, b in ((-.1, 5.6), (10.8, w)): (f.awn(a, b, 4.1, 1.15, 1.6, RUST(), .2, True, 0, y=-.05), snow_slab(col, f.T((a + b) / 2, .38, 3.79) @ Matrix.Rotation(math.atan2(1.15, 1.6), 4, 'X'), b - a - .1, 1.05, .15, .09, a, .02), icicles(col, f.P(a, 1.55, 2.76), f.P(b, 1.55, 2.76), 3, .3))
     A, B, zg = G - 3.0, G + 3.0, 2.9; ap = 5.35  # entrance gable, 2.6 m deep
     f.prof('cream', [(A + .25, zg), (G, ap - .15), (B - .25, zg)], zg - .02, y=2.3, t=.12); br = plain((.16, .07, .03), .6)
     for a, b in (((A - .1, zg - .06), (G, ap)), ((G, ap), (B + .1, zg - .06))):
-        dx, dz = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dz); nx, nz = -dz / L * .14, dx / L * .14; V = [(f.X(u), y, zz) for y in (2.62, -.6) for u, zz in (a, b, (b[0] + nx, b[1] + nz), (a[0] + nx, a[1] + nz))]; f.b.mesh(V, [(0, 1, 2, 3), (7, 6, 5, 4), (3, 2, 6, 7), (1, 0, 4, 5), (0, 3, 7, 4), (2, 1, 5, 6)], RUST()); snow_slab(col, f.T((a[0] + b[0]) / 2 + nx, 1.0, (a[1] + b[1]) / 2 + nz) @ Matrix.Rotation(-math.atan2(dz, dx), 4, 'Y'), L - .1, 3.1, .22, .08, 6)
+        dx, dz = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dz); nx, nz = -dz / L * .14, dx / L * .14; V = [(f.X(u), y, zz) for y in (2.62, -.6) for u, zz in (a, b, (b[0] + nx, b[1] + nz), (a[0] + nx, a[1] + nz))]; f.b.mesh(V, [(0, 1, 2, 3), (7, 6, 5, 4), (3, 2, 6, 7), (1, 0, 4, 5), (0, 3, 7, 4), (2, 1, 5, 6)], RUST()); k = .76 if a[0] < G - .1 else .24; snow_slab(col, f.T(a[0] + dx * k + nx, 1.0, a[1] + dz * k + nz) @ Matrix.Rotation(-math.atan2(dz, dx), 4, 'Y'), L * .47, 3.1, .15, .08, 6)
         V = [(f.X(u), y, zz) for y in (2.40, 2.28) for u, zz in (a, b, (b[0], b[1] - .26), (a[0] + (.3 if a[0] < G else -0), a[1] - .0))]
     f.box(A + .1, B - .1, 2.28, 2.42, zg - .2, zg, br); f.box(G - .09, G + .09, 2.28, 2.38, zg, ap - .1, br); [stroke(f, [(G + q * .9, zg + .75), (G, zg + 1.75)], 2.36, .07, br) for q in (-1, 1)]; [stroke(f, [(G + q * 1.15, zg + 1.25), (G, zg + 1.25)], 2.36, .07, br) for q in (-1, 1)]; f.box(A + .1, B - .1, -.05, 2.3, zg - .1, zg - .05, (.4, .3, .2), 0)
     f.box(G - 1.35, G + 1.35, 2.38, 2.5, zg + .05, zg + .68, plain((.8, .78, .74), .5)); f.box(G - 1.3, G + 1.3, 2.4, 2.52, zg + .09, zg + .64, lit(SRED, .35)); brush(f, G, zg + .38, 'Space Station', .28, 2.54, lit((.95, .93, .88), .7)); [rod(f, (u, 2.15, 0), (u, 2.15, zg - .15), .15, scanmat('dark_wooden_planks', (.35, .2, .1)), 12) for u in (A + .5, B - .5)]; f.outline([(A - .1, zg - .02), (G, ap + .08), (B + .1, zg - .02)], y=2.66); light(col, f.P(G, 1.4, zg - .25), 60, .5, (1, .8, .55))
@@ -290,7 +305,7 @@ def b522(col, z):
     for q in (-1.75, 1.75): rod(f, (c + q, y + 1.0, 1.2), (c + q, y + 2.35, .62), .025, rl); [rod(f, (c + q, yy, a0), (c + q, yy, b0), .022, rl) for yy, a0, b0 in ((y + 1.0, .3, 1.2), (y + 2.35, -.4, .62))]
     f.wall(t, c - 1.72, c + 1.72, 3.7, 5.82, [(c - 1.3, c + 1.3, 3.7, 5.0, 1.3)], y=e + .06); street.garland(col, f.P(c - 1.95, y + .66, 8.5), f.P(c + 1.95, y + .66, 8.5), .0, 12, .12); light(col, f.P(c, y + .75, 5.3), 70, .4, (1, .62, .3)); lp = f.M.to_3x3().to_4x4()
     for u, k in ((1.2, 1), (6.2, 1), (10.4, 1), (14.4, 1.1), (21.6, 1.1), (26, 1), (30.8, 1), (35.6, 1)):  # wash lights hidden in the snow
-        l = light(col, f.P(u, 5.2, -.1), 300 * k, .15, (1, .66, .36), 'SPOT', lp @ Matrix.Rotation(math.radians(180 - 48), 4, 'X')); l.data.spot_size = 1.75; l.data.spot_blend = 1
+        l = light(col, f.P(u, 5.2, -.1), 290 * k, .15, (1, .76, .47), 'SPOT', lp @ Matrix.Rotation(math.radians(180 - 48), 4, 'X')); l.data.spot_size = 1.75; l.data.spot_blend = 1
     for g in (f, L, Rr): g.done()
 PATH = 886.05
 def lawn_h(s, d):
@@ -305,8 +320,8 @@ GL = dict(warm=(1, .58, .24), multi=(1, .50, .30), cool=(.30, .5, 1), ruby=(1, .
 def verts(o): n = len(o.data.vertices); v = np.empty(n * 3, 'f'); o.data.vertices.foreach_get('co', v); return v.reshape(-1, 3)
 def littree(col, x, y, z, k, s, style, star=False, gap=.80, step=.27):
     """Spruce branched to the ground (tall fir sunk past its bare trunk, young fir as the skirt), with strings of bulbs following its real outline."""
-    sink = dict(a=6.4, b=6.2, c=6.2)[k] * s; a = y * 1.7; t0 = lib('fir_tree_01')[f'fir_tree_01_{k}_LOD1']; t1 = lib('fir_sapling_medium')['fir_sapling_medium_a_LOD1']; k1 = (1.36 * s, 1.36 * s, .80 * s); wide = dict(a=1.22, b=1.1, c=1.0)[k]; put(col, t0, TRS(x, y, z - sink, a, (s * wide, s * wide, s))); put(col, t1, TRS(x, y, z + 2.3 * s, a + 2.7, (1.05 * s, 1.05 * s, .72 * s))); put(col, t1, TRS(x, y, z - .15, a + 1, k1)); v1 = verts(t1) * k1; c1, s1 = math.cos(1), math.sin(1); v1 = np.c_[v1[:, 0] * c1 - v1[:, 1] * s1, v1[:, 0] * s1 + v1[:, 1] * c1, v1[:, 2]]
-    v = np.r_[verts(t0) * (s * wide, s * wide, s) - (0, 0, sink), v1]; v = v[v[:, 2] > .1]; s = 1.; top = v[:, 2].max(); nz = 40; zi = np.clip((v[:, 2] / top * nz).astype(int), 0, nz - 1); C = np.array([[(np.percentile(v[zi == i][:, q], 4) + np.percentile(v[zi == i][:, q], 96)) / 2 if (zi == i).any() else 0. for q in (0, 1)] for i in range(nz)]); C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4; w0 = v[:, :2] - C[zi]; r = np.hypot(w0[:, 0], w0[:, 1]); th = (np.arctan2(w0[:, 1], w0[:, 0]) / (2 * PI) * 20).astype(int) % 20; G = np.zeros((nz, 20)); ca, sa = math.cos(a), math.sin(a)
+    sink = dict(a=6.4, b=6.2, c=6.2)[k] * s; a = y * 1.7; t0 = lib('fir_tree_01')[f'fir_tree_01_{k}_LOD1']; t1 = lib('fir_sapling_medium')['fir_sapling_medium_a_LOD1']; k1 = (1.36 * s, 1.36 * s, .80 * s); wide = dict(a=1.22, b=1.1, c=1.0)[k]; put(col, t0, TRS(x, y, z - sink, a, (s * wide, s * wide, s))); put(col, t1, TRS(x, y, z + 2.3 * s, a + 2.7, (1.05 * s, 1.05 * s, .72 * s))); put(col, t1, TRS(x, y, z - .15, a + 1, k1)); v1 = verts(t1) * k1; c1, s1 = math.cos(1), math.sin(1); v1 = np.c_[v1[:, 0] * c1 - v1[:, 1] * s1, v1[:, 0] * s1 + v1[:, 1] * c1, v1[:, 2]]; v2 = verts(t1) * (1.05 * s, 1.05 * s, .72 * s); c1, s1 = math.cos(2.7), math.sin(2.7); v2 = np.c_[v2[:, 0] * c1 - v2[:, 1] * s1, v2[:, 0] * s1 + v2[:, 1] * c1, v2[:, 2] + 2.3 * s]
+    v = np.r_[verts(t0) * (s * wide, s * wide, s) - (0, 0, sink), v1, v2]; v = v[v[:, 2] > .1]; s = 1.; top = v[:, 2].max(); nz = 40; zi = np.clip((v[:, 2] / top * nz).astype(int), 0, nz - 1); C = np.array([[(np.percentile(v[zi == i][:, q], 4) + np.percentile(v[zi == i][:, q], 96)) / 2 if (zi == i).any() else 0. for q in (0, 1)] for i in range(nz)]); C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4; w0 = v[:, :2] - C[zi]; r = np.hypot(w0[:, 0], w0[:, 1]); th = (np.arctan2(w0[:, 1], w0[:, 0]) / (2 * PI) * 20).astype(int) % 20; G = np.zeros((nz, 20)); ca, sa = math.cos(a), math.sin(a)
     for i in range(nz):
         for j in range(20): q = r[(zi == i) & (th == j)]; G[i, j] = np.percentile(q, 93) if len(q) > 4 else (r[zi == i].max() * .6 if (zi == i).any() else .1)
     G = np.minimum(G, (np.sort(G.max(1))[-4] * 1.15 * (1 - np.arange(nz) / nz) ** .55 + .12)[:, None]); G = (G + np.roll(G, 1, 1) + np.roll(G, -1, 1)) / 3; G[1:-1] = (G[:-2] + 2 * G[1:-1] + G[2:]) / 4; rr = random.Random(int(x * 7 + y)); P, t, zz = [], 0., .05 * top

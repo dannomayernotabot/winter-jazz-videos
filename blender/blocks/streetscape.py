@@ -57,7 +57,7 @@ def octs(P, r=.012):
     P = np.asarray(P); o = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1.3), (0, 0, -1.3)]) * r; F = np.array([(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]); return (P[:, None] + o[None]).reshape(-1, 3), (F[None] + 6 * np.arange(len(P))[:, None, None]).reshape(-1, 3)
 
 # ---- where things stand (fixed for the whole avenue, so any stretch can be built alone) ----
-SHELTER = [(-1, 436.6), (-1, 669.6), (1, 523.5)]; NOTREE = [(1, 557, 569)]; POLES = [(-1, 435 - 6.2)]
+SHELTER = [(-1, 436.6), (-1, 669.6), (1, 523.5)]; NOTREE = [(1, 557, 569)]; POLES = [(-1, 435 - 6.2)]; OPEN = [(-1, 879.5, 892.5)]; seen = lambda s, sd: not any(sd == q and a < s < b for q, a, b in OPEN)      # OPEN: nothing tall in front of the courthouse door
 COLORS = [(.55, .56, .57), (.30, .31, .33), (.045, .047, .05), (.012, .012, .014), (.62, .62, .6), (.02, .05, .13), (.025, .07, .055), (.16, .015, .015), (.33, .27, .19), (.05, .13, .2)]
 def layout():
     """Fixed positions: trees (s, side, variant, flip, scale), lamps, cars (s, side, kind, colour, dx, yaw, deep), benches, gaps in the banks, ..."""
@@ -80,7 +80,7 @@ def layout():
             s = c0 + 24 + r.random() * 8
             while s < c1 - 18: G.append((s, sd)); s += r.uniform(17, 27)
             K += [(ls[0] + 1.6, sd), (ls[-1] - 1.7, sd)]; H.append((c0 + 13.4 if sd < 0 else c1 - 11.6, sd))
-    _c['lay'] = dict(trees=T, lamps=L, cars=C, benches=B, gaps=G, hydrants=H, bins=K); return _c['lay']
+    _c['lay'] = dict(trees=[t for t in T if seen(t[0], t[1])], lamps=L, cars=C, benches=B, gaps=G, hydrants=H, bins=K); return _c['lay']
 def plots():
     """Real building footprints, so the snow never rises through a shop floor."""
     if 'plots' not in _c:
@@ -183,7 +183,7 @@ def treemesh(v):
             for a in range(m2):
                 t = .18 + .8 * (a + r.random() * .6) / m2; p, w, dd = at(q2, w2, t); L3 = L2 * (.55 - .22 * t) * r.uniform(.75, 1.25); q3, w3 = limb(p, off(dd, r.uniform(.45, .9), a * 2.4 + r.random()), L3, max(.0045, w * .6), .003, 4, .13, .05, 4 if a % 2 else 0, 4)
                 for b in range(4): t = .25 + .75 * (b + r.random() * .5) / 4; p, w, dd = at(q3, w3, t); limb(p, off(dd, r.uniform(.4, .8), b * 2.6 + r.random()), L3 * r.uniform(.35, .65), .0032, .0016, 2, .12, .05, 0, 3)
-    V, F_ = octs(np.concatenate(P_), .0078); k.add(V, F_, dim(glow(WHITE, 15))); me = k.mesh(f'tree{v}'); me['bulbs'] = len(V) // 6; return me
+    V, F_ = octs(np.concatenate(P_), .0078); k.add(V, F_, dim(glow((1, .56, .22), 9))); me = k.mesh(f'tree{v}'); me['bulbs'] = len(V) // 6; return me
 def street_tree(col, s, side, z, variant=0, flip=False, scale=1., x=None, glow_=None):
     """One of four lit bare trees; glow_ is the wattage of its soft light (0 for none)."""
     me = shared(('tree', variant % 4), lambda: treemesh(variant % 4)); x = EDGE[side] + side * 1.15 if x is None else x; M = Matrix.Translation((x, s, z)) @ Matrix.Rotation(-PI / 2 if side > 0 else PI / 2, 4, 'Z') @ Matrix.Diagonal((-scale if flip else scale, scale, scale, 1)); o = inst(col, me, M); g = TREE_GLOW if glow_ is None else glow_
@@ -283,10 +283,10 @@ def carpaint():
 def carglass():
     def f(N): g = N.n('NewGeometry').outputs['Position']; k = N.m('ADD', .05, N.m('MULTIPLY', N.step(N.m('ADD', N.noise(1.6, 3, .55, g), N.m('MULTIPLY', N.noise(60, 4, .8, g), .35)), .66, .92), .38)); N.out(principled(N, Base_Color=N.mix(k, (.010, .012, .014, 1), (.62, .68, .76, 1)), Roughness=N.m('ADD', .05, N.m('MULTIPLY', k, .8)), Specular_IOR_Level=.6))
     return mat('carglass', f)
-CAR = dict(sedan=dict(L=4.75, hw=.91, ax=(1.42, -1.38), wr=.335, z0=.20, top=[(-2.38, .90), (-1.75, 1.02), (-1.0, .99), (.95, .94), (1.6, .86), (2.2, .72), (2.38, .64)], wb=1.02, wt=.18, rt=-.95, rb=-1.78, roof=1.46, hr=.60, pil=(-.28, -1.12), nf=4.2, clad=0),
+CAR = dict(sedan=dict(L=4.75, hw=.91, ax=(1.42, -1.38), wr=.335, z0=.20, top=[(-2.38, .90), (-1.75, 1.02), (-1.0, .99), (.95, .94), (1.6, .86), (2.2, .72), (2.38, .64)], wb=1.05, wt=.26, rt=-1.12, rb=-1.80, roof=1.47, hr=.60, pil=(-.28, -1.12), nf=4.2, clad=0),
            wagon=dict(L=4.8, hw=.92, ax=(1.42, -1.35), wr=.36, z0=.24, top=[(-2.4, 1.04), (-1.0, 1.05), (1.0, .99), (1.7, .92), (2.25, .79), (2.4, .68)], wb=1.05, wt=.3, rt=-1.85, rb=-2.24, roof=1.63, hr=.64, pil=(-.2, -1.15), nf=4.8, clad=1),
            suv=dict(L=4.9, hw=.97, ax=(1.48, -1.46), wr=.39, z0=.29, top=[(-2.45, 1.16), (-1.0, 1.17), (1.05, 1.12), (1.8, 1.07), (2.3, .96), (2.45, .84)], wb=1.1, wt=.52, rt=-2.05, rb=-2.34, roof=1.82, hr=.72, pil=(-.08, -1.12), nf=5.6, clad=1),
-           pickup=dict(L=5.75, hw=1.0, ax=(1.95, -1.72), wr=.41, z0=.34, top=[(-2.87, 1.22), (-.9, 1.22), (-.8, 1.20), (1.4, 1.17), (2.2, 1.12), (2.7, 1.02), (2.87, .90)], wb=1.45, wt=.85, rt=-.62, rb=-.80, roof=1.90, hr=.74, pil=(.32,), nf=6.5, clad=1))
+           pickup=dict(L=5.9, hw=1.0, ax=(1.95, -1.74), wr=.41, z0=.34, top=[(-2.95, 1.22), (-1.25, 1.22), (-1.15, 1.20), (1.4, 1.17), (2.2, 1.12), (2.78, 1.02), (2.95, .90)], wb=1.42, wt=.84, rt=-1.0, rb=-1.14, roof=1.90, hr=.75, pil=(.06,), nf=6.5, clad=1))
 CAR['suvbox'] = CAR['suv']
 def carmesh(kind, deep):
     """Vehicle nose towards +x. The body is one band swept around the plan outline; details are patches lying on it."""
@@ -314,7 +314,7 @@ def carmesh(kind, deep):
     patch(back(wide * 1.05), back(wide * 1.22), tr_ - .17, tr_ - .12, .015, lamp, na=4); patch(back(0), back(.16), zg, zg + .15, .012, plain((.75, .77, .78), .4), na=3); patch(back(0), back(.15), zg + .03, zg + .11, .015, plain((.02, .16, .07), .4), na=3); patch(back(0), back(wide * 1.3), z0 + .02, z0 + .16, .010, dk)
     if truck: patch(back(0), back(wide * 1.32), z0 + .16, z0 + .36, .05, chrome); patch(back(wide * 1.22), back(wide * 1.235), z0 + .4, tr_ - .02, .006, dk, na=2)
     # doors, handles, sills, arch trim
-    d0 = c['wb'] - .22; doors = [d0, c['pil'][0], (c['pil'][1] - .08 if len(c['pil']) > 1 else c['rb'] - .02)] if not truck else [d0, c['pil'][0], -.68]; [patch(AT(l + .005), AT(l - .005), z0 + .14, top(l) - .01, .0025, dk, na=2, nz=12) for l in doors + ([-.86] if truck else [])]
+    d0 = c['wb'] - .22; doors = [d0, c['pil'][0], (c['pil'][1] - .08 if len(c['pil']) > 1 else c['rb'] - .02)] if not truck else [d0, c['pil'][0], -1.02]; [patch(AT(l + .005), AT(l - .005), z0 + .14, top(l) - .01, .0025, dk, na=2, nz=12) for l in doors + ([-1.20] if truck else [])]
     for l in doors[1:]: P = S(AT(l + .16), top(l) - .13); [k.box(l + .08, l + .26, sg * P[1] - .004 if sg > 0 else sg * P[1] - .03, sg * P[1] + .03 if sg > 0 else sg * P[1] + .004, top(l) - .145, top(l) - .115, paint_) for sg in (1, -1)]
     patch(AT(c['ax'][0] - Ra - .02), AT(c['ax'][1] + Ra + .02), z0, z0 + (.13 if c['clad'] else .05), .012, dk, na=30)
     if c['clad']:
@@ -329,12 +329,12 @@ def carmesh(kind, deep):
     # mirrors, rails, wheels
     for sg in (1, -1):
         mx = c['wb'] - .30; mz = top(mx) + .07; u, w = np.meshgrid(np.linspace(0, PI, 9), np.arange(12) * PI / 6, indexing='ij'); el = lambda r: np.stack([mx + r[0] * pw(np.sin(u), 2.6) * pw(np.cos(w), 3), sg * (hw + .10) + r[1] * pw(np.cos(u), 2.6), mz + r[2] * pw(np.sin(u), 2.6) * pw(np.sin(w), 3)], -1); k.grid(el((.075, .115, .085)), paint_ if not truck else dk, True); k.box(mx - .02, mx + .03, sg * (hw - .06) - .05, sg * (hw - .06) + .06, mz - .07, mz - .03, dk); k.grid(np.concatenate([[np.full((12, 3), (mx, sg * (hw + .1), mz + .125))], np.stack([[(mx + r * 1.0 * math.cos(q), sg * (hw + .10) + r * 1.5 * math.sin(q), z) for q in np.arange(12) * PI / 6] for r, z in ((.04, mz + .122), (.062, mz + .105), (.074, mz + .07))])]), SNOW(), True)
-    tyre = mat('tyre', lambda N: N.out(principled(N, Base_Color=N.mix(N.step(N.noise(9, 5, .7, N.n('NewGeometry').outputs['Position']), .5, .68), (.012, .012, .012, 1), (.42, .45, .5, 1)), Roughness=.9))); al = plain((.33, .34, .36), .3, .9); wr = c['wr']; rim = wr * .66
+    tyre = mat('tyre', lambda N: N.out(principled(N, Base_Color=N.mix(N.step(N.noise(9, 5, .7, N.n('NewGeometry').outputs['Position']), .5, .68), (.012, .012, .012, 1), (.42, .45, .5, 1)), Roughness=.9))); al = mat('alloy', lambda N: N.out(principled(N, Base_Color=N.mix(N.step(N.noise(14, 5, .7, N.n('NewGeometry').outputs['Position']), .54, .68), (.13, .135, .145, 1), (.42, .45, .5, 1)), Metallic=.45, Roughness=.5))); wr = c['wr']; rim = wr * .66
     for w in c['ax']:
         for sg in (1, -1):
             Yo = hw - .035; P = lambda y, r: [(w + r * math.cos(q), sg * (Yo - y), wr + r * math.sin(q)) for q in np.arange(32) * PI / 16]; k.grid([P(*p) for p in ((.035, rim - .01), (.012, rim + .012), (.0, wr * .86), (.012, wr * .95), (.035, wr), (.21, wr), (.235, wr * .9), (.235, .1))], tyre, True); k.grid([P(*p) for p in ((.012, rim + .012), (.02, rim), (.05, rim * .95), (.12, rim * .9))], al, True); k.grid([P(.125, rim * .92), P(.125, .0)], dk, True); k.grid([P(*p) for p in ((.10, .085), (.045, .075), (.035, .055), (.035, 0))], al, True)
-            for q in range(5):
-                for dq in (-.13, .13): a_ = q * 2 * PI / 5 + .3 + dq; d = np.array((math.cos(a_), 0, math.sin(a_))); e = np.array((-d[2], 0, d[0])); o = np.array((w, 0, wr)); V = [o + d * r + e * s2 * wd + np.array((0, sg * (Yo - y), 0)) for r, wd, y in ((.05, .026, .05), (rim * .97, .017, .03)) for s2 in (-1, 1)] + [o + d * r + e * s2 * wd + np.array((0, sg * (Yo - .11), 0)) for r, wd in ((.05, .026), (rim * .97, .017)) for s2 in (-1, 1)]; k.add(V, [(0, 1, 3, 2), (0, 2, 6, 4), (1, 5, 7, 3)], al, flat=True)
+            for q in range(7):
+                for dq in (0,): a_ = q * 2 * PI / 7 + .3 + dq; d = np.array((math.cos(a_), 0, math.sin(a_))); e = np.array((-d[2], 0, d[0])); o = np.array((w, 0, wr)); V = [o + d * r + e * s2 * wd + np.array((0, sg * (Yo - y), 0)) for r, wd, y in ((.05, .034, .05), (rim * .97, .024, .03)) for s2 in (-1, 1)] + [o + d * r + e * s2 * wd + np.array((0, sg * (Yo - .11), 0)) for r, wd in ((.05, .034), (rim * .97, .024)) for s2 in (-1, 1)]; k.add(V, [(0, 1, 3, 2), (0, 2, 6, 4), (1, 5, 7, 3)], al, flat=True)
     # snow: a drifted blanket lofted over bonnet, windscreen, roof and boot
     rn = random.Random(len(kind) * 7 + deep); f = 1. if deep else .62
     def blanket(l1, l0, w, zf_, T_, seed, wadd=0., y0=None):
@@ -410,7 +410,7 @@ def dress(col, s0, s1, Z=0., cars=True, trees=True, lampwatt=450):
     for i, (s, d) in enumerate(L['lamps']):
         if k(s): lamppost(col, s, d, w(s), banner=(None, 0, None, 1)[i % 4], e=lampwatt)
     if cars: [parked_car(col, s, d, Z(s), kd, c, y, dx, dp) for s, d, kd, c, dx, y, dp in L['cars'] if k(s)]
-    [bench(col, s, d, w(s)) for s, d in L['benches'] if k(s)]; [hydrant(col, s, d, w(s)) for s, d in L['hydrants'] if k(s)]; [trash(col, s, d, w(s), i % 3 != 1) for i, (s, d) in enumerate(L['bins']) if k(s)]; [shelter(col, s, d, w(s)) for d, s in SHELTER if k(s)]; [flagpole(col, s, d, w(s)) for d, s in POLES if k(s)]; [parksign(col, s + 1.5, d, w(s)) for s, d in L['gaps'][::3] if k(s)]
+    [bench(col, s, d, w(s)) for s, d in L['benches'] if k(s)]; [hydrant(col, s, d, w(s)) for s, d in L['hydrants'] if k(s)]; [trash(col, s, d, w(s), i % 3 != 1) for i, (s, d) in enumerate(L['bins']) if k(s)]; [shelter(col, s, d, w(s)) for d, s in SHELTER if k(s)]; [flagpole(col, s, d, w(s)) for d, s in POLES if k(s)]; [parksign(col, s + 1.5, d, w(s)) for s, d in L['gaps'][::3] if k(s) and seen(s, d)]
     for i, c in enumerate(SIGNALS):
         st, o = 'green', 'red'  # Lincoln has the green
         for s, d, a, cr in ((c + 9.3, 1, st, False), (c - 9.3, -1, st, False), (c - 9.3, 1, o, True), (c + 9.3, -1, o, True)):
