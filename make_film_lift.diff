@@ -253,10 +253,17 @@
      if only in ('all', 'copied') and 'copied' not in note and left() > 0:      # a work folder that comes from another place and another processor
 --- a/scripts/film_part.py
 +++ b/scripts/film_part.py
-@@ -44,5 +44,5 @@
+@@ -27,5 +27,5 @@
+         if id(i) not in T: T[id(i)] = i; todo += i.up
+     return T
+-REAL = dict(town=.7, light0=.6, light=1.5, keys=.855, layers=.54, frames=.56)      # measured at 1920x1080 on 4 cores with nothing beside it, against make_film's first guess, which counts what runs beside it: 285 s a key, 12.5 s a sleigh picture, 2.9 s a frame
++REAL = dict(town=.7, light0=.6, light=1.5, keys=.855, layers=.54, chairs=1., frames=.56)      # measured at 1920x1080 on 4 cores with nothing beside it, against make_film's first guess, which counts what runs beside it: 285 s a key, 12.5 s a sleigh picture, 2.9 s a frame
+ def secs(s, i): return s.st.model(i.kind) * i.weight * REAL.get(i.kind, 1)
+ def divide(s, n):
+@@ -46,5 +46,5 @@
      return choose
  def plan(s, n):
--    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  {sum(i.est() for i in T.values()) / 3600:5.1f} h of work one after another  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'frames', 'clips')))
-+    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  {sum(i.est() for i in T.values()) / 3600:5.1f} h of work one after another  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'chairs', 'frames', 'clips')))
+-    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'frames', 'clips')))
++    for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'chairs', 'frames', 'clips')))
  def pack(s, p, out):
      T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
