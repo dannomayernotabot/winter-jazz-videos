@@ -738,11 +738,11 @@ def sources(root): L = sorted([os.path.relpath(os.path.join(d, f), root) for q i
 def snapshot(root, work):
     """A copy of the programs as they are now, so that nobody's edits during a long run mix into it. build/ stays shared, except the small compiled helpers."""
     L, k = sources(root); d = f'{work}/state/src-{k}'; here = h(os.path.realpath(root), next((l for l in open('/proc/cpuinfo') if l.startswith(('flags', 'Features'))), ''))
-    if not os.path.exists(d + '/ready'):
+    if not os.path.exists(d + '/ready') or sources(d)[1] != k:      # a copy cut by a power cut is made again
         shutil.rmtree(d, ignore_errors=True)
         for f in L: os.makedirs(os.path.dirname(f'{d}/{f}'), exist_ok=True); shutil.copy2(f'{root}/{f}', f'{d}/{f}')
         os.makedirs(d + '/build')
-    elif open(d + '/ready').read() != here:      # the work folder was copied from another machine: its helpers are for that processor
+    else:      # compiled again at every start: they may be for another processor (a copied work folder), or cut by a power cut
         for f in os.listdir(d + '/build'):
             if f.endswith('.so'): os.remove(f'{d}/build/{f}')
     for f in os.listdir(root + '/build'):      # looked at every time: something may be new in build/, and links of another machine lead nowhere
@@ -891,9 +891,19 @@ def tail(p):
     except OSError: return ''
 clock = lambda t: f'{int(t // 3600)}:{int(t % 3600 // 60):02d}:{int(t % 60):02d}'
 def hours(t): return f'{t:.0f} s' if t < 100 else f'{t / 60:.0f} min' if t < 5400 else f'{t / 3600:.1f} h'
+def turns(p):
+    """The notes about finished jobs; a line damaged by a power cut is passed over"""
+    out = []
+    try: L = open(p, errors='replace').readlines()
+    except OSError: return out
+    for l in L:
+        try: q = json.loads(l)
+        except ValueError: continue
+        if isinstance(q, dict) and {'lane', 'do', 'busy', 'wait'} <= set(q): out.append(q)
+    return out
 def left_time(f, items, cpus=2, alone=False):
     """Seconds left in each of the three lanes that work side by side, from measured seconds where there are any"""
-    un = [i for i in items if not i.done]; E = {k: sum(i.est() for i in un if i.kind == k) for k in STAGES}; T = f.st.work + '/state/turns.jsonl'; L = [json.loads(l) for l in open(T)][-400:] if os.path.exists(T) else []; out = {}
+    un = [i for i in items if not i.done]; E = {k: sum(i.est() for i in un if i.kind == k) for k in STAGES}; T = f.st.work + '/state/turns.jsonl'; L = turns(T)[-400:]; out = {}
     ids = set(map(id, un)); towns = [t for t in f.towns if any(id(i) in ids for i in t.caps + t.keys)]; E['town'] = sum(t.est() for t in towns if not t.have); load = [q['load'] for q in L if q['do'] == 'views' and q.get('load')]; load = sorted(load)[len(load) // 2] if load else 12
     big = E['town'] + E['light0'] + E['keys']; big += (len(towns) if alone else math.ceil((E['light0'] + E['keys']) / (TURN - load - 20))) * (load + 12) if big else 0; small = (E['hero'] if not f.hero.done else 0) + E['light'] + E['layers'] + E['slope'] + E['chairs']; small *= 1.06; cpu = sum(E[k] for k in ('frames', 'joins', 'clips')) / max(cpus, 1); end = E['audio'] + E['video']
     for lane, v in (('big', big), ('small', small)):
