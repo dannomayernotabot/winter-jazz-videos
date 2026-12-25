@@ -8,7 +8,7 @@ In a program: prepare(S); layer(S, t, path) for each picture; then rgb, depth = 
 Everything on the hill that can stand in front of a chair (snow, trees, towers, ropes, masts, buildings) is in the small scene as a cut-out: it removes its exact share of
 every pixel, so thin masts have soft edges. What only the town's picture knows is compared by distance. A layer at film second t also serves t + 60 when the camera rests."""
 import sys, os, time, math, numpy as np; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-REACH = 90.      # floods farther than this from the rope do nothing for the chairs
+REACH = 1000.   # lamps farther than this from the rope do nothing for the chairs; the high floods from 90 m on add 1 to 4 % and cost no time
 def build():
     """The same small scene without a town scene: the hill, its trees, floods and lift as film.build makes them, cleared for the valley like there. It depends on nothing in the town."""
     import bpy, terrain, film; from blocks import valley; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; te = bpy.data.collections.new('terrain'); S.collection.children.link(te)
@@ -58,7 +58,7 @@ def boxes(t, W, H, pad=3):
 def seen(n):
     """How many chairs are in the picture in each of the frames 0 to n - 1, and whether the lift stands as before after one resting loop.
     From Old Town, 42 to 66 s, they are 2 to 4 pixels wide (1920x1080) and nothing hides them: they count too, or the rope would hang there empty."""
-    import terrain, journey as J; k = np.array([len(boxes(f / J.FPS, 1280, 720)) for f in range(n)]); p, q = (np.sort(np.round(terrain.lift_places(t)[0], 2), 0) for t in J.LOOP[:2]); return k, bool(np.abs(p - q).max() < .05)
+    import terrain, journey as J; k = np.array([len(boxes(f / J.FPS, 1280, 720, 0)) for f in range(n)]); p, q = (np.sort(np.round(terrain.lift_places(t)[0], 2), 0) for t in J.LOOP[:2]); return k, bool(np.abs(p - q).max() < .05)
 def pose(S, t, step=1 / 24):
     """Chairs and camera at t, with keys one picture before and after so that the Vector pass knows how everything moves."""
     import bpy, terrain, journey as J; from mathutils import Vector; o = S.camera; o.rotation_mode = 'QUATERNION'; obs = [o, *bpy.data.collections['lift_chairs'].objects]
@@ -83,7 +83,7 @@ def layer(S, t, path, W=1280, H=720, spp=16):
     """Renders the chairs at film second t into path + '_lift.exr' (colour, coverage, distance, motion). False, and no file, when none is in view."""
     import herolayer; b = boxes(t, W, H)
     if not len(b): return False
-    pose(S, t); x0, x1, y0, y1 = max(0, b[:, 0].min()), min(W, b[:, 1].max()), max(0, b[:, 2].min()), min(H, b[:, 3].max()); os.environ.get('NOCARD') or shade(S, b, W, H, (x0, x1, y0, y1)); herolayer._go(S, path + '_lift.exr', W, H, spp, 0., (x0 / W, x1 / W, 1 - y1 / H, 1 - y0 / H)); return True
+    pose(S, t); x0, x1, y0, y1 = max(0, b[:, 0].min()), min(W, b[:, 1].max()), max(0, b[:, 2].min()), min(H, b[:, 3].max()); x0, y0 = min(math.floor(x0), W - 8), min(math.floor(y0), H - 8); x1, y1 = max(math.ceil(x1), x0 + 8), max(math.ceil(y1), y0 + 8); os.environ.get('NOCARD') or shade(S, b, W, H, (x0, x1, y0, y1)); herolayer._go(S, path + '_lift.exr', W, H, spp, 0., (x0 / W, x1 / W, 1 - y1 / H, 1 - y0 / H)); return True
 def lay(rgb, depth, path, shutter=.5):
     """The still town (linear RGB and distances) + path_lift.exr -> new linear RGB and distances. Without a layer file both come back unchanged."""
     import herolayer; from scipy.ndimage import minimum_filter, maximum_filter

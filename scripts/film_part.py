@@ -5,6 +5,8 @@ film_part.py check                                    a short code for programs 
 film_part.py plan  n   [make_film options]            how the film is divided, in hours of work
 film_part.py run   i/n [make_film options]            everything for part i of n, up to its finished pieces of video; stop and start again as you like
 film_part.py pack  i/n --out DIR [options]            what the last machine needs of it: pieces of video, a few pictures, and the notes about all the rest
+                       --so-far                       the same for what is finished by now, into the same DIR again and again; a new machine can take it with 'take' and go on
+film_part.py take  DIR ... [make_film options]        puts packed parts into the work folder, nothing more
 film_part.py join  DIR ... [make_film options]        on the last machine: takes the packed parts, makes the pieces that need two of them, the sound and the video
 
 make_film.py --part cuts in the middle of things, so sleigh pictures near every cut wait until all parts are together. Here the cuts lie between two pieces of video
@@ -42,24 +44,35 @@ def part(s, p):
 def chooser(p):
     def choose(s, *_):
         if p: T = part(s, p); s.targets = set(T) | {id(j) for j in s.joins if all(id(u) in T for u in j.up)}
-        elif os.environ.get('FILM_WINDOW'): s.targets = set(above([c for _, _, q in pieces(s) for c in q]))
+        elif not os.environ.get('FILM_WINDOW'):
+            gone = [c for c in s.clips if c is not s.back and not c.side]
+            if gone and not os.environ.get('MAKE_THE_REST'): [print(f'MISSING piece of video {c.name}: film seconds {fold(s, c.F[0]) / M.FPS:.1f} to {(fold(s, c.F[-1]) + 1) / M.FPS:.1f}') for c in gone]; sys.exit(f'{len(gone)} pieces are missing, so a part is missing or not complete. Take that part too, or set MAKE_THE_REST=1 to make them here (hours of work).')
+        else: s.targets = set(above([c for _, _, q in pieces(s) for c in q]))
     return choose
 def plan(s, n):
     for j, (P, v) in enumerate(divide(s, n)): T = above([c for _, _, q in P for c in q]); k = collections.Counter(i.kind for i in T.values()); print(f"part {j + 1}/{n}  {P[0][0] / M.FPS:6.1f} to {P[-1][1] / M.FPS:6.1f} s  about {sum(secs(s, i) for i in T.values()) / 3600:4.1f} h  " + ', '.join(f'{k[q]} {q}' for q in ('town', 'light', 'keys', 'layers', 'chairs', 'frames', 'clips')))
-def pack(s, p, out):
-    T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
-    assert not os.path.exists(out) or not os.listdir(out), f'{out} is not empty'; os.makedirs(f'{out}/deps'); [shutil.copy2(f'{W}/deps/{q}', f'{out}/deps/{q}') for q in os.listdir(W + '/deps')]; shutil.copy2(W + '/state/settings.json', out + '/settings.json')
-    for i in list(T.values()) + [j for j in s.joins if j.side]:
+def pack(s, p, out, sofar=False):
+    T = part(s, p); need = {id(s.frames[f]) for f in s.back.F}; need |= {id(s.frames[f]) for f in shown(s)}; gap = [i for i in T.values() if not i.side]; assert sofar or not gap, f'{len(gap)} things are still missing, for example {gap[0].kind} {gap[0].name}: run this part first'; mb = collections.Counter(); W = s.st.work
+    assert sofar or not os.path.exists(out) or not os.listdir(out) or os.path.exists(out + '/check.json'), f'{out} is not empty'; os.makedirs(f'{out}/deps', exist_ok=True); code = check(False); old = M.read_json(out + '/check.json') or code
+    if old != code: print(f'{out} held a pack of an earlier version: packed anew'); shutil.rmtree(out); os.makedirs(f'{out}/deps')
+    M.write_json(out + '/check.json', code); open(out + '/.gitignore', 'w').write('!*\n')      # the repository ignores *.mp4: without this, git leaves the video out and says nothing
+    [shutil.copy2(f'{W}/deps/{q}', f'{out}/deps/{q}') for q in os.listdir(W + '/deps')]; shutil.copy2(W + '/state/settings.json', out + '/settings.json')
+    for i in [i for i in T.values() if i.side] + [j for j in s.joins if j.side]:
         whole = i.kind in ('clips', 'joins', 'life', 'crest') or id(i) in need; side = dict(i.side) if whole else dict(i.side, thrown=True); os.makedirs(f'{out}/{i.kind}', exist_ok=True); q = os.path.basename(i.base)
-        for e in side['files'] if whole else (): shutil.copy2(i.base + e, f'{out}/{i.kind}/{q}{e}'); mb[i.kind] += os.path.getsize(i.base + e) / 1e6
+        for e in side['files'] if whole else (): t = f'{out}/{i.kind}/{q}{e}'; os.path.exists(t) and os.path.getsize(t) == os.path.getsize(i.base + e) or shutil.copy2(i.base + e, t); mb[i.kind] += os.path.getsize(i.base + e) / 1e6
         M.write_json(f'{out}/{i.kind}/{q}.json', side); mb['notes'] += os.path.getsize(f'{out}/{i.kind}/{q}.json') / 1e6
     big = max((os.path.getsize(f'{r}/{f}'), f) for r, _, F in os.walk(out) for f in F); print(f"packed part {p}: {sum(mb.values()):.1f} MB  " + ', '.join(f'{k} {v:.1f}' for k, v in mb.items()) + f'; largest file {big[1]} {big[0] / 1e6:.1f} MB')
-def check():
+    c = [i for i in T.values() if i.kind == 'clips']; print(f"pieces of video: {sum(bool(i.side) for i in c)} of {len(c)}" + ('' if not gap else f'; {len(gap)} things still to be made'))
+def check(say=True):
     """Byte for byte, as make_film.py looks at them (data_fingerprint.py forgives another order of the same houses, make_film.py does not)"""
     r = os.path.dirname(HERE); q = {}
     for name, top in (('programs', 'blender'), ('town', 'build/steamboat'), ('assets', 'build/assets')):
-        F = sorted(os.path.relpath(os.path.join(d, f), r) for d, _, fs in os.walk(f'{r}/{top}', followlinks=True) for f in fs if '/sounds' not in d and '__pycache__' not in d and not f.endswith(('.part', '.blend1', '.pyc', '.so'))); q[name] = M.h([(f, M.filehash(f'{r}/{f}')) for f in F]); print(f'{name:9s} {len(F):4d} files  {q[name]}')
-    print('all      ', M.h(q, M.filehash(HERE + '/make_film.py')))
+        F = sorted(os.path.relpath(os.path.join(d, f), r) for d, _, fs in os.walk(f'{r}/{top}', followlinks=True) for f in fs if '/sounds' not in d and '__pycache__' not in d and not f.endswith(('.part', '.blend1', '.pyc', '.so'))); q[name] = M.h([(f, M.filehash(f'{r}/{f}')) for f in F]); say and print(f'{name:9s} {len(F):4d} files  {q[name]}')
+    q['all'] = M.h(q, M.filehash(HERE + '/make_film.py'))
+    if not say: return q
+    print('all      ', q['all'])
+    c = dict(l.split(':', 1) for l in open('/proc/cpuinfo').read().split('\n\n')[0].splitlines() if ':' in l); c = {k.strip(): v.strip() for k, v in c.items()}
+    print(f"only to know: {c.get('model name', 'unknown processor')}, {os.cpu_count()} cores, {'with' if 'avx512f' in c.get('flags', '').split() else 'without'} AVX-512 (another processor may round the last digit differently)")
 def shown(s):
     """Frames that the last look at the finished video compares with"""
     X = round(s.cfg['fade'] * M.FPS); r, L = s.R.R, s.R.L; P = [0, X + (r - X) // 2, r, r + L * (s.loops > 1), r + s.loops * L + X // 2, r + s.loops * L + X, s.total - 1]; return {f for n in P if X <= n or n == 0 for f in s.shown(n, X)}
@@ -68,11 +81,13 @@ def main():
     if c == 'check': check()
     elif c == 'plan': n = int(a.pop(0)); sys.argv = ['make_film.py', 'plan', *a]; M.status = lambda f, *_: plan(f, n); M.main()
     elif c == 'run': p = a.pop(0); FILM.choose = chooser(p); sys.argv = ['make_film.py', 'run', '--only', '0-1', *a]; M.main()      # --only: no video at the end
-    elif c == 'pack': p = a.pop(0); k = a.index('--out'); out = a[k + 1]; del a[k:k + 2]; sys.argv = ['make_film.py', 'plan', *a]; M.status = lambda f, *_: pack(f, p, out); M.main()
-    elif c == 'join':
+    elif c == 'pack': p = a.pop(0); k = a.index('--out'); out = a[k + 1]; del a[k:k + 2]; far = '--so-far' in a; far and a.remove('--so-far'); sys.argv = ['make_film.py', 'plan', *a]; M.status = lambda f, *_: pack(f, p, out, far); M.main()
+    elif c in ('join', 'take'):
         D = []
         while a and not a[0].startswith('--'): D.append(a.pop(0))
-        w = a[a.index('--work') + 1] if '--work' in a else HERE + '/../build/film'; q = [json.load(open(d + '/settings.json')) for d in D]; assert all(v == q[0] for v in q), 'the parts were made with different settings'; os.makedirs(w + '/state', exist_ok=True); M.write_json(w + '/state/settings.json', q[0])
-        sys.argv = ['make_film.py', 'merge', *D, '--work', w] + (['--project', a[a.index('--project') + 1]] if '--project' in a else []); M.main(); FILM.choose = chooser(None); sys.argv = ['make_film.py', 'run', *(['--only', '0-1'] if os.environ.get('FILM_WINDOW') else []), *a]; M.main()
+        w = a[a.index('--work') + 1] if '--work' in a else HERE + '/../build/film'; q = [json.load(open(d + '/settings.json')) for d in D]; assert all(v == q[0] for v in q), 'the parts were made with different settings'; k = [M.read_json(d + '/check.json') for d in D]; assert all(v == k[0] for v in k), 'the parts were made with different programs or data: ' + ', '.join(f"{d} {(v or {}).get('all')}" for d, v in zip(D, k)); os.makedirs(w + '/state', exist_ok=True); M.write_json(w + '/state/settings.json', q[0])
+        sys.argv = ['make_film.py', 'merge', *D, '--work', w] + (['--project', a[a.index('--project') + 1]] if '--project' in a else []); M.main()
+        if c == 'take': return
+        FILM.choose = chooser(None); sys.argv = ['make_film.py', 'run', *(['--only', '0-1'] if os.environ.get('FILM_WINDOW') else []), *a]; M.main()
     else: sys.exit(__doc__)
 if __name__ == '__main__': main()
