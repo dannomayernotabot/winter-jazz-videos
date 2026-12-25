@@ -1,0 +1,87 @@
+diff --git a/blender/blocks/streetscape.py b/blender/blocks/streetscape.py
+index 8ff1a95..40308a5 100644
+--- a/blender/blocks/streetscape.py
++++ b/blender/blocks/streetscape.py
+@@ -69,7 +69,7 @@ def layout():
+             bad = lambda s, g: any(q == sd and abs(s - p) < 3.2 + g for q, p in SHELTER) or any(q == sd and p < s < e for q, p, e in NOTREE) or any(q == sd and abs(s - p) < 1.5 + g for q, p in POLES); s = c0 + 18.5 + r.random() * 2
+             while s < c1 - 15:
+                 l = min(ls, key=lambda q: abs(q - s)); s += 0 if abs(l - s) > 2.3 else 2.4 - (s - l)
+-                if not bad(s, 1.2): T.append((s, sd, r.randrange(4), r.random() < .5, r.uniform(.88, 1.08)))
++                if not bad(s, 1.2): v = r.randrange(4); T.append((s, sd, (v + 1 + len(T) % 3) % 4 if T and T[-1][1:3] == (sd, v) else v, r.random() < .5, r.uniform(.88, 1.08)))
+                 u = s + r.uniform(3.2, 4.4)
+                 if r.random() < .5 and not bad(u, 1) and min(abs(q - u) for q in ls) > 3.4: B.append((u, sd))
+                 s += r.uniform(8.2, 10.2)
+diff --git a/blender/herolayer.py b/blender/herolayer.py
+index 7ac49be..72ed45f 100644
+--- a/blender/herolayer.py
++++ b/blender/herolayer.py
+@@ -13,7 +13,8 @@ In other programs: capture(S, root, path), bake(path), attach(S, pathA, pathB, m
+ lay(plate, distances, out) on the finished files, without Blender."""
+ import sys, os, math, json, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import numpy as np
+-GX, GY, GS = (-6.4, 6.4), (-8., 19.), .08     # snow patch that receives shadow and lantern light: across, along (sleigh at 0, heading +y), grid step
++GX, WY, GS = (-6.4, 6.4), (-8., 19.), .08     # snow that receives shadow and lantern light: across, along (sleigh at 0, heading +y), grid step
++GY = (WY[0] - 11, WY[1] + 11)     # what a capture holds of it: captures are 20 m apart, so the sleigh is up to 10 m from the nearest one, and WY goes with the sleigh
+ BOX = ((-1.0, 1.0), (-1.6, 12.4), (-.05, 2.75))   # everything that moves, in the sleigh's own space
+ def hero_objects():
+     import bpy; return list(bpy.data.collections['hero'].all_objects)
+@@ -154,7 +155,7 @@ def attach(S, a, b=None, mix=0.):
+         g = _ground(near, 'patch')
+         if g: g.materials.append(_snow()); o = bpy.data.objects.new('patch', g); c.objects.link(o); o.visible_camera = False
+         c['hl_side'] = side
+-    lamps = {}; ny = np.linspace(-6, 17, 12); Tn = near['T']; W = Tn[:3, 3] + ny[:, None] * Tn[:3, 1]      # points along the way at which each lamp's reach is set
++    lamps = {}; ny = np.linspace(*GY, 24); Tn = near['T']; W = Tn[:3, 3] + ny[:, None] * Tn[:3, 1]      # points along the way at which each lamp's reach is set
+     for q, w in ((A, 1 - mix if b else 1), (B, mix if b else 0)):
+         s = (W - q['T'][:3, 3]) @ q['T'][:3, 1]
+         for l in q['lamps']: k = tuple(np.round([r[3] for r in l['m'][:3]], 2)); t = np.array(l['through']); t = t if t.ndim == 2 else np.ones((len(BALLS), 3)); e = lamps.setdefault(k, [l, np.zeros((len(ny), 3))]); e[1] += w * np.stack([np.interp(s, BALLS, t[:, i]) for i in range(3)], 1)
+@@ -195,7 +196,7 @@ def _screen(d, n):
+             else: K(x, q.inputs[i])
+         return q.outputs[0]
+     p = v('SUBTRACT', g.outputs['Position'], name='from').outputs[0]; dz = N('ShaderNodeSeparateXYZ'); K(g.outputs['Incoming'], dz.inputs[0]); pz = N('ShaderNodeSeparateXYZ'); K(p, pz.inputs[0]); t = m('DIVIDE', pz.outputs[2], m('MAXIMUM', m('ABSOLUTE', dz.outputs[2]), .02)); sc = N('ShaderNodeVectorMath'); sc.operation = 'SCALE'; K(g.outputs['Incoming'], sc.inputs[0]); K(m('ABSOLUTE', t), sc.inputs['Scale'])
+-    hit = v('ADD', p, sc.outputs[0]).outputs[0]; al = v('DOT_PRODUCT', hit, name='along'); f = m('DIVIDE', m('ADD', al.outputs['Value'], 6.), 23.); r = N('ShaderNodeValToRGB'); r.name = 'reach'; K(f, r.inputs[0]); e = r.color_ramp.elements
++    hit = v('ADD', p, sc.outputs[0]).outputs[0]; al = v('DOT_PRODUCT', hit, name='along'); f = m('DIVIDE', m('SUBTRACT', al.outputs['Value'], GY[0]), GY[1] - GY[0]); r = N('ShaderNodeValToRGB'); r.name = 'reach'; K(f, r.inputs[0]); e = r.color_ramp.elements
+     while len(e) < n: e.new(.5)
+     for i in range(n): e[i].position = i / (n - 1)
+     em = N('ShaderNodeEmission'); K(r.outputs[0], em.inputs[0]); K(em.outputs[0], N('ShaderNodeOutputLight').inputs[0])
+@@ -216,7 +217,9 @@ def _level(S, near, A, B, mix):
+         if 'E0' not in q: return None
+         if q is near: return q['E0'].astype('f4')
+         P = np.stack([X, Y, 0 * X, 0 * X + 1], -1) @ near['T'].T @ np.linalg.inv(q['T']).T; c = [(P[..., 1] - q['ys'][0]) / GS, (P[..., 0] - q['xs'][0]) / GS]; v = np.stack([map_coordinates(q['E0'][..., i].astype('f4'), c, order=1, cval=-1.) for i in range(3)], -1); return np.where(v < 0, near['E0'], v)
+-    a, b = at(A), at(B); a = b if a is None else a; b = a if b is None else b; E = np.ones((h, w, 3), 'f4') if a is None else a * (1 - mix) + b * mix; E = np.maximum(E, 1e-3); c = max(float(np.percentile(E, 3)), .12); rim = np.minimum(np.minimum(np.arange(w), np.arange(w)[::-1])[None], np.minimum(np.arange(h), np.arange(h)[::-1])[:, None]) * GS; r = np.clip(rim / 1.2, 0, 1); r = r * r * (3 - 2 * r)
++    a, b = at(A), at(B); a = b if a is None else a; b = a if b is None else b; E = np.ones((h, w, 3), 'f4') if a is None else a * (1 - mix) + b * mix; E = np.maximum(E, 1e-3); c = max(float(np.percentile(E, 3)), .12); rim = np.minimum(np.minimum(np.arange(w), np.arange(w)[::-1])[None], np.minimum(np.arange(h), np.arange(h)[::-1])[:, None]) * GS; root = bpy.data.objects.get('ROOT')
++    if root: M = np.array(root.matrix_world); y = np.array([M[0, 1], M[1, 1]]) / math.hypot(M[0, 1], M[1, 1]); d = (np.stack([X, Y, 0 * X, 0 * X + 1], -1) @ near['T'].T)[..., :2] - M[:2, 3]; al, ac = d @ y, d @ np.array([y[1], -y[0]]); rim = np.min([rim, al - WY[0], WY[1] - al, ac - GX[0], GX[1] - ac], 0)      # the patch goes with the sleigh, not with the capture
++    r = np.clip(rim / 1.2, 0, 1); r = r * r * (3 - 2 * r)
+     if a is None: r = np.ones_like(r); c = 1.
+     o.data.color_attributes['inv'].data.foreach_set('color', np.concatenate([np.minimum(c / E, 40), r[..., None]], -1).astype('f4').ravel()); o.data.update(); S['hl_gain'] = c
+ def bake(path):
+@@ -255,7 +258,7 @@ def layers(S, root, out, W=1280, H=720, spp=16, shadow_spp=16, shadow_div=3, thr
+             if o.visible_camera != p: o.visible_camera = p
+     view(True, False); S.view_layers[0].use_pass_vector = vectors; _go(S, out + '_hero.exr', W, H, spp, thr, bd or (0, .02, 0, .02)); S.view_layers[0].use_pass_vector = False
+     if ground and patch:
+-        gb = border(S, root, .01, (GX, GY, (-.1, .2)));   # the whole patch: cut inside its faded rim it left a thin bright line across the road
++        gb = border(S, root, .01, (GX, WY, (-.1, .2)));   # the whole patch: cut inside its faded rim it left a thin bright line across the road
+         view(False, True); _go(S, out + '_shadow.exr', W // shadow_div, H // shadow_div, shadow_spp, thr, gb or (0, 1, 0, 1)); view(True, False)
+ 
+ def keyed(S, pose, t, step=1 / 24):
+diff --git a/blender/keys.py b/blender/keys.py
+index ae5c954..b326c6a 100644
+--- a/blender/keys.py
++++ b/blender/keys.py
+@@ -19,7 +19,16 @@ def shoot(S, cam, path, spp=4, scale=2., noise=.03):
+     import fast; fast.far_bulbs([r[3] for r in cam['M'][:3]])
+     C = S.cycles; o = S.camera; o.matrix_world = Matrix(cam['M']); o.data.lens = cam['lens']; o.data.dof.use_dof = False; S.view_layers[0].use_pass_z = True; S.render.resolution_x, S.render.resolution_y, S.render.resolution_percentage = round(cam['W'] * scale), round(cam['H'] * scale), 100; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'
+     C.samples, C.use_denoising, C.use_adaptive_sampling, C.adaptive_threshold, im.color_depth, im.exr_codec = spp, True, True, noise, '16', 'DWAA'
+-    S.render.filepath = os.path.abspath(path); import bpy; bpy.ops.render.render(write_still=True)
++    import bpy; r = S.render; w, hh = r.resolution_x, r.resolution_y; n = math.ceil(w * hh / 2.2e6)
++    if n < 2: r.filepath = os.path.abspath(path); bpy.ops.render.render(write_still=True); return
++    # a large key in strips that overlap by 64 rows: cleaning a whole 3840x2160 picture at once took 12 GB, four strips take 9.5 GB in the same time
++    import warp, OpenEXR; lap = 32; cut = [round(hh * i / n) for i in range(n + 1)]; C_, D_, u = np.zeros((hh, w, 3), 'f4'), np.empty((hh, w), 'f4'), np.zeros((hh, 1, 1), 'f4'); r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x = 0, 1
++    try:
++        for i in range(n):
++            a, b = max(cut[i] - lap, 0), min(cut[i + 1] + lap, hh); r.border_min_y, r.border_max_y = 1 - b / hh, 1 - a / hh; q = f'{os.path.abspath(path)}.{i}.exr'; r.filepath = q; bpy.ops.render.render(write_still=True); e = warp.exr(q); os.remove(q); y = np.arange(a, b); assert e['Depth'].shape == (b - a, w), (e['Depth'].shape, a, b)
++            k = np.minimum(1 if a == 0 else np.clip((y - a + .5) / (2 * lap), 0, 1), 1 if b == hh else np.clip((b - y - .5) / (2 * lap), 0, 1)) * np.ones(b - a, 'f4'); C_[a:b] += e['Combined'][..., :3] * k[:, None, None]; u[a:b] += k[:, None, None]; D_[cut[i]:cut[i + 1]] = e['Depth'][cut[i] - a:cut[i + 1] - a]; del e
++    finally: r.use_border = r.use_crop_to_border = False
++    OpenEXR.File({'compression': OpenEXR.DWAA_COMPRESSION, 'type': OpenEXR.scanlineimage}, {**{'Combined.' + c: (C_ / u)[..., i].astype('f2') for i, c in enumerate('RGB')}, 'Depth.V': D_}).write(os.path.abspath(path))
+ def hide_sleigh():
+     import bpy
+     for n in ('hero', 'Hero'):
