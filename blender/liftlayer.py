@@ -2,7 +2,7 @@
 The town's pictures hold ropes, towers and stations; its collection 'lift_chairs' is hidden from renders. This file draws only the chairs.
 liftlayer.py build lift.blend                                  the small scene: the hill, its trees, floods and lift; once for the whole film
 liftlayer.py strip town.blend lift.blend                       the same out of a finished town scene
-liftlayer.py seen out.npz frames loop                          in which frames there are chairs (make_film.py asks this in a process of its own, so that it stays small)
+liftlayer.py seen out.npz frames                               in which frames there are chairs (make_film.py asks this in a process of its own, so that it stays small)
 liftlayer.py render lift.blend outdir f0[-f1[:step]][,...] [W H spp]     outdir/f<frame>_lift.exr for film frames
 In a program: prepare(S); layer(S, t, path) for each picture; then rgb, depth = lay(rgb, depth, path) BEFORE the sleigh is laid over, so that the reindeer hide chairs behind them.
 Everything on the hill that can stand in front of a chair (snow, trees, towers, ropes, masts, buildings) is in the small scene as a cut-out: it removes its exact share of
@@ -55,13 +55,13 @@ def boxes(t, W, H, pad=3):
         x, y = W / 2 + F * (k @ r) / z, H / 2 - F * (k @ u) / z
         if x.max() > -pad and x.min() < W + pad and y.max() > -pad and y.min() < H + pad: out.append((x.min() - pad, x.max() + pad, y.min() - pad, y.max() + pad, float((q - c) @ f)))
     return np.array(out).reshape(-1, 5)
-def seen(n, loop, fps=24, far=450.):
-    """Chairs in the picture for each of the frames 0 to n - 1, and whether the lift stands as before after one resting loop of so many frames.
+def seen(n, far=450.):
+    """Chairs in the picture for each of the frames 0 to n - 1, and whether the lift stands as before after one resting loop.
     A spell during which no chair comes nearer than far does not count: on the way through Old Town, 42 to 66 s, they are one or two pixels wide."""
-    import terrain; B = [boxes(f / fps, 1280, 720) for f in range(n)]; k = np.array([len(b) for b in B]); e = np.flatnonzero(np.diff(np.r_[0, k > 0, 0]))
+    import terrain, journey as J; B = [boxes(f / J.FPS, 1280, 720) for f in range(n)]; k = np.array([len(b) for b in B]); e = np.flatnonzero(np.diff(np.r_[0, k > 0, 0]))
     for a, b in zip(e[::2], e[1::2]):
         if min(q[:, 4].min() for q in B[a:b]) > far: k[a:b] = 0
-    p, q = (np.sort(np.round(terrain.lift_places(t / fps)[0], 2), 0) for t in (n - loop, n)); return k, bool(np.abs(p - q).max() < .05)
+    p, q = (np.sort(np.round(terrain.lift_places(t)[0], 2), 0) for t in J.LOOP[:2]); return k, bool(np.abs(p - q).max() < .05)
 def pose(S, t, step=1 / 24):
     """Chairs and camera at t, with keys one picture before and after so that the Vector pass knows how everything moves."""
     import bpy, terrain, journey as J; from mathutils import Vector; o = S.camera; o.rotation_mode = 'QUATERNION'; obs = [o, *bpy.data.collections['lift_chairs'].objects]
@@ -100,7 +100,7 @@ def numbers(s):
     return out
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if a[0] == 'seen': k, ok = seen(int(a[2]), int(a[3])); np.savez(a[1], k=k, ok=ok); sys.exit()
+    if a[0] == 'seen': k, ok = seen(int(a[2])); np.savez(a[1], k=k, ok=ok); sys.exit()
     import fcntl; lk = None if os.environ.get('HAVE_LOCK') else open('/tmp/blender-render.lock', 'w'); lk and fcntl.flock(lk, fcntl.LOCK_EX); import bpy, resource, journey as J
     if a[0] == 'build': S = build(); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a[1]), compress=False); print('BUILD', len(bpy.data.objects), 'objects, peak', round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20, 2), 'GB', flush=True); sys.exit()
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a[1])); S = bpy.context.scene
