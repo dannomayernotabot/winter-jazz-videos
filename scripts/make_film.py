@@ -191,7 +191,7 @@ class Store:
     def model(s, kind):
         """Seconds for one item before anything was measured here. The render times are from 4 cores that other jobs were using too."""
         W, H = s.size; px = W * H / 921600; k = px * s.set['key_scale'] ** 2 * s.set['key_spp'] / 16
-        return dict(hero=60, life=40, crest=30, town=140, light0=60, light=8, keys=25 + 90 * k, layers=5 + 5.8 * px * s.set['layer_spp'] / 16, frames=9. * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
+        return dict(hero=60, life=40, crest=30, town=200, light0=100, light=8, keys=70 + 90 * k, layers=8 + 10 * px * s.set['layer_spp'] / 16, frames=9. * px, joins=5, clips=30 * px * s.set['clip'] / 240, audio=240, video=120)[kind]
     def learn(s, items):
         """Real seconds replace the model, stage by stage"""
         for k in STAGES:
@@ -423,6 +423,8 @@ class Step:
             if s.job.get('hard') and s.locked and time.time() - s.locked > s.job['hard']: print('OVER', s.job['hard'], 's', flush=True); os._exit(3)
     def lock(s):
         s.lk = open(BIG_LOCK, 'w'); print('WAIT for the render lock', flush=True); fcntl.flock(s.lk, fcntl.LOCK_EX); s.locked = time.time(); os.environ['HAVE_LOCK'] = '1'; print('LOCKED', flush=True)
+    def unlock(s):
+        if s.job.get('lock'): s.job['hard'] = 0; fcntl.flock(s.lk, fcntl.LOCK_UN); print('UNLOCKED after', round(time.time() - s.locked), 's', flush=True)
     def time_left(s, need): return s.job.get('turn', 1e9) - (time.time() - (s.locked or s.t0)) - need
     def finish(s, it, files, secs, info=None, id=None):
         """files: {ending: temporary file}. The note with sizes and hashes comes last: without it nothing counts as finished."""
@@ -457,7 +459,8 @@ def scene_file(s, it, note, t, info):
     for i in bpy.data.images:      # the file is moved after saving, and the copy of the programs it was made with goes away: only full, real paths last
         if i.filepath and not i.packed_file: i.filepath = os.path.realpath(bpy.path.abspath(i.filepath))
     bpy.ops.wm.save_as_mainfile(filepath=p, compress=False, relative_remap=False)
-    learned(s, it, files); s.finish(it, {'.blend': p}, time.time() - t, dict(info, peak=peak()))
+    top = peak(); bpy.ops.wm.read_factory_settings(use_empty=True); s.unlock()      # checking a file of a gigabyte needs neither the memory nor the lock
+    learned(s, it, files); s.finish(it, {'.blend': p}, time.time() - t, dict(info, peak=top))
 def learned(s, it, files):
     """Writes down which data files a scene opened and gives it its final fingerprint"""
     os.makedirs(f'{s.work}/deps', exist_ok=True); write_json(f"{s.work}/deps/{it['kind']}-{it['fp0']}.json", dict(files=files)); d = Data(ROOT, s.work); it['fp'] = h(it['fp0'], [(f, d(f)) for f in files]); it['base'] = f"{s.work}/{it['kind']}/{it['name']}.{it['fp']}"

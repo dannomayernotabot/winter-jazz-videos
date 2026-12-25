@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get('JAZZ_S
 REF = -26.                        # loudness (momentary, LUFS) of a single note at velocity 55
 SLOPE = dict(piano=.30, felt=.28, guitar=.30, acoustic=.30, vibes=.28, bass=.26, celesta=.28, clarinet=.22, horn=.22, strings=.2, kit=.34)          # dB per step of velocity
 DAMP = dict(piano=.075, felt=.09, guitar=.05, acoustic=.06, vibes=.16, bass=.05, celesta=.3)          # seconds for a stopped note to fall by 8.7 dB
-TOP = dict(felt=5000, guitar=5200, acoustic=6500, clarinet=5000, strings=4200, celesta=9000)          # where the top begins to go at velocity 55 (Hz), an octave higher every 28 steps
+TOP = dict(felt=8000, guitar=5200, acoustic=6500, clarinet=5000, strings=4200, celesta=9000)          # where the top begins to go at velocity 55 (Hz), an octave higher every 28 steps
 EASE = dict(piano=3.5, felt=3., guitar=2., acoustic=3., bass=4.5)          # how far (dB) the first moment of a note may stand above its body; only below 2 kHz, so the hammer, the pick and the fingertip stay crisp while the bump under them goes
 LAYER = ((28, 3), (37, 5), (46, 6), (58, 8), (999, 10))
 ROT = (math.tan(math.pi * 300 / SR) - 1) / (math.tan(math.pi * 300 / SR) + 1)

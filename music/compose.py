@@ -12,7 +12,7 @@ file ends in the same silence that separates two tunes, so it loops end to start
 
 Tunes are dicts: name, by (composer and year), bpm, beats (per bar), form ('AABA'), lead, solo (instrument lists) and one entry per section letter:
 (melody 'pitch:beats' with bars split by '|', chords with the same bars). pickup=True: every section starts with a bar that overlaps the bar before.
-Optional: short=True (a slow 32-bar song: the second chorus starts at the bridge), feel='bossa' (straight quavers), swing (.5 straight to .67), structure (plain form name), intro and end ('quote', 'turn', 'pedal', 'bass' / 'tag', 'vamp', 'hold').
+Optional: hand=8 (the bar where a second player may take over; otherwise the section nearest the middle), short=True (a slow 32-bar song: the second chorus starts at the bridge), feel='bossa' (straight quavers), swing (.5 straight to .67), structure (plain form name), intro and end ('quote', 'turn', 'pedal', 'bass' / 'tag', 'vamp', 'hold').
         band=['clarinet', 'piano', 'bass', 'brushes'], or a list of such lists, one per take. Voices: piano or felt (a muffled upright), vibes, guitar, acoustic,
         clarinet, horn (soft, below the middle of the piano), celesta, strings (a quiet cushion), bass, brushes. Two to five are plenty; ['piano'] alone plays
         its own bass. Without band= every take gets a line-up that suits lead and tempo. Leads and solos are taken from the voices present.
@@ -37,7 +37,7 @@ TUNES = [
  dict(name='O Christmas Tree', bpm=88, beats=3, form='AABA', by='traditional German melody, 16th-18th c.; carol text E. Anschuetz 1824', lead=['piano', 'vibes', 'piano'], solo=['guitar'], A=("r:2.5 C4:.5 | F4:.75 F4:.25 F4:1.5 G4:.5 | A4:.75 A4:.25 A4:1.5 A4:.5 | G4:.5 A4:.5 Bb4:1 E4:1 | G4:1 F4:1 r:1", "C7 | Fmaj7 D7b9 | Gm7 | Gm7 C7 | F6 C7"), B=("r:2.5 C5:.5 | C5:.5 A4:.5 D5:1.5 C5:.5 | C5:.5 Bb4:.5 Bb4:1.5 Bb4:.5 | Bb4:.5 G4:.5 C5:1.5 Bb4:.5 | Bb4:.5 A4:.5 A4:1 r:1", "F6 | Fmaj7 D7 | Gm7 | C7 | Fmaj7 C7"), pickup=True),
  dict(name='Jingle Bells', by='James Lord Pierpont, 1857; chorus in its later traditional form', bpm=104, beats=4, form='A', lead=['piano', 'vibes'], solo=['piano', 'guitar'], A=("B4:1 B4:1 B4:2 | B4:1 B4:1 B4:2 | B4:1 D5:1 G4:1.5 A4:.5 | B4:4 | C5:1 C5:1 C5:1.5 C5:.5 | C5:1 B4:1 B4:1 B4:.5 B4:.5 | B4:1 A4:1 A4:1 B4:1 | A4:2 D5:2 | B4:1 B4:1 B4:2 | B4:1 B4:1 B4:2 | B4:1 D5:1 G4:1.5 A4:.5 | B4:4 | C5:1 C5:1 C5:1.5 C5:.5 | C5:1 B4:1 B4:1 B4:.5 B4:.5 | D5:1 D5:1 C5:1 A4:1 | G4:4", "Gmaj7 | Em7 | Am7 D7 | Bm7 E7 | Am7 | Am7 G6 | A7 | Am7 D7 | Gmaj7 | Em7 | Am7 D7 | Gmaj7 G7 | Cmaj7 | Am7 G6 | Am7 D7 | G6")),
  dict(name='Silent Night', by='Franz Xaver Gruber, 1818', bpm=72, beats=3, form='A', lead=['guitar', 'piano'], solo=['vibes'], A=("G4:1.5 A4:.5 G4:1 | E4:3 | G4:1.5 A4:.5 G4:1 | E4:3 | D5:2 D5:1 | B4:3 | C5:2 C5:1 | G4:3 | A4:2 A4:1 | C5:1.5 B4:.5 A4:1 | G4:1.5 A4:.5 G4:1 | E4:3 | A4:2 A4:1 | C5:1.5 B4:.5 A4:1 | G4:1.5 A4:.5 G4:1 | E4:3 | D5:2 D5:1 | F5:1.5 D5:.5 B4:1 | C5:3 | E5:3 | C5:1 G4:1 E4:1 | G4:1.5 F4:.5 D4:1 | C4:3 | C4:3", "Cmaj7 | Am7 | Cmaj7 | Am7 | Dm7 | G7 | C6 | C7 | Fmaj7 | Dm7 | Cmaj7 | Am7 | Fmaj7 | Dm7 | Cmaj7 | A7 | Dm7 | G7 | Am7 | Am7 | C6 | Dm7 G7 | C6 | C6")),
- dict(name='God Rest Ye Merry, Gentlemen', by='traditional English, 18th c. or earlier', bpm=108, beats=4, form='A', lead=['piano', 'guitar'], solo=['vibes', 'piano'], A=("r:3 D4:1 | D4:1 A4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 | D4:1 E4:1 F4:1 G4:1 | A4:3 D4:1 | D4:1 A4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 | D4:1 E4:1 F4:1 G4:1 | A4:3 A4:1 | Bb4:1 G4:1 A4:1 Bb4:1 | C5:1 D5:1 A4:1 G4:1 | F4:1 D4:1 E4:1 F4:1 | G4:2 F4:1 G4:1 | A4:2 Bb4:1 A4:1 | A4:1 G4:1 F4:1 E4:1 | D4:2 F4:.5 E4:.5 D4:1 | G4:2 F4:1 G4:1 | A4:1 Bb4:1 C5:1 D5:1 | A4:1 G4:1 F4:1 E4:1 | D4:4", "Dm7 | Dm7 | Dm7 G7 | Bbmaj7 A7 | Dm7 | Dm7 | Dm7 G7 | Bbmaj7 A7 | Dm7 | Gm7 | C7 Fmaj7 | Dm7 | Gm7 C7 | Fmaj7 | Em7b5 A7 | Dm7 | Gm7 C7 | Fmaj7 Bbmaj7 | Em7b5 A7 | Dm6"), pickup=True),
+ dict(name='God Rest Ye Merry, Gentlemen', hand=8, by='traditional English, 18th c. or earlier', bpm=108, beats=4, form='A', lead=['piano', 'guitar'], solo=['vibes', 'piano'], A=("r:3 D4:1 | D4:1 A4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 | D4:1 E4:1 F4:1 G4:1 | A4:3 D4:1 | D4:1 A4:1 A4:1 G4:1 | F4:1 E4:1 D4:1 C4:1 | D4:1 E4:1 F4:1 G4:1 | A4:3 A4:1 | Bb4:1 G4:1 A4:1 Bb4:1 | C5:1 D5:1 A4:1 G4:1 | F4:1 D4:1 E4:1 F4:1 | G4:2 F4:1 G4:1 | A4:2 Bb4:1 A4:1 | A4:1 G4:1 F4:1 E4:1 | D4:2 F4:.5 E4:.5 D4:1 | G4:2 F4:1 G4:1 | A4:1 Bb4:1 C5:1 D5:1 | A4:1 G4:1 F4:1 E4:1 | D4:4", "Dm7 | Dm7 | Dm7 G7 | Bbmaj7 A7 | Dm7 | Dm7 | Dm7 G7 | Bbmaj7 A7 | Dm7 | Gm7 | C7 Fmaj7 | Dm7 | Gm7 C7 | Fmaj7 | Em7b5 A7 | Dm7 | Gm7 C7 | Fmaj7 Bbmaj7 | Em7b5 A7 | Dm6"), pickup=True),
  dict(name='What Child Is This (Greensleeves)', by='traditional English, 16th c.', bpm=96, beats=3, form='A', lead=['vibes', 'piano'], solo=['piano'], A=("r:2 A4:1 | C5:2 D5:1 | E5:1.5 F5:.5 E5:1 | D5:2 B4:1 | G4:1.5 A4:.5 B4:1 | C5:2 A4:1 | A4:1.5 G#4:.5 A4:1 | B4:2 G#4:1 | E4:2 A4:1 | C5:2 D5:1 | E5:1.5 F5:.5 E5:1 | D5:2 B4:1 | G4:1.5 A4:.5 B4:1 | C5:1.5 B4:.5 A4:1 | G#4:1.5 F#4:.5 G#4:1 | A4:3 | A4:3 | G5:3 | G5:1.5 F#5:.5 E5:1 | D5:2 B4:1 | G4:1.5 A4:.5 B4:1 | C5:2 A4:1 | A4:1.5 G#4:.5 A4:1 | B4:2 G#4:1 | E4:3 | G5:3 | G5:1.5 F#5:.5 E5:1 | D5:2 B4:1 | G4:1.5 A4:.5 B4:1 | C5:1.5 B4:.5 A4:1 | G#4:1.5 F#4:.5 G#4:1 | A4:3 | A4:3", "Am7 | Am7 | Am7 | G6 | G6 | Fmaj7 | Dm6 | E7 | E7 | Am7 | Am7 | G6 | Em7 | Fmaj7 | E7 | Am6 | Am6 | Cmaj7 | Cmaj7 | G6 | Em7 | Fmaj7 | Dm6 | E7 | E7 | Cmaj7 | Cmaj7 | G6 | Em7 | Fmaj7 | E7 | Am6 | Am6"), pickup=True),
  dict(name='Deck the Halls', by='traditional Welsh (Nos Galan), 18th c.', bpm=100, beats=4, form='A', lead=['vibes', 'piano'], solo=['guitar', 'vibes'], A=("C5:1.5 Bb4:.5 A4:1 G4:1 | F4:1 G4:1 A4:1 F4:1 | G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 | F4:1 E4:1 F4:2 | C5:1.5 Bb4:.5 A4:1 G4:1 | F4:1 G4:1 A4:1 F4:1 | G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 | F4:1 E4:1 F4:2 | G4:1.5 A4:.5 Bb4:1 G4:1 | A4:1.5 Bb4:.5 C5:1 G4:1 | A4:.5 B4:.5 C5:1 D5:.5 E5:.5 F5:1 | E5:1 D5:1 C5:2 | C5:1.5 Bb4:.5 A4:1 G4:1 | F4:1 G4:1 A4:1 F4:1 | D5:.5 D5:.5 D5:.5 D5:.5 C5:1.5 Bb4:.5 | A4:1 G4:1 F4:2", "Fmaj7 | Dm7 | Gm7 C7 | C7 F6 | Fmaj7 | Dm7 | Gm7 C7 | C7 F6 | Gm7 C7 | Fmaj7 | Am7 Dm7 | G7 C7 | Fmaj7 | Dm7 | Bbmaj7 F6 | C7 F6")),
 ]
@@ -76,6 +76,11 @@ def chorus(T):
         x, (r, q) = chs[b][k]; b2, k2 = flat[(i + 1) % len(flat)]; r2, q2 = chs[b2][k2][1]
         if q == '7' and (r2 - r) % 12 == 5 and minor(q2): chs[b][k] = (x, (r, '7b9'))
     return [n for n in mel if n[1] > 1e-6], chs, up
+def hand(T, n):
+    """the bar where one player may take the tune over from another: the new section nearest the middle, or what the tune says itself (hand=8)"""
+    b = 0; at = []
+    for s in T['form'][:-1]: b += len(T[s][0].split('|')) - bool(T.get('pickup')); at.append(b)
+    return T.get('hand') or (min(at, key=lambda b: abs(b - n / 2)) if at else n // 2 if n % 8 or n < 16 else (n // 16) * 8)
 def tonic(mel, chs, bt):
     """the chord under the last melody note"""
     b = int(mel[-1][0] // bt); return [c for x, c in chs[min(b, len(chs) - 1)] if x <= mel[-1][0] % bt + 1e-6][-1]
@@ -107,7 +112,7 @@ class Band:
     """arranges one tune: events per instrument in seconds, and what it chose to do"""
     def __init__(s, T, seconds=230, turn=0):
         s.T, s.bt = T, T['beats']; s.R = R = random.Random(zlib.crc32(f"{T['name']}/{turn}".encode())); s.ev = {i: [] for i in (*KEYS, *GUEST, 'strings', 'bass', 'drums')}; s.stir = []; s.bossa = T.get('feel') == 'bossa'; s.sw = T.get('swing', .5 if s.bossa else .63 if s.bt in (2, 4) else .60)
-        s.mel, s.chs, s.up = chorus(T); s.NB = len(s.chs); s.home = tonic(s.mel, s.chs, s.bt); s.slow = T['bpm'] < 84; one = s.NB * s.bt * 60 / T['bpm']; n = max(2, min(8, round((seconds - 9 * s.bt * 60 / T['bpm']) / one)))
+        s.mel, s.chs, s.up = chorus(T); s.NB = len(s.chs); s.hand = hand(T, s.NB); s.home = tonic(s.mel, s.chs, s.bt); s.slow = T['bpm'] < 84; one = s.NB * s.bt * 60 / T['bpm']; n = max(2, min(8, round((seconds - 9 * s.bt * 60 / T['bpm']) / one)))
         def fits(w): lo, hi, _ = RANGE[w]; o = s.fit(w, s.mel); return all(lo <= p + o <= hi for *_, p in s.mel)
         b = s.lineup = lineup(T, turn, fits); s.felt = 'felt' in b; b = ['piano' if i == 'felt' else i for i in b]; s.has = set(b); s.band = [i for i in b if i in KEYS]; s.guest = [i for i in b if i in GUEST]          # inside, the felt piano is a piano
         s.plan(n, turn); s.clock(); s.perform(); s.ev = {('felt' if s.felt and i == 'piano' else i): e for i, e in s.ev.items() if e}
@@ -337,7 +342,7 @@ class Band:
                 skip = (1 if bt * 60 / s.T['bpm'] > 2.3 else 2) if q['how'] == 'bass' else 0; s.comp(s.comper(who) if q['how'] != 'bass' else R.choice(s.band), B + skip, n - skip, h, still=q['how'] == 'pedal')
             elif kind in ('head', 'solo'):
                 skip = q.get('cut', 0); n += skip; B -= skip; s.off = B * bt          # bars counted as in a whole chorus
-                cut = n // 2 if n % 8 or n < 16 else (n // 16) * 8; aaba = s.T.get('structure', s.T['form']).upper() == 'AABA'
+                cut = s.hand; aaba = s.T.get('structure', s.T['form']).upper() == 'AABA'
                 if q['w2'] != who and aaba and kind == 'head': spans = [(who, 0, n // 2), (q['w2'], n // 2, n * 3 // 4), (who, n * 3 // 4, n)]
                 else: spans = [(who, 0, cut), (q['w2'], cut, n)] if q['w2'] != who else [(who, 0, n)]
                 if q['share']: spans = [(q['share'], 0, cut), (who, cut, n)]; q['w2'] = q['share']     # two choruses only: a solo, then the tune comes home
@@ -361,20 +366,30 @@ class Band:
                 for i, k in enumerate(up[:3] + ([up[0] + 12] if R.random() < .5 else [])): s.add(who, s.sec(B * bt + (1 if s.slow else 1.5)) + i * R.uniform(.17, .24), d * .8, k if who not in GTR else k - 12, 40 - i)
                 if 'brushes' in s.has: s.stir.append((t, t + 1.6, .35))
         s.end = s.sec(len(s.chart) * bt)
-        if s.slow: s.breathe()
+        s.breathe(); s.ring()
     def breathe(s):
         """a slow bar lasts four seconds and a soft chord dies in two: bass notes ring until the harmony moves, holes get a quiet touch of the chord, and the brushes come up a little"""
-        bt = s.bt; turns = [s.sec(b * bt + x) for b, c in enumerate(s.chart) for x, _ in c] + [s.end]; bass = sorted(s.ev['bass'])
-        s.ev['bass'] = [(t, max(d, min([u for u in turns if u > t + .1][:1] + [n[0] for n in bass[i + 1:i + 2]]) - t - .03), p, v) for i, (t, d, p, v) in enumerate(bass)]
+        bt = s.bt; turns = [s.sec(b * bt + x) for b, c in enumerate(s.chart) for x, _ in c] + [s.end]; bass = sorted(s.ev['bass']); hole = 1.5 if s.slow else 1.9
+        if s.slow: s.ev['bass'] = [(t, max(d, min([u for u in turns if u > t + .1][:1] + [n[0] for n in bass[i + 1:i + 2]]) - t - .03), p, v) for i, (t, d, p, v) in enumerate(bass)]
         for q in s.seq:
-            if 'k' not in q: continue
-            lo, hi = q['bar'] * bt, (q['bar'] + len(q['chart'])) * bt; who = q['comp'] if q['comp'] not in (q['who'], q['w2'], q['share']) else s.comper(q['who'], q['w2'], q['share']); a, z = s.sec(lo), s.sec(hi)
-            if not q['brush']: s.stir = [(t, e, v * (1.7 if a - .01 <= t < z - .01 else 1)) for t, e, v in s.stir]
+            if 'k' not in q and q['kind'] != 'intro': continue
+            lo, hi = q['bar'] * bt, (q['bar'] + len(q['chart'])) * bt; busy = [q.get(k) for k in ('who', 'w2', 'share')]; who = q['comp'] if 'comp' in q and q['comp'] not in busy else s.comper(*busy); a, z = s.sec(lo), s.sec(hi)
+            if not q.get('brush', 1) and s.slow: s.stir = [(t, e, v * (1.7 if a - .01 <= t < z - .01 else 1)) for t, e, v in s.stir]
             for b in range(lo + 1, hi):
                 t = s.sec(b); on = [n[0] for w in s.ev if w not in ('strings', 'drums') for n in s.ev[w]]; last = max([o for o in on if o < t + .15], default=0); nxt = min([o for o in on if o >= t + .15], default=z)
-                if t - last < .8 or nxt - last < 1.5 or nxt - t < .4: continue
+                if t - last < .8 or nxt - last < hole or nxt - t < .4: continue
                 c = s.at(b); e = min([u for u in turns if u > t + .1][:1] + [t + 3 * s.spb[b // bt]]); beats = (e - t) / s.spb[b // bt]; under = [p for u, d, p in s.held if u < b + beats and u + d > b + .1]; m = [p for u, d, p in s.lines if u < b + beats and u + d > b + .1]
                 for k, p in enumerate(s.voicing(c, min(min(m, default=72) - 2, 66), under, True, any((w == who or {w, who} <= set(GTR)) and u < b + beats and u + d > b + .1 for w, u, d, p in s.own))): s.add(who, t + .012 + .02 * k, e - t - .02 * k, p, (24 if who in GTR else 25) + 7 * q['heat'] + s.R.gauss(0, 1.5))
+
+    def ring(s):
+        """a rest is not a switched-off room: where nobody plays, the last struck notes ring on until the next one, or until the harmony moves"""
+        turns = sorted({s.sec(b * s.bt + x) for b, c in enumerate(s.chart) for x, _ in c}); L = sorted((t, d, w, i) for w, e in s.ev.items() if w != 'drums' for i, (t, d, *_) in enumerate(e)); end = 0
+        for j, (t, *_) in enumerate(L):
+            if j and t - end > .06 and t < s.end:
+                u = min([v for v in turns if v > end + .25][:1] + [t]) if t - end > 1 else t
+                for a, d, w, i in L[max(0, j - 60):j]:
+                    if w not in ('clarinet', 'horn', 'strings') and a + d > end - .5: n = s.ev[w][i]; s.ev[w][i] = (n[0], max(n[1], min(u, a + d + 2.5) + .04 - a), *n[2:])
+            end = max(end, max((s.ev[w][i][0] + s.ev[w][i][1] for a, d, w, i in L[j:j + 1])))
 
 # ---------------------------------------------------------------- sound
 flt = lambda x, f, k, o=2: sosfilt(butter(o, f, k, fs=SR, output='sos').astype('f4'), x, axis=0).astype('f4')
@@ -413,14 +428,14 @@ def bell(f, db, q=.9):
     A = 10 ** (db / 40); w = 2 * math.pi * f / SR; a, c = math.sin(w) / (2 * q), math.cos(w); d = 1 + a / A; return np.array([[(1 + a * A) / d, -2 * c / d, (1 - a * A) / d, 1, -2 * c / d, (1 - a / A) / d]], 'f4')
 def low(f, db): return shelf(f, -db) * np.array([[10 ** (db / 20)] * 3 + [1] * 3], 'f4')          # a low shelf: the high shelf the other way round, and the level back
 #               gain (dB)  pan  room  high-pass, then shelves and bells
-MIX = dict(piano=(0, -.10, .16, 55, [bell(240, -5, .7), shelf(2400, 5), shelf(5500, 8)]), felt=(0, -.06, .15, 50, [bell(240, -5, .7), shelf(1800, 6)]), vibes=(-1, .20, .20, 120, [bell(270, -4, .7), shelf(3200, 3)]),
+MIX = dict(piano=(0, -.10, .16, 55, [bell(240, -5, .7), shelf(2400, 5), shelf(5500, 8)]), felt=(0, -.06, .15, 50, [bell(240, -5, .7), shelf(1800, 8), shelf(3500, 6)]), vibes=(-1, .20, .20, 120, [bell(270, -4, .7), shelf(3200, 3)]),
            guitar=(0, .24, .16, 90, [low(170, -2), bell(260, -6, .7), bell(3000, 1.5), shelf(5000, 8)]), acoustic=(-1, -.24, .15, 90, [low(170, -2), bell(260, -6, .7), shelf(4500, 8)]), clarinet=(-3, -.16, .24, 150, [bell(280, -2.5, .7), bell(1300, -2), shelf(5000, 1)]), horn=(-3, .14, .26, 80, [bell(280, -4, .7), shelf(1800, 3)]),
            strings=(-6, .05, .30, 110, [bell(280, -5, .7), shelf(3500, 2)]), celesta=(-7, .28, .26, 300, [shelf(3000, -1)]), bass=(-5.5, 0, .03, 38, [low(75, -3), bell(210, -2.5), shelf(750, 7)]), drums=(-9, .08, .14, 45, [shelf(8000, -5)]), stir=(-45, .04, .10, 250, [shelf(9000, -4)]))
 def render(B, tmp=None, seed=0, stats=None):
-    """one tune as float32 stereo at the programme level; the silence after the last ring is cut off"""
+    """one tune as float32 stereo at the programme level; the silence after the last ring is cut off. The two pianos stand a little narrower than they were recorded, or a phone's single speaker would lose 3 dB of them"""
     N = int((B.end + 4.5) * SR); dry, wet = np.zeros((N, 2), 'f4'), np.zeros((N, 2), 'f4'); S = zlib.crc32(B.T['name'].encode()) + seed
     for i, k in enumerate([k for k in B.ev if B.ev[k]] + ['stir'] * bool(B.stir)):
-        db, pan, send, hp, eq = MIX[k]; x = sampler.swish(B.stir, N, S) if k == 'stir' else sampler.play(k, B.ev[k], N, S + 97 * i); x = sosfilt(np.concatenate([butter(2, hp, 'high', fs=SR, output='sos').astype('f4'), *eq]), x, axis=0).astype('f4'); x *= np.array([1 - max(0, pan), 1 + min(0, pan)], 'f4') * np.float32(10 ** (db / 20))
+        db, pan, send, hp, eq = MIX[k]; x = sampler.swish(B.stir, N, S) if k == 'stir' else sampler.play(k, B.ev[k], N, S + 97 * i); x = sosfilt(np.concatenate([butter(2, hp, 'high', fs=SR, output='sos').astype('f4'), *eq]), x, axis=0).astype('f4'); x = x @ np.array([[.85, .15], [.15, .85]], 'f4') if k in ('piano', 'felt') else x; x *= np.array([1 - max(0, pan), 1 + min(0, pan)], 'f4') * np.float32(10 ** (db / 20))
         if stats is not None: stats[k] = round(loudness(x), 1)
         dry += x; x *= np.float32(send); wet += x; del x
     ir = studio()

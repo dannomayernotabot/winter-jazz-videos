@@ -39,7 +39,7 @@ TUNES = [
                  "D6 Bm7 | Gmaj7 A7 | Bm7 E7 | Em7 A7sus | Gmaj7 | A7 F#7 | Bm7 D7 | "
                  "Bm7 Em7 | F#m7 Bm7 | Gmaj7 A7sus | D6 Bm7 | "
                  "Bm7 G#m7b5 | Gmaj7 F#m7 | Em7 A7sus | Cmaj7 A7 | "
-                 "D6 D7 | Gmaj7 Gm6 | Em7 A7 | D6 | Em7 A7")), intro='turn', end='tag'),
+                 "D6 D7 | Gmaj7 Gm6 | Em7 A7 | D6 | Em7 A7")), hand=11, intro='turn', end='tag'),
 
     # hymnal key G
     _tune('Hark! The Herald Angels Sing', 'Felix Mendelssohn, Festgesang, 1840; as a carol by W. H. Cummings, 1855', 'F', -2, 92, 4, 'A',
@@ -51,7 +51,7 @@ TUNES = [
                  "E5:1.5 E5:.5 E5:1 D5:1 | C5:1 B4:1 C5:2 | A4:1 B4:.5 C5:.5 D5:1.5 G4:.5 | G4:1 A4:1 G4:2",
                  "G6 Em7 | Cmaj7 D7 | Bm7 E7 | Am7 D7 | Em7 Cmaj7 | Em7 A7 | D6 Bm7 | A7 D6 | "
                  "Bm7 Em7 | Am7 D7 | Gmaj7 Dm7 G7 | Fmaj7 Em7 | Cmaj7 D7 | Am7 F#m7b5 | Am7 D7 | G6 Em7 | "
-                 "Cmaj7 Bm7 | Am7 Cm6 | Bm7 Em7 | D7sus G6")), feel='bossa', intro='bass', end='vamp'),
+                 "Cmaj7 Bm7 | Am7 Cm6 | Bm7 Em7 | D7sus G6")), hand=8, feel='bossa', intro='bass', end='vamp'),
 
     # key C; one bar is one bar of the 12/8 original
     _tune('O Holy Night', 'Adolphe Adam, Cantique de Noel, 1847', 'Db', 1, 58, 4, 'ABC', ['vibes', 'piano'], ['piano'], dict(
@@ -105,7 +105,7 @@ TUNES = [
               B=("C4:1 E4:1 F4:1.5 F4:.5 | F4:.5 E4:.5 F4:.5 G4:.5 G4:1 F4:1 | F4:1 A4:1 C5:1.5 A4:.5 | A4:.5 G4:.5 F4:.5 E4:.5 F4:2",
                  "Bbmaj7 Bdim7 | F6 Gm7 | Dm7 F7 | Gm7 C7 F6 F6"),
               C=("D5:1.5 D5:.5 C5:1 F4:1 | Bb4:1.5 Bb4:.5 A4:2 | D5:1.5 D5:.5 C5:1 A4:1 | A4:.5 G4:.5 F4:.5 E4:.5 F4:2",
-                 "Bbmaj7 F6 | Gm7 D7 | Gm7 Am7 | C7sus C7 F6 F6")), swing=.57, intro='turn', end='hold'),
+                 "Bbmaj7 F6 | Gm7 D7 | Gm7 Am7 | C7sus C7 F6 F6")), hand=8, swing=.57, intro='turn', end='hold'),
 
     # hymnal key G
     _tune('Ding Dong! Merrily on High', "Branle de l'Official, T. Arbeau, Orchesographie, 1589; as a carol by G. R. Woodward, 1924", 'Bb', 3, 100, 4, 'ABC',
