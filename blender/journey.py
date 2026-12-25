@@ -35,7 +35,9 @@ def build():
 I0 = int(np.argmax((W[:, 2] == 0) & (np.abs(W[:, 0]) < 14))); I1 = int(max(i for i in range(len(W)) if W[i, 2] == 0 and abs(W[i, 0]) < 14))      # first and last waypoint with the runners on Lincoln
 ROADS = lambda k: [(-1., k(1)), (k(I0), k(I1))]          # stretches on a road, along the path: Aspen, Lincoln
 P, A_, T_, SP, ROAD = build(); TDOWN, TLIFT = (float(np.interp(v, A_, T_)) for v in ROAD[1]); ARR = float(T_[-1]); LOOP = (ARR + 9, ARR + 69); DUR = LOOP[1]; FRAMES = int(DUR * FPS)
-def at(t): l = np.interp(t, T_, A_); return np.array([np.interp(l, A_, P[:, i]) for i in range(3)]), l
+_along = PchipInterpolator(np.r_[T_[0] - 1, T_, T_[-1] + 1], np.r_[A_[0], A_, A_[-1]])      # smooth, or the speed changes in steps every half metre and the sleigh stops with a jerk
+def along(t): return _along(np.clip(t, T_[0], T_[-1]))
+def at(t): l = along(t); return np.array([np.interp(l, A_, P[:, i]) for i in range(3)]), l
 def sm(f, t, w=.5): return sum(f(np.clip(t + k * w / 4, 0, T_[-1])) * c for k, c in zip(range(-4, 5), (1, 3, 6, 9, 10, 9, 6, 3, 1))) / 48
 def way(q):
     """direction of travel; still defined when the sleigh stands"""
@@ -54,7 +56,7 @@ def sleigh(t):
     p = at(t)[0]; v = sm(way, t, .5); v2 = sm(way, t + .4, .5); yaw = math.atan2(-v[0], v[1]); dy = (math.atan2(-v2[0], v2[1]) - yaw + math.pi) % (2 * math.pi) - math.pi
     air = float(min(np.clip(off(t) / 30, 0, 1), np.clip((A_[-1] - 28 - at(t)[1]) / 30, 0, 1))); sp = speed(t); pitch = math.atan2(v[2], math.hypot(v[0], v[1])); roll = float(np.clip(math.atan(sp * dy / .4 / 9.8), -.5, .5)) * -air * .8; h = float(np.clip(min(off(t), A_[-1] - 28 - at(t)[1]) / 120, 0, 1)); bob = h * h * (3 - 2 * h) * .35 * math.sin(t * 1.1); return p + np.array([0, 0, bob]), yaw, pitch, roll, float(phase(t)), air
 _ph = np.r_[0, np.cumsum(np.diff(T_) * np.minimum(SP[1:], 5.6) / 2.53)]
-phase = lambda t: np.interp(t, T_, _ph)
+phase = lambda t: np.interp(along(t), A_, _ph)
 # On Lincoln the camera keeps to one side so the team shows, and crosses behind the sleigh only once, from above.
 # At the top of the hill (e - 20) it stays close behind the sleigh, clear of the spruces on the right, and swings out only after the landing.
 # camera, relative to the sleigh's smoothed heading: back, side (+ right), height above the sleigh, look-ahead, look height, lens; one row per moment
@@ -63,7 +65,7 @@ def K():
     return np.array([(0, 9.5, 2, 3, 6, 1.4, 27), (HOLD + 7, 10, 2.2, 2.6, 6, 1.4, 27), (HOLD + 14, 12, 4, 3, 7, .8, 26), (HOLD + 24, 13, 5.5, 4.4, 8, -.4, 25), (d - 16, 12, 4.0, 4.2, 9, -.2, 25), (d - 5, 10, 2.2, 3.0, 8, .8, 27), (d + 3, 8.6, 2.6, 3.0, 6, 1.3, 28), (Y(497), 8.0, 3.0, 2.7, 6, 1.4, 28), (Y(571), 9.0, 2.2, 3.7, 7, 1.4, 28), (Y(655), 8.4, -2.4, 3.5, 6, 1.4, 28), (tl - 9, 8.6, -3.0, 2.9, 7, 1.6, 28), (tl + 1.5, 9.5, -3.6, 1.9, 8, 2.2, 26), (tl + 7, 11, -4.0, 2.2, 7, 1.6, 26), (tl + 15, 12, -4.5, 3.6, 6, .4, 27), (tl + 24, 12, -3.0, 4.2, 8, .4, 28), (tl + 34, 11, 2.5, 3.0, 8, 1.4, 28), (e - 20, 9.5, .6, 4.0, 10, .6, 28), (e - 11, 9, 4, 3.4, 2.2, .7, 27), (e - 3, 9, 13, 5, 3, 1., 26), (e + 5, 8, 15, 6, 3, 1., 26)], float)
 KEY = K(); _k = PchipInterpolator(KEY[:, 0], KEY[:, 1:])
 _m = P[-1] + 4.5 * way(ARR); _r = math.radians(REST_AT)
-REST = (_m - 19 * np.array([math.cos(_r), math.sin(_r), 0]) + np.array([0, 0, 7.]), (math.radians(REST_LOOK), math.radians(-7.5)), 26.)      # the resting camera: place, direction, lens
+REST = (_m - 19 * np.array([math.cos(_r), math.sin(_r), 0]) + np.array([0, 0, 7.]), (math.radians(REST_LOOK), math.radians(-8.6)), 26.)      # the resting camera: place, direction, lens; low enough for the hooves of the near leader to stay in the picture
 OPEN = (np.array([-346.5, 498.5, float(ZA(499)) + 2.3]), (math.radians(145.), math.radians(3.)), 26.)      # the standing camera of the opening
 def camera(t):
     b, sd, h, la, lh, lens = _k(min(t, KEY[-1, 0])); f = lambda q: at(np.clip(q, 0, T_[-1]))[0]; c = sm(f, t, .5); v = sm(way, t, 2.2); v[2] *= .45; v /= np.linalg.norm(v); r = np.array([v[1], -v[0], 0]); r /= np.linalg.norm(r)
@@ -71,8 +73,8 @@ def camera(t):
 def rest(p, g, lens, hand, t):
     """Eases between the moving camera and the two standing ones: at the start and on the ridge at the end."""
     s5 = lambda k: (lambda k: k ** 3 * (10 - 15 * k + 6 * k * k))(float(np.clip(k, 0, 1))); k, b = max(((1 - s5((t - HOLD - 8) / 12), OPEN), (s5((t - ARR + 13) / 22), REST)), key=lambda e: e[0])
-    d = g - p; d /= np.linalg.norm(d); a = math.atan2(d[1], d[0]); a += ((b[1][0] - a + math.pi) % (2 * math.pi) - math.pi) * k; el = math.asin(d[2]) * (1 - k) + b[1][1] * k; q = (p + hand * (1 - k)) * (1 - k) + b[0] * k
-    return q, q + 12 * np.array([math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el)]), float(lens * (1 - k) + b[2] * k)
+    d = g - p; d /= np.linalg.norm(d); a = math.atan2(d[1], d[0]); a += ((b[1][0] - a + math.pi) % (2 * math.pi) - math.pi) * k; dip = s5((t - ARR + 5.5) / 6.5) * (1 - s5((t - ARR - 1.5) / 7.5)); el = math.asin(d[2]) * (1 - k) + b[1][1] * k - math.radians(2.6) * dip; q = (p + hand * (1 - k)) * (1 - k) + b[0] * k
+    return q, q + 12 * np.array([math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el)]), float(lens * (1 - k) + b[2] * k - 2.5 * dip)      # dip: lower and wider while the team passes below the camera, or the hooves of the front pair leave the picture
 if __name__ == '__main__':
     print('duration', round(DUR, 1), 's', FRAMES, 'frames; lift-off at', round(TLIFT, 1), 'down on Lincoln', round(TDOWN, 1)); ts = np.arange(0, DUR, .25); S = [sleigh(t) for t in ts]; pos = np.array([s[0] for s in S]); cam = [camera(t) for t in ts]; cp = np.array([c[0] for c in cam]); ct = np.array([c[1] for c in cam])
     gr = near(pos[:, 1], pos[:, 0]); cg = near(cp[:, 1], cp[:, 0]); off_ = np.array([off(t) > 45 and A_[-1] - at(t)[1] > 60 for t in ts]); print('min sleigh clearance in flight', round(float((pos[:, 2] - gr)[off_].min()), 1), 'camera', round(float((cp[:, 2] - cg)[off_].min()), 1)); print('max pitch', round(max(abs(math.degrees(s[2])) for s in S), 1), 'max roll', round(max(abs(math.degrees(s[3])) for s in S), 1), 'max yaw rate deg/s', round(float(np.abs(np.degrees(np.diff(np.unwrap([s[1] for s in S])))).max() / .25), 1))
