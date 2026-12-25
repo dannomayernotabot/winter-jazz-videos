@@ -14,23 +14,61 @@ def sky(S):
     import kit; from village import Net
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; nt = w.node_tree; N = Net(nt); bg = nt.nodes['Background']; im = bpy.data.images.load(kit.A + '/hdri/qwantani_dusk_2_puresky.hdr'); mp = N.n('Mapping', Vector=N.n('TexCoord').outputs['Generated']); mp.inputs['Rotation'].default_value[2] = 1.9; tx = N.n('TexEnvironment', {'image': im}, Vector=mp.outputs[0]); base = N.mix(1., tx.outputs[0], (.45, .62, 1.15, 1), 'MULTIPLY')
     g = N.n('TexCoord').outputs['Generated']; v = N.n('TexVoronoi', {'feature': 'F1'}, Vector=g, Scale=210.); st = N.m('MULTIPLY', N.step(v.outputs['Distance'], .075, .0), N.step(N.n('SeparateXYZ', Vector=g).outputs[2], .16, .5)); st = N.m('MULTIPLY', st, N.step(N.n('SeparateColor', i0=v.outputs['Color']).outputs[0], .5, 1.)); nt.links.new(N.mix(1., base, N.n('CombineColor', i0=st, i1=st, i2=st).outputs[0], 'ADD'), bg.inputs[0]); bg.inputs[1].default_value = .10; w.mist_settings.start = 0; w.mist_settings.depth = 400; w.mist_settings.falloff = 'LINEAR'
+def rooted(base, deep=.6):
+    """The buildings are level but the street climbs 2 to 3 %, so their low end would hang in the air: every upright standing on the ground is carried on below it."""
+    bpy.context.view_layer.update(); n = 0
+    for o, z in base:
+        if o.type != 'MESH' or o.data.users > 1 or not o.data.vertices: continue
+        me = o.data; M = np.array(o.matrix_world); v = np.empty(len(me.vertices) * 3, 'f'); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); w = v @ M[2, :3] + M[2, 3]; low = np.abs(w - z) < .004
+        if not low.any(): continue
+        e = np.empty(len(me.edges) * 2, 'i'); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); up = np.zeros(len(v), bool); d = w[e[:, 1]] - w[e[:, 0]]; up[e[d > .02, 0]] = True; up[e[d < -.02, 1]] = True; q = low & up
+        if q.any(): v[q] -= np.linalg.inv(M[:3, :3])[:, 2] * deep; me.vertices.foreach_set('co', v.ravel()); me.update(); n += int(q.sum())
+    return n
 def build(t0, t1, W, H, spp):
     bpy.ops.wm.read_factory_settings(use_empty=True); import street, hero, kit, facade; from blocks import streetscape; S = bpy.context.scene; T = time.time(); say = lambda *a: print(f'[{time.time() - T:5.0f}s {mem()}GB]', *a, flush=True)
     def C(n): c = bpy.data.collections.new(n); S.collection.children.link(c); return c
     ts = np.linspace(t0, t1, 24); cam = np.array([J.camera(t)[0] for t in ts]); pos = np.array([J.at(t)[0] for t in ts]); road = np.abs(cam[:, 0]) < 14; ground = road.any(); y0, y1 = (cam[road, 1].min() - 14, cam[road, 1].max() + 135) if ground else (0, 0)
-    tw = C('town'); n = 0
+    tw = C('town'); n = 0; base = []
     for b in BLOCKS:
         m = importlib.import_module('blocks.' + b)
         for k, f in m.BUILDINGS.items():
-            s = FRONT[k]; facade.F.lod = 0 if y0 < s < y1 else 1; f(tw, float(J.Z(s)) + .15); n += 1
-    facade.F.lod = 0; say(n, 'buildings')
+            s = FRONT[k]; facade.F.lod = 0 if y0 < s < y1 else 1; z = float(J.Z(s)) + .15; old = set(tw.objects); f(tw, z); base += [(o, z) for o in set(tw.objects) - old]; n += 1
+    facade.F.lod = 0; say(n, 'buildings,', rooted(base), 'corners set into the ground')
     st = C('streetscape'); streetscape.ground(st, 330, 1000, .14 if ground else .4, J.Z, J.trail)
     streetscape.dress(st, max(372, y0) if ground else 372, 940, J.Z); street.MERGE.flush(tw); say('streetscape')
-    import terrain; te = C('terrain'); [getattr(terrain, f)(te) or say(f) for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains') if hasattr(terrain, f)]
+    import terrain; te = C('terrain'); [getattr(terrain, f)(te) or say(f) for f in ('hill', 'forest', 'lights', 'jumps', 'river', 'town', 'mountains') if hasattr(terrain, f)]; tracks(te)
+_snow = []
+def snow(x, y):
+    """Height of the hill's snow as it is rendered (None off the crest); terrain.H is finer than the mesh and differs by some centimetres."""
+    if not _snow:
+        from mathutils.bvhtree import BVHTree
+        m = bpy.data.objects['hill'].data; V = np.empty(len(m.vertices) * 3, 'f4'); m.vertices.foreach_get('co', V); V = V.reshape(-1, 3); e = J.P[-1]; m.calc_loop_triangles(); F = np.empty(len(m.loop_triangles) * 3, 'i4'); m.loop_triangles.foreach_get('vertices', F); F = F.reshape(-1, 3); k = (np.abs(V[:, :2] - e[:2]) < 90).all(1)[F].all(1); _snow.append(BVHTree.FromPolygons(V.tolist(), F[k].tolist()))      # the very triangles that are rendered
+    h = _snow[0].ray_cast(Vector((x, y, 999)), Vector((0, 0, -1)))[0]; return h and h.z
+def settle(r, deer, t, air):
+    """On the crest: lays the runners on the snow and stands every reindeer in it (3 cm), whatever the ground does between them. Fades in over the touch-down; before that nothing dips under."""
+    left = J.A_[-1] - J.at(t)[1]; w = float(np.clip(1 - air / .25, 0, 1)); w = w * w * (3 - 2 * w); go = lambda c: c - (w * -.03 + (1 - w) * max(c, -.03))
+    for a in deer: a.rotation_euler.x = 0
+    if left > 60: return
+    M = lambda x, y: r.location + r.rotation_quaternion @ Vector((x, y, 0)); gap = lambda x, y: (lambda q: q.z - (snow(q.x, q.y) or -99))(M(x, y)); q = [(x, y) for x in (-.52, .52) for y in (-1, 0, 1)]; z, rx, ry = np.linalg.lstsq(np.array([(1, x, y) for x, y in q]), np.array([gap(x, y) for x, y in q]), rcond=None)[0]
+    r.rotation_quaternion = r.rotation_quaternion @ (Matrix.Rotation(math.atan(rx) * w, 3, 'Y') @ Matrix.Rotation(-math.atan(ry) * w, 3, 'X')).to_quaternion(); r.location.z -= w * (z + .012) + (1 - w) * min(0, z + .012)      # the runners lie flat on the snow
+    for a in deer: x, y = a.location[:2]; f, h = go(gap(x, y + .4)), go(gap(x, y - .65)); a.location.z -= h + (f - h) * .65 / 1.05; a.rotation_euler.x = -math.atan((f - h) / 1.05)
+def tracks(col):
+    """What the landing leaves in the snow of the crest: two runner grooves and trodden prints, uncovered as the sleigh passes (pose sets NOW)."""
+    from terrain import mesh; from kit import mat, principled
+    e = J.A_[-1]; v = J.way(J.ARR); v = v / np.hypot(*v[:2]); L = np.arange(e - 34, e + 11, .2); X = np.linspace(-1.05, 1.05, 11); c = np.array([[np.interp(l, J.A_, J.P[:, i]) for i in (0, 1)] + v[:2] * max(l - e, 0) for l in L]); g = np.gradient(c, axis=0); g /= np.hypot(*g.T)[:, None]
+    q = c[:, None] + X[None, :, None] * np.c_[g[:, 1], -g[:, 0]][:, None]; V = np.array([(x, y, (snow(x, y) or 0) + .02) for x, y in q.reshape(-1, 2)]); n, k = len(L), len(X); i = np.arange(n * k).reshape(n, k); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)[:, ::-1]
+    def f(N):
+        x, l = N.n('Attribute', {'attribute_name': 'x'}).outputs['Fac'], N.n('Attribute', {'attribute_name': 'l'}).outputs['Fac']; now = N.n('Value'); now.name = 'NOW'; now.outputs[0].default_value = 1e6; a = N.m('ABSOLUTE', x); G = N.n('NewGeometry').outputs['Position']; since = lambda d, w: N.step(N.m('SUBTRACT', N.m('ADD', now.outputs[0], d), l), 0., w); touch = N.step(l, e - 31, e - 28)
+        run = N.m('MULTIPLY', N.step(N.m('ABSOLUTE', N.m('SUBTRACT', a, .52)), .075, .035), since(1., .3)); hoof = N.m('MULTIPLY', N.step(N.n('TexVoronoi', {'feature': 'F1'}, Vector=G, Scale=2.6).outputs['Distance'], .30, .18), N.m('MULTIPLY', N.step(a, .95, .7), since(10., 7.)))
+        sh = principled(N, Base_Color=N.mix(run, (.62, .69, .84, 1), (.42, .50, .70, 1)), Roughness=.6); N.out(N.n('MixShader', i0=N.m('MULTIPLY', touch, N.m('MAXIMUM', N.m('MULTIPLY', run, .85), N.m('MULTIPLY', hoof, .6))), i1=N.n('BsdfTransparent'), i2=sh))
+    o = mesh(col, 'crest_tracks', V, [F], [mat('crest_tracks', f)], attrs=dict(x=np.tile(X, n), l=np.repeat(L, k)), smooth=True); o.visible_shadow = o.visible_diffuse = False
     h = C('hero'); hero.team(h); root = bpy.data.objects.new('ROOT', None); h.objects.link(root); root.rotation_mode = 'QUATERNION'
     for o in list(h.objects):
         if o is not root and not o.parent: o.parent = root
     say('sleigh'); sky(S); c = bpy.data.cameras.new('c'); c.clip_end = 30000; c.dof.use_dof = True; c.dof.aperture_fstop = 3.2; co = bpy.data.objects.new('c', c); S.collection.objects.link(co); S.camera = co
+    m = bpy.data.materials.get('crest_tracks')
+    if m: m.node_tree.nodes['NOW'].outputs[0].default_value = float(J.at(t)[1])
+    settle(r, [a for a in bpy.data.objects if 'ph' in a], t, air)
     S.render.engine = 'CYCLES'; Y = S.cycles; Y.samples = spp; Y.use_adaptive_sampling = True; Y.adaptive_threshold = .03; Y.use_denoising = True; Y.denoiser = 'OPENIMAGEDENOISE'; Y.max_bounces = 6; Y.diffuse_bounces = 2; Y.glossy_bounces = 2; Y.transmission_bounces = 2; Y.transparent_max_bounces = 20; Y.sample_clamp_indirect = 3; Y.use_light_tree = True; Y.caustics_reflective = Y.caustics_refractive = False; S.render.use_persistent_data = True; S.cycles_curves.shape = 'RIBBONS'
     S.render.resolution_x, S.render.resolution_y = W, H; S.view_layers[0].use_pass_mist = True; im = S.render.image_settings; im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '16'; im.exr_codec = 'DWAA'
 def idle(t, k, on):

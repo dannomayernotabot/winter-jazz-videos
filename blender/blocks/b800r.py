@@ -176,7 +176,7 @@ def b813(col, z):
     f.box(c - 1.6, c + 1.6, y - .06, y + .01, 2.2, 2.32, oak); [f.box(c - k, c + k, y - .05, y - .03 + .004 * i, 2.45 + i * .11, 2.56 + i * .11, nite, 0) for i, k in enumerate((1.0, .75, .48, .2))]; light(col, f.P(c, -.8, 3.0), 40, .6, (1, .66, .36))
     # marquee: rounded lit cabinets either side of a shaped centre (sizes read off a photo at the wall plane, so scaled for standing nearer the lens)
     M0 = f.M; f.M = f.b.M = M0 @ Matrix.Translation((0, 0, 1.6)) @ Matrix.Diagonal((.93, 1, .93, 1)) @ Matrix.Translation((0, 0, -1.6))
-    yf, z0, z1 = 1.62, 3.1, 5.02; A, Bz = 1.62, yf; el = [(c - 2.34 - A * math.cos(t * PI / 28) ** .7, Bz * math.sin(t * PI / 28) ** .62) for t in range(15)]; lens = [0]; panel = glow((1, .90, .74), 1.5)
+    yf, z0, z1 = 1.62, 3.1, 5.02; A, Bz = 1.62, yf; el = [(c - 2.34 - A * math.cos(t * PI / 28) ** .7, Bz * math.sin(t * PI / 28) ** .62) for t in range(15)]; lens = [0]; panel = glow((1, .90, .74), .45)
     for p, q in zip(el, el[1:]): lens.append(lens[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
     def on(x):   # arc length from the wall -> plan point and outward normal on the left cabinet
         i = max(0, min(13, next((k for k in range(14) if lens[k + 1] >= x), 13))); t = (x - lens[i]) / (lens[i + 1] - lens[i]); p, q = el[i], el[i + 1]; d = Vector((q[0] - p[0], q[1] - p[1])).normalized(); return p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, -d.y, d.x

@@ -152,6 +152,7 @@ def stock(f, x0, x1, z0, z1, kind):
             for g in (-1, 1):
                 q = x + g * w / n * .46
                 if x0 + .2 < q < x1 - .2 and (g > 0 or i == 0): pile(q, -.42, z) if R.random() < (.35 if kind == 'west' else .8) else [boot(b, q + e, -.45, z, cc) for cc in [R.choice([(.25, .1, .04), (.06, .035, .025), (.34, .18, .08)])] for e in (-.065, .065)]
+    if kind in ('clothes', 'west', 'ski'): L = light(col, M @ Vector(((x0 + x1) / 2, -.24, z1 - .12)), 25 * w, w * .8, (1, .7, .42), rot=M.to_3x3().to_4x4() @ Matrix.Rotation(-.8, 4, 'X'), sy=.1); L.visible_camera = False      # from the glass inwards: lit only from behind, dark-dressed mannequins looked like black headless figures
     light(col, M @ Vector(((x0 + x1) / 2, -1.6, z1 - .1)), (60 if kind == 'bar' else 95) * w, w * .7, (1, .64, .34), sy=1.6); kind == 'bar' or bulbs(col, [M @ Vector((x0 + .1 + i * .16, -.16, z1 - .12 - .05 * math.sin(i * .9))) for i in range(int((w - .1) / .16))], GOLD, .011)
 class W(F):
     """A facade facing any way: L and R are its lower corners (world x, s) as the viewer sees them."""

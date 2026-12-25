@@ -288,7 +288,7 @@ def lights(col, power=1.):
         for (s, d), a, b, w in zip(q, f(2), f(3), f(4)): spot(s, d, a, b, float(H(s, d)) + 34., w * len(row) / len(q), 140); n += 1
     for i, (s, d, a, b, real) in enumerate(ps):
         z = float(H(s, d)); t = z + 14.5; v = np.array([b - d, a - s]); v = v / np.hypot(*v); w = np.array([-v[1], v[0]]); B.beam((d, s, z - 1), (d, s, t), .13, g); B.beam((d - w[0] * 1.5, s - w[1] * 1.5, t - .3), (d + w[0] * 1.5, s + w[1] * 1.5, t - .3), .06, g)
-        for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.add([[q - X / 2 - U / 2, q + X / 2 - U / 2, q + X / 2 + U / 2, q - X / 2 + U / 2]], FLOOD, 60.); B.add([[q - X / 2 + U / 2, q + X / 2 + U / 2, q + X / 2 - U / 2, q - X / 2 - U / 2]], FLOOD, 60.)
+        for k in (-1.2, 0, 1.2): o = np.array([d + w[0] * k + v[0] * .15, s + w[1] * k + v[1] * .15, t - .25]); X = np.r_[w, 0] * .55; Y = np.r_[v * .77, -.64] * .16; U = np.cross(X, Y); U = U / np.linalg.norm(U) * .45; B.box(o - X / 2 - U / 2, X, Y, U, g); q = o + Y * 1.06; B.box(q - X / 2 - U / 2, X, Y * 1.2, U, FLOOD, 22.)      # a lit block, not a flat panel: seen edge-on a panel is thinner than a pixel and blinks
         if real and i > 16: spot(s + v[1] * .6, d + v[0] * .6, a, b, t + 7., real); n += 1
     B.done(col, 'masts', townmat(), False); return n
 def jumps(col):
