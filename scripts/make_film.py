@@ -25,8 +25,8 @@ import sys, os, json, time, math, hashlib, ast, io, re, tokenize, signal, subpro
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FPS = 24
 DEFAULTS = dict(
     size='1280x720', key_scale=2., key_spp=4, key_spacing=2., still_passes=8,      # still_passes: a picture that stands on screen for long is the mean of this many renders
-    layer_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
-    fstop=3.2, shutter=.5, rides=4, every=3600., fade=5., crf=18, preset='slow', music='build/music/soundtrack.flac', clip=240)
+    layer_spp=16, light_spacing=20., light_size=768, light_spp=24, overlap=2, max_full=26, full_px=390., max_keys=120,  # cycle: resting loops until smoke, cars and snow repeat (the sleigh repeats every loop); overlap: key intervals shared by two stretches; full_px: a front larger than this (pixels at 1280 wide) is built in full detail
+    fstop=3.2, shutter=.5, rides=4, every=3600., cycle=5, fade=5., crf=18, preset='slow', music='build/music/soundtrack.flac', clip=240)
 BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
 STAGES = 'hero life crest town light0 light keys layers frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small')
 
@@ -230,7 +230,7 @@ class Film:
         land = [n for n in ('settle', 'snow') if any(q[0] and n in q[0] for q in C.load('film')[1])]      # film.py stands the team in the snow of the crest, at the very end of the route
         way_end = R.way[1:] - R.J.A_[-1] if land else np.full(R.N + 1, -1e3); crest = way_end >= -62      # how far the end of the route is
         tools = dict(key=(C.part('keys', ['look', 'shoot', 'film_cam']), C.part('fast', ['apply'] + ['far_bulbs'] * any(q[0] == {'far_bulbs'} for q in C.load('fast')[1]))), cap=(C.part('herolayer', ['capture']), C.part('fast', ['quiet_emitters'])), pose=[C.part('film', ['pose'], land), C.part('film', ['pose'])], bake=(C.part('herolayer', ['bake']), C.part('fast', ['quiet_emitters'])),
-                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [st.data('blender/' + f) for f in ('warp.c', 'herolayer.c') if os.path.exists(f'{src}/blender/{f}')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
+                     layer=(C.part('herolayer', ['attach', 'layers', 'setup', 'keyed', 'sideways']), C.part('fast', ['thin_fur', 'quiet_emitters'])), look=(C.whole(['warp', 'grade']), C.part('herolayer', ['lay']), [(f, st.data('blender/' + f)) for f in sorted(os.listdir(src + '/blender')) if f.endswith('.c')], C.text('picture'), C.path('life') and h(tokens(C.load('life')[0]))),
                      join=C.text('do_join'), clip=C.text('do_clip'), video=C.text('do_video'), build=(C.text('do_town'), C.part('lean', ['lean'])), hero=C.text('do_hero'))
         build = C.pick('film', ['build']); base = C.imports([q[2] for q in build]) - {'hero', 'journey', 'fast', 'lean', 'film'}; built = C.part('film', ['build'])
         s.hero = Scene(st, 'hero', 'sleigh', [tools['hero'], C.whole(['hero'])]); s.life = Scene(st, 'life', 'places', [C.part('life', ['bake']), C.whole(['terrain'])]) if C.path('life') else None
@@ -257,23 +257,24 @@ class Film:
             i = int(np.searchsorted(s.cf, f, 'right')) - 1; a = int(s.cf[i]); b = int(s.cf[i + 1]) if i + 1 < len(s.cf) else None; mix = 0. if b is None else float((W[f] - W[a]) / max(W[b] - W[a], 1e-6))
             if mix < 1e-6: b = None
             A, B = s.light[a], s.light.get(b); s.layers.append(Item(st, 'layers', f'f{f:05d}', [tools['layer'], tools['pose'][int(crest[f])], rd(R._c[f:f + 3]), rd(R.pose[f:f + 3]), f, rd(R.J.LOOP), rd(mix), s.W, s.H, cfg['layer_spp']], [s.hero, A, B, s.crest if crest[f] else None], crest=lambda f=f: s.crest.base + '.npz' if crest[f] else None, frame=f, a=lambda A=A: A.base, b=lambda B=B: B and B.base, mix=mix, W=s.W, H=s.H, spp=cfg['layer_spp']))
-            sc, up = [], []
+        loops = max(1, round((cfg['every'] * FPS - R.R) / R.L)); s.cyc = cyc = max(1, min(int(cfg['cycle']), loops))      # the still town and the sleigh of the first resting loop serve all the others
+        for f in range(R.N + (cyc - 1) * R.L):
+            real, f = f, f if f < R.N else R.R + (f - R.R) % R.L; sc, up = [], []
             for n, w in s.cover(f):
                 m = s.between(n, f); ks = [s.keys[n, k] for k, _ in m]; up += [q for k in ks for q in k]; sc.append(dict(keys=ks, u=[v for _, v in m], w=w))
             late = R.look(f, s.W, s.H, True) if cfg['shutter'] and not R.still(f, min(f + 1, R.N)) else None; cam = R.look(f, s.W, s.H); foc = float(np.linalg.norm(R.pose[f + 1, :3] - R.cam(f)[:3])); lay = s.layers[f]
-            par = dict(frame=f, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
-            s.frames.append(Item(st, 'frames', f'f{f:05d}', [tools['look'], rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), f, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H], up + [lay, s.life], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[f].scenes = sc
+            par = dict(frame=real, period=60 * cyc, W=s.W, H=s.H, cam=cam, late=late, fstop=cfg['fstop'], focus=foc, layer=lambda lay=lay: lay.base, scenes=lambda sc=sc: [dict(u=q['u'], w=q['w'], keys=[dict(cam=k[0].par['cam'], files=[i.base + '.exr' for i in k]) for k in q['keys']]) for q in sc])
+            s.frames.append(Item(st, 'frames', f'f{real:05d}', [tools['look'], cyc, rd(cam['M']), rd(R.cam(f)[3:]), late and rd(late['M']), real, rd(foc, 3), cfg['fstop'], [(len(q['keys']), rd(q['u']), rd(q['w'])) for q in sc], s.W, s.H], up + [lay, s.life], life=lambda: s.life and s.life.base + '.npz', **par)); s.frames[-1].weight = 1. if late else .4
         # --- joins
         s.joins = []
         for n in range(len(s.towns) - 1):
             for k in sorted(set(s.towns[n].q['keys']) & set(s.towns[n + 1].q['keys'])): a, b = (s.keys[m, s.same[k]] for m in (n, n + 1)); s.joins.append(Item(st, 'joins', f'j{k:05d}', [tools['join']], a + b, a=lambda a=a: [i.base + '.exr' for i in a], b=lambda b=b: [i.base + '.exr' for i in b], frame=k))
         # --- clips: as scripts/assemble_video.py, in short pieces
-        X = round(cfg['fade'] * FPS); q = cfg['clip']; r, n = R.R, R.N; enc = [tools['clip'], cfg['crf'], cfg['preset'], s.W, s.H]; assert 0 < X < min(R.R, R.L), 'the fade must be shorter than the ride and the resting loop'
+        X = round(cfg['fade'] * FPS); q = cfg['clip']; r = R.R; enc = [tools['clip'], cfg['crf'], cfg['preset'], s.W, s.H]; assert 0 < X < min(R.R, R.L), 'the fade must be shorter than the ride and the resting loop'
         def clip(name, kind, F, G=()): c = Item(st, 'clips', name, enc + [kind, len(F)], [s.frames[f] for f in (*F, *G)], mode=kind, n=len(F), crf=cfg['crf'], preset=cfg['preset'], W=s.W, H=s.H, files=lambda: [(s.frames[f].base + '.png', s.frames[f].side['files']['.png'][1]) for f in (*F, *G)]); c.weight = len(F) / q; c.n = len(F); c.F = (*F, *G); return c
         cut = lambda a, b, w: [clip(f'{w}{i:05d}', 'plain', range(i, min(i + q, b))) for i in range(a, b, q)]
-        s.open, s.ride, s.rest, s.back = clip('open', 'open', range(X)), cut(X, r, 'ride'), cut(r, n, 'rest'), clip('back', 'back', range(r, r + X), range(X)); s.clips = [s.open] + s.ride + s.rest + [s.back]
-        loops = max(1, round((cfg['every'] * FPS - r) / R.L)); seq = []
-        for i in range(int(cfg['rides'])): seq += [s.back if i else s.open] + s.ride + s.rest * loops
+        s.open, s.ride, s.rest, s.back = clip('open', 'open', range(X)), cut(X, r, 'ride'), [cut(r + i * R.L, r + (i + 1) * R.L, 'rest') for i in range(cyc)], clip('back', 'back', range(r + loops % cyc * R.L, r + loops % cyc * R.L + X), range(X)); s.clips = [s.open] + s.ride + sum(s.rest, []) + [s.back]; seq = []
+        for i in range(int(cfg['rides'])): seq += [s.back if i else s.open] + s.ride + sum((s.rest[j % cyc] for j in range(loops)), [])
         s.seq = seq; s.total = sum(c.n for c in seq); mus = cfg['music'] if os.path.isabs(cfg['music']) else f"{s.src}/{cfg['music']}"; s.audio = s.video = None; s.loops = loops
         if os.path.exists(mus):
             s.audio = Item(st, 'audio', 'music', [st.data(cfg['music']) if not os.path.isabs(cfg['music']) else filehash(mus), s.total, tools['video']], [], music=os.path.realpath(mus), seconds=s.total / FPS)
@@ -283,7 +284,7 @@ class Film:
         s.targets = set(map(id, s.items))
     def shown(s, n, X):
         """Which film frames are on screen at frame n of the video"""
-        per = s.R.R + s.loops * s.R.L; i, q = divmod(n, per); r = s.R.R; f = q if q < r else r + (q - r) % s.R.L; return [r + q, q] if i and q < X else [f]
+        per = s.R.R + s.loops * s.R.L; i, q = divmod(n, per); r = s.R.R; f = q if q < r else r + (q - r) % (s.cyc * s.R.L); return [r + s.loops % s.cyc * s.R.L + q, q] if i and q < X else [f]
     def route_value(s, n):
         import numpy as np; J = s.R.J; g = dict(Z=np.arange(300, 1010, 2.), ZA=np.arange(420, 660, 2.), trail=np.arange(330, 1000, 2.)); v = getattr(J, n, None)
         if n in g and callable(v): return h(rd(np.array([np.ravel(v(float(q))) for q in g[n]], float), 4))
@@ -357,7 +358,8 @@ class Film:
             a, b = (round(float(v) * FPS) for v in only.split('-')); F = s.frames[max(a, 0):b + 1]; s.want(F); s.targets |= {id(j) for j in s.joins if all(id(u) in s.targets for u in j.up)}      # a join inside this piece is measured too
         if part:
             i, n = map(int, part.split('/')); assert 1 <= i <= n; import numpy as np; c = np.zeros(s.R.N)       # cost along the film, then n equal pieces, cut at the nearest border of two stretches if that is close
-            for f in range(s.R.N): c[f] = s.layers[f].est() + s.frames[f].est()
+            for f in range(s.R.N): c[f] = s.layers[f].est()
+            for f, q in enumerate(s.frames): c[min(f, s.R.N - 1)] += q.est()
             for t in s.towns:
                 c[t.q['f0']] += t.est()
                 for k in t.keys: c[min(int(k.name[1:6]), s.R.N - 1)] += k.est()
@@ -366,7 +368,7 @@ class Film:
             for j in range(1, n): v = c[-1] * j / n; f = int(np.searchsorted(c, v)); g = min(B, key=lambda q: abs(c[q] - v), default=f); edge.append(g if abs(c[g] - v) < .15 * c[-1] / n else f)
             a, b = (edge + [s.R.N])[i - 1:i + 1]; s.range = a, b; mine = lambda f: a <= f < b or i == n and f >= b; T = {id(s.hero), id(s.life), id(s.crest)}
             for t in s.towns: T |= {id(k) for k in t.keys if mine(int(k.name[1:6]))} | {id(k) for k in t.caps if mine(k.par['frame'])}
-            T |= {id(l) for f, l in s.light.items() if mine(f)}; T |= {id(s.layers[f]) for f in range(a, b) if all(id(u) in T or u is s.hero for u in s.layers[f].up)}; T |= {id(s.frames[f]) for f in range(a, b) if all(id(u) in T for u in s.frames[f].up)}; T |= {id(c) for c in s.clips + s.joins if all(id(u) in T for u in c.up)}
+            T |= {id(l) for f, l in s.light.items() if mine(f)}; T |= {id(s.layers[f]) for f in range(a, b) if all(id(u) in T or u is s.hero for u in s.layers[f].up)}; T |= {id(s.frames[f]) for f in range(a, b if i < n else len(s.frames)) if all(id(u) in T for u in s.frames[f].up)}; T |= {id(c) for c in s.clips + s.joins if all(id(u) in T for u in c.up)}
             s.targets = T | {id(t) for t in s.towns if any(id(k) in T for k in t.keys + t.caps)}
     def outdated(s):
         out = {}
@@ -382,7 +384,7 @@ class Film:
         s.targets = T
     def problems(s):
         """What the checks found in the results so far"""
-        import numpy as np; out = []; N = s.R.N; m = s.cfg['music']; m = read_json((m if os.path.isabs(m) else f'{s.src}/{m}').rsplit('.', 1)[0] + '.json')
+        import numpy as np; out = []; N = len(s.frames); m = s.cfg['music']; m = read_json((m if os.path.isabs(m) else f'{s.src}/{m}').rsplit('.', 1)[0] + '.json')
         if isinstance(m, dict) and 'film' in m:
             J = s.R.J; clips = [s.R.R, s.R.L, round(s.cfg['fade'] * FPS), s.loops, int(s.cfg['rides'])]; way = [round(float(getattr(J, k)), 4) for k in ('HOLD', 'TDOWN', 'TLIFT', 'ARR') if hasattr(J, k)] + [round(float(v), 4) for v in J.LOOP]
             if m['film'].get('clips', clips) != clips or m.get('route', way) != way: out.append('the soundtrack was made for another cut or route of the film: run music/soundtrack.py build again')
@@ -522,8 +524,8 @@ def do_views(s, job):
             S.render.use_border = False
             if cut > 1:
                 if len(K) < cut: break
-                join_bands([K[k] for k in range(cut)], p + '.exr')
-            s.finish(it, {'.exr': p + '.exr'}, sum(float(q[:-4].rsplit('-', 1)[1]) for q in K.values()) if cut > 1 else last['keys'], dict(peak=peak()))
+                join_bands(sorted(set(K.values())), p + '.exr')
+            s.finish(it, {'.exr': p + '.exr'}, sum(float(q[:-4].rsplit('-', 1)[1]) for q in set(K.values())) if cut > 1 else last['keys'], dict(peak=peak()))
             for q in os.listdir(os.path.dirname(it['base'])):
                 if q.startswith(os.path.basename(it['base']) + '.band'): os.remove(f"{os.path.dirname(it['base'])}/{q}")
         else:
@@ -534,13 +536,18 @@ LAP = 32
 def band(H, n, k):
     """Rows of band k of n, from the top, with some rows shared with its neighbours"""
     return max(0, k * H // n - LAP), min(H, (k + 1) * H // n + LAP)
+def band_id(f): return tuple(map(int, f.rsplit('.band', 1)[1].split('-')[:2]))
 def band_files(base, n):
-    d, b = os.path.split(base); F = os.listdir(d) if os.path.isdir(d) else (); return {int(q[len(f'{b}.band{n}-'):].split('-')[0]): f'{d}/{q}' for q in F if q.startswith(f'{b}.band{n}-')}
+    """{band number: file} of what there is of this picture in n bands. A band of an earlier, coarser division stands for all the finer ones it covers"""
+    d, b = os.path.split(base); out = {}
+    for m, k, q in sorted((*band_id(q), q) for q in (os.listdir(d) if os.path.isdir(d) else ()) if q.startswith(b + '.band')):
+        if n % m == 0: [out.setdefault(i, f'{d}/{q}') for i in range(k * n // m, (k + 1) * n // m)]
+    return out
 def join_bands(F, out):
     """One key picture from its bands. They melt into each other over the shared rows, because each was cleaned of grain by itself; distances are not mixed"""
-    import numpy as np, warp, OpenEXR; n = len(F); rgb = z = wt = None
-    for k, f in enumerate(F):
-        e = warp.exr(f); c, d = e['Combined'], e['Depth']; H, W = d.shape; a, b = band(H, n, k); y = np.arange(H, dtype='f4'); w = np.minimum(np.clip((y - a - 2) / (2 * LAP - 4), 0, 1) if a else 1, np.clip((b - 3 - y) / (2 * LAP - 4), 0, 1) if b < H else 1).astype('f4')[:, None, None]
+    import numpy as np, warp, OpenEXR; rgb = z = wt = None
+    for f in F:
+        n, k = band_id(f); e = warp.exr(f); c, d = e['Combined'], e['Depth']; H, W = d.shape; a, b = band(H, n, k); y = np.arange(H, dtype='f4'); w = np.minimum(np.clip((y - a - 2) / (2 * LAP - 4), 0, 1) if a else 1, np.clip((b - 3 - y) / (2 * LAP - 4), 0, 1) if b < H else 1).astype('f4')[:, None, None]
         if rgb is None: rgb, z, wt = np.zeros_like(c), np.zeros_like(d), np.zeros((H, 1, 1), 'f4')
         rgb += np.where(w > 0, c, 0) * w; wt += w; own = slice(k * H // n, (k + 1) * H // n); z[own] = d[own]
     assert wt.min() > .5, 'the bands do not cover the picture'; OpenEXR.File({'compression': OpenEXR.DWAA_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray((rgb / wt)[..., i]).astype('f2') for i, c in enumerate('RGB')} | {'Depth.V': z}).write(out)
@@ -574,9 +581,9 @@ def tiny(im):
     """18 x 32 brightness values of a picture, for finding jumps between frames"""
     import numpy as np; H, W = im.shape[:2]; a = im.mean(-1); b = np.add.reduceat(np.add.reduceat(a, np.arange(18) * H // 18, 0), np.arange(32) * W // 32, 1) / (np.diff(np.r_[np.arange(18) * H // 18, H])[:, None] * np.diff(np.r_[np.arange(32) * W // 32, W])[None]); return base64.b64encode((b * 256).clip(0, 65535).astype('<u2').tobytes()).decode()
 _keys, _plate = {}, {}
-def picture(it, out, tmp):
+def picture(it, out):
     """One finished frame: the still town between its key pictures, camera blur, the sleigh laid over it, the small movements of life.py, then haze, snow, glow and film colour from grade.py"""
-    import numpy as np, warp, grade, herolayer, journey as J, OpenEXR; W, H, cam = it['W'], it['H'], it['cam']; info = {}
+    os.environ['LIFE_PERIOD'] = str(it['period']); import numpy as np, warp, grade, herolayer, journey as J; from PIL import Image; W, H, cam = it['W'], it['H'], it['cam']; info = {}
     def key(k):
         q = tuple(k['files'])
         if q not in _keys:
@@ -595,10 +602,9 @@ def picture(it, out, tmp):
         rgb = warp.dof(rgb, z, cam, it['fstop'], it['focus']); _plate.update(tag=tag, p=(rgb, z, mist), bare=tiny(grade.agx(np.maximum(rgb, 0) * 2 ** .75) * 255))
     rgb, z, mist = _plate['p']; o, d = herolayer.lay(rgb, z, it['layer']); F = cam['lens'] / 36 * W; ray = np.sqrt(1 + ((np.arange(W) + .5 - W / 2) / F)[None] ** 2 + ((np.arange(H) + .5 - H / 2) / F)[:, None] ** 2); mist = np.where(d < z, np.minimum(d * ray / 400, 1), mist).astype('f4'); bad = ~np.isfinite(o).all(-1); info['nan'] = int(bad.sum()); o = np.nan_to_num(o, nan=0., posinf=0., neginf=0.)
     if it['life']: os.environ['LIFE_DATA'] = it['life']; import life; o = life.overlay(o.astype('f4'), np.minimum(d, 1e9).astype('f4'), it['frame'] / J.FPS, cam)
-    OpenEXR.File({'compression': OpenEXR.NO_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'Combined.' + c: np.ascontiguousarray(o[..., i]).astype('f4') for i, c in enumerate('RGB')} | {'Mist.V': np.ascontiguousarray(mist)}).write(tmp); grade.grade(tmp, out, it['frame'] / J.FPS, J.camera); os.remove(tmp)
-    from PIL import Image; im = np.asarray(Image.open(out).convert('RGB')).astype('f4'); assert im.shape == (H, W, 3); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < z).mean()), 4)); return info
+    im = grade.finish(o, mist * 400, it['frame'] / J.FPS, J.camera); assert im.shape == (H, W, 3) and im.dtype == np.uint8; Image.fromarray(im).save(out, compress_level=2); im = im.astype('f4'); info.update(mean=round(float(im.mean()), 2), thumb=tiny(im), bare=_plate['bare'], sleigh=round(float((d < z).mean()), 4)); return info
 def do_frames(s, job):
-    for it in job['items']: t = time.time(); p = s.tmp + '/f'; i = picture(it, p + '.png', p + '.exr'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
+    for it in job['items']: t = time.time(); p = s.tmp + '/f'; i = picture(it, p + '.png'); s.finish(it, {'.png': p + '.png'}, time.time() - t, dict(i, peak=peak()))
 def do_join(s, job):
     """The same view out of two neighbouring stretches: how much do they differ, as seen in the finished picture"""
     import numpy as np, warp, grade; from PIL import Image
@@ -844,7 +850,7 @@ def make(a, read_only=False):
     if not read_only: write_json(work + '/state/settings.json', cfg)
     now = [f'{work}/state/{q}' for q in os.listdir(work + '/state') if q.startswith('src-') and os.path.exists(f'{work}/state/{q}/ready')] if read_only and running(work) else []; src = snapshot(root, work) if not read_only else now[0] if now else root; st = Store(src, work, read_only); st.set = cfg; f = Film(src, st, cfg); f.choose(a.part, a.only); return f
 def table(f):
-    print(f"{f.R.N} frames ({f.R.R} ride, {f.R.L} resting loop), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; at most {f.lim} shopfronts in full detail in one stretch")
+    print(f"{f.R.N} sleigh pictures ({f.R.R} ride, {f.R.L} resting loop), {len(f.frames)} finished frames (smoke, cars and snow repeat after {f.cyc} loops), {f.W}x{f.H}; key pictures {round(f.W * f.cfg['key_scale'])}x{round(f.H * f.cfg['key_scale'])}, {f.cfg['key_spp']} samples; {len(f.towns)} stretches; at most {f.lim} shopfronts in full detail in one stretch")
     for t in f.towns: q = t.q; print(f"  {t.name}  {q['f0'] / FPS:6.1f} to {q['f1'] / FPS:6.1f} s  {'street' if q['ground'] else 'air   '}  {len(t.keys):3d} key renders, {len(t.caps):2d} lights, {len(q['full']):2d} fronts in full ({q['full'][0] + ' to ' + q['full'][-1] if q['full'] else '-'}), looks at {' '.join(q['blocks'])}")
 def status(f, a, plan=False):
     I = [i for i in f.items if id(i) in f.targets]; dn = [i.done for i in I]; f.st.learn(I); cp = a.cpu
@@ -987,13 +993,13 @@ def selftest(d, only='all', budget='100000'):
     import random; d = os.path.abspath(d); P = d + '/proj'; B = P + '/blender'; W = d + '/work'; log = lambda *a: print('TEST', *a, flush=True); rows = dict(b900=[('942', -13, 396, 8, (.4, .1, .08)), ('912', -13, 443, 5, (.1, .3, .15)), ('902', -13, 462, 6, (.5, .4, .3)), ('929', 13, 411, 7, (.3, .3, .4)), ('917', 13, 431, 7, (.5, .15, .1)), ('911', 13, 450, 7, (.35, .3, .2)), ('903', 13, 464, 6, (.2, .3, .4))], b800l=[('842', -13, 501, 9, (.45, .2, .1))], b800r=[('843', 13, 505, 9, (.2, .25, .3))], b700=[('744', -13, 614, 9, (.3, .1, .1))], b500=[('644', -13, 300, 9, (.3, .3, .1))])
     if not os.path.exists(d + '/ready'):
         shutil.rmtree(P, ignore_errors=True); os.makedirs(B + '/blocks'); os.makedirs(P + '/scripts'); os.makedirs(P + '/build'); os.symlink(os.path.realpath(ROOT + '/build/assets'), P + '/build/assets')
-        for f in 'film.py lean.py fast.py keys.py warp.py warp.c grade.py herolayer.py herolayer.c kit.py village.py'.split(): shutil.copy2(f'{ROOT}/blender/{f}', B)
+        for f in 'film.py lean.py fast.py keys.py warp.py grade.py herolayer.py kit.py village.py'.split() + [f for f in os.listdir(ROOT + '/blender') if f.endswith('.c')]: shutil.copy2(f'{ROOT}/blender/{f}', B)
         t = open(B + '/film.py').read(); assert "'644': 730" in t; open(B + '/film.py', 'w').write(t.replace("'644': 730", "'644': 300"))      # 120 m behind the camera from the start (within 60 m the planner counts a house: its windows light the snow)
         for f, t in TOY.items(): open(f'{B}/{f}', 'w').write(t)
         t = open(B + '/terrain.py').read(); open(B + '/terrain.py', 'w').write('import bpy, numpy as np\n' + next(q[3] for q in Code(ROOT).load('terrain')[1] if q[0] == {'mesh'}) + '\n' + t)      # the real way of making a mesh
         for b, r in rows.items(): open(f'{B}/blocks/{b}.py', 'w').write(TOY_BLOCK % ', '.join(f"'{n}': house({x}, {s}, {w}, {c})" for n, x, s, w, c in r))
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=220:d=7:r=48000', '-af', 'volume=.1', '-ac', '2', P + '/build/music.flac'], check=True); open(d + '/ready', 'w').close()
-    shutil.copy2(__file__, P + '/scripts/make_film.py'); env = dict(os.environ, FILM_BIG_LOCK=d + '/big.lock', FILM_SMALL_CMD=' '); cfg = 'size=480x270 key_scale=1 key_spp=4 key_spacing=1 still_passes=2 layer_spp=4 light_spacing=100 light_size=256 light_spp=8 max_full=5 full_px=9000 max_keys=7 rides=2 every=9 fade=.5 clip=24 preset=veryfast music=build/music.flac'.split()
+    shutil.copy2(__file__, P + '/scripts/make_film.py'); env = dict(os.environ, FILM_BIG_LOCK=d + '/big.lock', FILM_SMALL_CMD=' '); cfg = 'size=480x270 key_scale=1 key_spp=4 key_spacing=1 still_passes=2 layer_spp=4 light_spacing=100 light_size=256 light_spp=8 max_full=5 full_px=9000 max_keys=7 rides=2 every=9 cycle=2 fade=.5 clip=24 preset=veryfast music=build/music.flac'.split()
     def cmd(c, w=W, *a): return [sys.executable, P + '/scripts/make_film.py', c, '--work', w, *a, '--cpu', '1', '--set', *cfg]
     def run(w=W, *a, kill=None):
         t = time.time(); p = subprocess.Popen(cmd('run', w, *a), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); out = []; th = threading.Thread(target=lambda: [out.append(l.rstrip()) for l in p.stdout]); th.start()

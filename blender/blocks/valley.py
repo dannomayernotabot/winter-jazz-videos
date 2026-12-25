@@ -518,6 +518,17 @@ def props(col):
     for x, y in ((131, 803), (135, 811), (128.6, 822), (138, 836), (131, 845), (134, 868), (129, 884), (136, 893), (397, 727), (400, 737), (84, 738), (82, 755), (306, 478), (312, 480)): put_('vtable', tablegeo, x, y, g.uniform(0, 3))
     for x, y, a in ((80, 640, 0), (80.5, 643, .1), (80, 777, 0), (92, 843, 1.5), (97.5, 583, 0), (80, 530, 0), (142, 733, 0), (92, 992, .4)): put_('vskip', binsgeo, x, y, a + PI / 2)
 
+def alley(col):
+    """The service lane behind Lincoln's last block (x 54 to 77, on streetscape.py's sheet), which the camera looks down into right after the lift-off: cars against the wall, skips, a lamp, ploughed-up snow."""
+    R = random.Random(21); z = lambda x, y: float(te.H(y, x)); k = Mk()
+    for j, y in enumerate((888.6, 891.7, 894.6, 900.9, 904., 907., 919.8, 922.8)):
+        kd = KIND[(j * 3) % 7]; x = 59.6 + R.uniform(-.3, .3) if j > 2 else 60.4; inst(col, shared(('car', kd, 1), lambda: carmesh(kd, 1)), Matrix.Translation((x, y, z(x, y) + .03)) @ Matrix.Rotation((PI if R.random() < .7 else 0) + R.gauss(0, .04), 4, 'Z'), COLORS[R.randrange(len(COLORS))])
+    for x, y, a in ((55.6, 897.6, .05), (74.6, 883.2, PI / 2 + .1)): [inst(col, me, Matrix.Translation((x, y, z(x, y) - .1)) @ Matrix.Rotation(a, 4, 'Z'), None, sh) for me, sh in ST_bake('vskip', binsgeo)]
+    g = np.linspace(-1, 1, 25); U, V_ = np.meshgrid(g, g)
+    for x, y, a, b, h in ((73.6, 888.5, 2.6, 4.2, 1.25), (74., 906., 2.1, 6.5, .8), (74.4, 925., 2., 5., 1.0), (55.8, 907.2, 1.7, 2.2, .9), (74.2, 874.6, 2.2, 3.6, 1.1)):
+        r = np.hypot(U, V_); X, Y = x + U * a, y + V_ * b; f = np.clip(1 - r * r * (1 + .5 * pn(X, Y, .45, 14)), 0, 1) ** .7; k.grid(np.stack([X, Y, z(x, y) - .08 + h * f * (.8 + .5 * np.abs(pn(X, Y, .9, 15)) + .35 * np.abs(pn(X, Y, 2.6, 16)))], -1), SNOW())
+    col.objects.link(bpy.data.objects.new('alleysnow', k.mesh('alleysnow'))); lamp(col, 68.6, 897.4, PI, z(68.6, 897.4)); lamp(col, 68.6, 921., PI, z(68.6, 921.)); return 8
+
 # ---- cars, trees, brush ---------------------------------------------------------------------------------------------
 KIND = ('suv', 'pickup', 'wagon', 'sedan', 'suv', 'pickup', 'wagon')
 def cars(col, only=None):
@@ -583,7 +594,7 @@ def plainer(col, near=26.):
                 v = np.empty(len(o.data.vertices) * 3, 'f'); o.data.vertices.foreach_get('co', v)
                 if neardist(*(np.array(o.matrix_world @ Vector(v.reshape(-1, 3).mean(0))))) > near: o.modifiers.remove(m); n += 1
     return n
-PARTS = 'ground river bridge footbridge railway lamps rodeo fields buildings props cars trees'
+PARTS = 'ground river bridge footbridge railway lamps rodeo fields buildings props alley cars trees'
 def build(col, parts=PARTS, only=None, fine=1.3):
     """only: (x0, x1, y0, y1), builds ground, houses, cars and trees of that part alone."""
     import time; T = time.time(); f = dict(ground=lambda: ground(col, fine, only), buildings=lambda: buildings(col, only), cars=lambda: cars(col, only), trees=lambda: trees(col, only))

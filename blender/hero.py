@@ -424,7 +424,7 @@ def sack(col):
         bow(P, M @ Matrix.Translation((0, 0, sz + e)) @ Matrix.Rotation(.6, 4, 'Z'), .024, rb, .062)
     b.finish(); P.finish('bows', col)
 
-def team(col, y0=2.95, gap=2.6, pairs=4, density=1.0, phase=0.0):
+def team(col, y0=3.05, gap=2.6, pairs=4, density=1.0, phase=0.0):
     """The whole rig, sleigh at the origin, heading +y. Returns the reindeer armatures."""
     sleigh(col); H, hub = santa(col); sack(col); A = []; dk = leather('dark', (.040, .022, .014))
     for i in range(pairs):

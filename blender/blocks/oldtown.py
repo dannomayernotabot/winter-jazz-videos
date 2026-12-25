@@ -194,6 +194,7 @@ class Hs:
                 s.door = (w, sd, u)
         if s.kind == 'shed': w, sd = m, s.face; L = s.wallrun(w, sd)[2]; s.feat.append(('door', w, sd, L / 2, tuple(.6 * v for v in s.wall))) if L > 1.6 else None; return
         shop = s.kind == 'shop'; on = .30 if s.kind == 'garage' else R.uniform(.35, .8) if not shop else R.uniform(.5, .9); st = R.choice((1.0, 1.2, 1.35)); tall = R.choice((1.25, 1.4, 1.5)); cc = R.random()
+        Q = random.Random(s.i * 13 + 5); un = Q.choice((2, 2, 3, 4)); rooms = [Q.choice((1.35, 1.1, .9, .35, .22, 0.)) for _ in range(47)]      # tenants side by side: some at work, some with a night light, some gone home
         for w in main:
             nf = max(1, int((w.h - fl + .55) / 2.62)) if not shop else max(1, int((w.h - fl + .3) / 3.1)); fh = 2.62 if not shop else 3.3
             for sd in 'EWNS':
@@ -207,7 +208,7 @@ class Hs:
                         if R.random() < (.14 if not front else .04) and n > 1: continue
                         ww, hh, z = (2.6, 2.0, fl + .45) if front else (R.choice((st, st, st * 1.5, .7)), tall, fl + .82); u = L * (j + .5) / n; z = z + f * fh; ww = min(ww, L / n - .45); hh = min(hh, w.h - .22 - z)
                         if ww < .5 or hh < .5 or f == 0 and any(k[0] - ww / 2 - .1 < u < k[1] + ww / 2 + .1 for k in ks) or not s.free(w, *spot(w, sd, u), z, z + hh): continue
-                        s.win.append((w, sd, u, z, ww, hh, R.uniform(.7, 1.5) if R.random() < (on + .15 if front else on) else 0., (R.random() * .5 + cc * .5, R.random())))
+                        s.win.append((w, sd, u, z, ww, hh, (R.uniform(.7, 1.5) if R.random() < (on + .15 if front else on) else 0.) * (rooms[(len(rooms) // 2 + 31 * 'EWNS'.index(sd) + 7 * f + j // un) % len(rooms)] if shop else 1.), (R.random() * .5 + cc * .5, R.random())))
                 if w.t in ('gable',) and (sd in 'NS') == (w.ax == 'y') and w.p * L / 2 > 1.9:     # window in the gable
                     gh = min(1.3, w.p * L / 2 * .5); gw = min(1.5, L * .3); z = w.h + .22 if nf * fh + fl < w.h + .9 else w.h + .5
                     if z + gh < w.h + w.p * (L / 2 - gw / 2) - .25 and s.free(w, *spot(w, sd, L / 2), z, z + gh): s.win.append((w, sd, L / 2, z, gw, gh, R.uniform(.7, 1.4) if R.random() < on else 0., (cc, R.random())))
@@ -348,7 +349,7 @@ def _edge():
     s = np.arange(AV[0], ZONE[1] + .1, .25); x = np.arange(AV[1], ZONE[3] + .1, .25); a = sc.surface(*np.meshgrid(np.array([AV[1], AV[1] + .1]), s))[0][:, 0] + J.Z(s); b = sc.surface(*np.meshgrid(x, np.array([AV[0], AV[0] + .1])))[0][0] + float(J.Z(AV[0])); return s, a, x, b
 def soil(x, y):
     """Finished snow surface at points (x, y), whoever made it."""
-    x, y = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))); e, v = (_px(A, x, y) for A in joined()); z = te.H(y, x) + _px(mesh_h(), x, y); s, a, xx, b = _edge(); z = z * e + base()(np.stack([y, np.clip(x, -1400, 60)], -1)) * (1 - e); rim = np.where((y > AV[0]) & (x < AV[1]), np.interp(y, s, a), np.where(x > AV[1], np.interp(x, xx, b), a[0])); z = z * v + rim * (1 - v)
+    x, y = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))); e, v = (_px(A, x, y) for A in joined()); z = te.H(y, x) + _px(mesh_h(), x, y); s, a, xx, b = _edge(); z = z * e + base()(np.stack([y, np.clip(x, -1400, 60)], -1)) * (1 - e); rim = np.where((y > AV[0]) & (x <= AV[1]), np.interp(y, s, a), np.where(x > AV[1], np.interp(x, xx, b), a[0])); z = z * v + rim * (1 - v)
     av = (y > AV[0]) & (x > AV[1]); z = np.where(av, J.Z(y) + .22, z); x0, x1, y0, y1 = aspen.RECT; ar = (x > x0) & (x < x1) & (y > y0) & (y < y1)
     if ar.any(): z[ar] = aspen.height(x[ar], y[ar])
     out = (y < ZONE[0]) | (y > ZONE[1]) | (x < ZONE[2]) | (x > ZONE[3]); z = np.where(out, te.H(y, x), z); return z if z.size > 1 else float(z[0])
