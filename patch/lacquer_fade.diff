@@ -1,0 +1,53 @@
+diff --git a/blender/herolayer.py b/blender/herolayer.py
+index 41409dc..2304d13 100644
+--- a/blender/herolayer.py
++++ b/blender/herolayer.py
+@@ -355,17 +355,23 @@ class _Side(float):
+     """A share for attach() that says itself which capture the shell of the surroundings comes from (there the question is `mix < .5`)"""
+     def __new__(c, v, first): o = float.__new__(c, v); o.first = first; return o
+     def __lt__(s, x): return s.first if x == .5 else float.__lt__(s, x)
+-def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False):
++def crossfade(S, root, out, a, b, mix, w, W, H, spp, vectors=False, bare=False):
+     """After layers(): the same picture of the sleigh once more with the shell of the other capture, and w of it mixed in. Colours and lamps of two captures go over into each other by themselves, but the shell
+-    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture."""
++    of facets is that of the nearer one: where it changes, reflections in the lacquer jumped in one frame. Coverage, distances, movement and the shadow stay those of the first picture.
++    Cycles carries something over from the picture before: a sleigh right after a sleigh gets other edges than one after a shadow picture (a sixth of all edge pixels, seen in the frame that follows). So a tiny shadow
++    picture of the usual kind ends this. bare: that of even() and street(), which is without the sleigh."""
+     import OpenEXR; attach(S, a, b, _Side(mix, mix >= .5)); layers(S, root, out + '_other', W, H, spp, ground=False, vectors=vectors); F, G = (OpenEXR.File(out + e) for e in ('_hero.exr', '_other_hero.exr')); n = 0
+     for p, q in zip(F.parts, G.parts):
+         for k, v in p.channels.items():
+-            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA'):
++            if 'Combined' in p.header.get('name', '') + '.' + k and k.split('.')[-1] in ('R', 'G', 'B', 'RGB', 'RGBA', 'Combined'):
+                 u = q.channels[k].pixels; x = v.pixels.astype('f4'); y = x + (u.astype('f4') - x) * w
+                 if y.ndim == 3 and y.shape[2] == 4: y[..., 3] = x[..., 3]
+                 v.pixels = y.astype(v.pixels.dtype); n += 1
+     assert n, 'no colour in the picture of the sleigh'; F.write(out + '_mixed.exr'); os.replace(out + '_mixed.exr', out + '_hero.exr'); os.remove(out + '_other_hero.exr')
++    hero = hero_objects(); keep = [(q, q.hide_render, q.visible_camera) for q in hero]; mb = S.cycles.max_bounces; S.cycles.max_bounces = 1
++    for q in hero: q.hide_render = bare or q.hide_render; q.visible_camera = False
++    _go(S, out + '_rest.exr', 64, 36, spp, 0., (0, 1, 0, 1)); os.remove(out + '_rest.exr'); S.cycles.max_bounces = mb
++    for q, v, c in keep: q.hide_render, q.visible_camera = v, c
+ def keyed(S, pose, t, step=1 / 24):
+     """Poses the scene at t with keys one frame before and after, so that Cycles knows how everything moves. pose(t) sets the scene.
+     The keys sit on frames 1, 2 and 3 whatever t is; the scene is left on frame 2."""
+diff --git a/scripts/make_film.py b/scripts/make_film.py
+index 77f4f94..f63c8a0 100644
+--- a/scripts/make_film.py
++++ b/scripts/make_film.py
+@@ -32,7 +32,7 @@ STREETS = ((503, 517, 640, 652),          # climbing away from the first street:
+            (1632, 1648, 1783, 1800),      # coming down over the street: glare on trees and a lamp at the left
+            (3732, 3748, 3916, 3932))      # climbing away over the lit trees of the main street: from 3751 their trunks were black
+ # where the change from one light capture to the next showed as a jump of the reflections in the red lacquer: (first frame with the new surroundings, frames of slow change before it, and from it on), herolayer.crossfade
+-FADES = ((4005, 12, 12), (5175, 12, 24), (5260, 12, 12))
++FADES = ((4005, 12, 12), (5175, 0, 41), (5260, 0, 41), (5349, 0, 41))
+ CALM = 4854, 5401      # frames of the high flight over the ski slope whose shadow picture is cleaned of thin outlines (herolayer.unlined) when the frame is put together; from 8.7 m above the snow downwards no longer
+ BIG_LOCK = os.environ.get('FILM_BIG_LOCK', '/tmp/blender-render.lock'); TURN = 270; HARD = 292; SMALL_TURN = 230
+ STAGES = 'hero life crest slope town light0 light keys layers chairs frames joins clips audio video'.split(); LANE = dict(hero='small', town='big', light0='big', keys='big', light='small', layers='small', life='small', crest='small', slope='small', chairs='small')
+@@ -677,7 +677,7 @@ def do_sleigh(s, job):
+             # sleigh and shadow with the same number of samples: Cycles keeps the noise pattern of the render before, so with two numbers the first picture of every turn had other edges than the rest, a flicker every 20 frames
+             lay_snow(it['crest']); q = it['frame'] / J.FPS; film.pose(S, q); bpy.context.view_layer.update(); v = herolayer.sideways(S, root)
+             if v: herolayer.keyed(S, lambda x: film.pose(S, x), q)
+-            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); ev and (herolayer.even if it.get('even') else herolayer.street)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1]); it.get('fade') and herolayer.crossfade(S, root, p, it['a'], it['b'], it['mix'], it['fade'], it['W'], it['H'], it['spp'], vectors=v); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
++            g = herolayer.attach(S, it['a'], it['b'], it['mix']); ev = it.get('even') or it.get('street'); herolayer.layers(S, root, p, it['W'], it['H'], it['spp'], shadow_spp=it['spp'], ground=g and (not ev or ev[1] > 0), vectors=v); ev and (herolayer.even if it.get('even') else herolayer.street)(S, root, p, it['b'] if it['b'] and it['mix'] >= .5 else it['a'], J.near, it['W'], it['H'], it['spp'], strength=ev[0], plain=ev[1]); it.get('fade') and herolayer.crossfade(S, root, p, it['a'], it['b'], it['mix'], it['fade'], it['W'], it['H'], it['spp'], vectors=v, bare=bool(ev)); s.finish(it, {e: p + e for e in ('_hero.exr', '_shadow.exr') if os.path.exists(p + e)}, time.time() - t, dict(blur=v, peak=peak()))
+         last = time.time() - t; n += 1
+ def tiny(im):
+     """18 x 32 brightness values of a picture, for finding jumps between frames"""
