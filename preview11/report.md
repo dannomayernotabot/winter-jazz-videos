@@ -11,3 +11,5 @@ FAULT, 112.375 to 112.625 s, sky at the top, right of the middle (about x 340-46
 Cause: grade.c takes the glow (haze, snow, lens) only from what is inside the picture, and mirrors it at the edge. It will be the same in the final film wherever a bright lamp leaves or enters near the edge.
 Suggested cure: grade_glow.diff here; light above .8 counts less and less within .12 of the height from the edge. Artificial test (lamp climbing out of the top): largest step between pictures 5.1 instead of 14.6. Time for a 1080p picture 0.23 s instead of 0.21 s.
 Price: lamps and windows near the edges glow a little less all the time, and all finished frames must be graded anew. Real pictures: see below.
+
+Real pictures with the cure (glow_old_new.png; same render, graded twice at 111.75, 112.125, 112.375, 112.5, 112.625, 112.75 s): mean green at the same place old 107.9, 113.9, 114.1, 98.1, 76.0, 75.7; new 98.4, 90.0, 82.2, 76.6, 75.5, 75.6. The largest step between pictures 1/8 s apart is 5.6 instead of 22.1 (112.375 to 112.75 s). The middle of the picture changes by at most 0.1 of 255, the whole mean by at most 1.3. Not tried: the flight and the hill, and full size.
