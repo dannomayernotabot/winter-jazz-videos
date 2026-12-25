@@ -1,0 +1,220 @@
+diff --git a/blender/life.py b/blender/life.py
+index c787332..4712390 100644
+--- a/blender/life.py
++++ b/blender/life.py
+@@ -3,15 +3,21 @@ switching on, slow cloud, thin haze, a slight shimmer of the town's lights, a li
+ film's camera and hidden behind whatever is nearer in the picture's own depth, so the still town needs only one render for the whole resting shot.
+     rgb = life.overlay(rgb, depth, t, cam)      rgb: linear H x W x 3, before grade.py; depth: view depth in metres (the renderer's Depth pass, or what warp.py returns; not the Mist pass, which ends at 400 m)
+     t: seconds of the film; cam: journey.camera(t) or a warp.py camera dict. only='cars smoke' limits the parts.
+-Everything repeats after PERIOD seconds, the length of journey.LOOP. Order: town + sleigh + life, then grade.py (its snowfall and glow go on top).
++Everything repeats after PERIOD seconds: 60, the length of journey.LOOP, or a whole number of those, set with LIFE_PERIOD=300 in the environment (grade.py's snowfall reads the same). The sleigh's own
++layer goes on repeating every 60 s under it. In a longer period nothing is simply played again: every car has its own route, time, pace and colour, the groomers work the slope lane by lane. Order: town + sleigh + life, then grade.py (its snowfall and glow go on top).
+     python3 life.py bake [out.npz]     collects chimneys, dark windows, streets and river from terrain.py, once (half a minute, 1.5 GB); overlay does it by itself when build/life.npz is missing"""
+ import os, sys, math, subprocess, functools, numpy as np
+ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import journey as J
+-PERIOD = 60.; DATA = os.environ.get('LIFE_DATA') or os.path.join(HERE, '..', 'build', 'life.npz'); PARTS = 'clouds haze shimmer lantern windows cars groomers river smoke spindrift breath'.split(); PI = math.pi
++SLEIGH = 60.; PERIOD = float(os.environ.get('LIFE_PERIOD') or SLEIGH); MIN = round(PERIOD / SLEIGH); assert MIN >= 1 and MIN * SLEIGH == PERIOD, 'LIFE_PERIOD must be whole minutes'
++DATA = os.environ.get('LIFE_DATA') or os.path.join(HERE, '..', 'build', 'life.npz'); PARTS = 'clouds haze shimmer lantern windows cars groomers river smoke spindrift breath'.split(); PI = math.pi
+ ss = lambda x, a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)); once = functools.lru_cache(None)
+ AIR = np.array([.35, .85])          # evening air in the valley, m/s (x, y): to the right in the resting shot and a little towards the camera
+ WARM, COOL = np.array([1, .84, .60]), np.array([.074, .078, .165])       # lamp light on snow; air lit by the dusk sky
+ 
++def whole(n, i=0):
++    """Swings in PERIOD for a movement of n swings a minute: whole, and in a longer period not the same again after any minute"""
++    return n if MIN == 1 else n * MIN + 1 + i % (MIN - 1 or 1)
++
+ # ---------- what the renderer needs to know ----------
+ def build(col): return []            # no objects: all of it is laid over the picture
+ def pose(t): return None
+@@ -29,7 +35,7 @@ def names(): import re; text = open(os.path.join(HERE, 'film.py')).read(); retur
+ def detailed():
+     """The detailed quarters that film.py builds in place of terrain.py's plain houses, as modules: whichever of these names its text mentions"""
+     import importlib; return {n: importlib.import_module('blocks.' + n) for n in names()}
+-def made(new): return repr((TRIPS, QUIET, CAT, sorted(new)))       # what a file of places was collected from; data() collects again when it is not this
++def made(new): return repr((TRIPS, QUIET, CAT, sorted(new), TOUR, MORE))       # what a file of places was collected from; data() collects again when it is not this
+ def bake(path=DATA, new=None):
+     import bpy, heapq, terrain as T; from scipy.ndimage import gaussian_filter1d as G; rec = {}; new = detailed() if new is None else new; out_of = sum((list(m.EXCLUDE) for m in new.values()), [])
+     class Q(T.Quads):
+@@ -59,17 +65,38 @@ def bake(path=DATA, new=None):
+         o = [b]
+         while o[-1] != a: o.append(P[o[-1]])
+         return [xy[n] for n in o[::-1]]
++    def lay(q):
++        q = T.resample(np.array(q), 1.)[0]; q = np.c_[G(q[:, 0], 3.5, mode='nearest'), G(q[:, 1], 3.5, mode='nearest')]; z = ground(q[:, 0], q[:, 1])
++        for (s0, d0), (s1, d1), zz in T.bridges(): L = math.hypot(s1 - s0, d1 - d0); t = ((q[:, 0] - s0) * (s1 - s0) + (q[:, 1] - d0) * (d1 - d0)) / L; o = np.abs((q[:, 0] - s0) * (d1 - d0) - (q[:, 1] - d0) * (s1 - s0)) / L; z = np.where((t > -2) & (t < L + 2) & (o < 8), np.maximum(z, zz), z)
++        return q, G(z, 3)
+     out = {}
+     for n, W, _ in TRIPS:
+         q = [xy[at(W[0])]]
+         for a, b_ in zip(W, W[1:]): q += way(at(a), at(b_))[1:]
+-        q = T.resample(np.array(q), 1.)[0]; q = np.c_[G(q[:, 0], 3.5, mode='nearest'), G(q[:, 1], 3.5, mode='nearest')]; z = ground(q[:, 0], q[:, 1])
+-        for (s0, d0), (s1, d1), zz in T.bridges(): L = math.hypot(s1 - s0, d1 - d0); t = ((q[:, 0] - s0) * (s1 - s0) + (q[:, 1] - d0) * (d1 - d0)) / L; o = np.abs((q[:, 0] - s0) * (d1 - d0) - (q[:, 1] - d0) * (s1 - s0)) / L; z = np.where((t > -2) & (t < L + 2) & (o < 8), np.maximum(z, zz), z)
+-        out['r_' + n] = np.c_[q[:, 1], q[:, 0], G(z, 3)]
++        q, z = lay(q); out['r_' + n] = np.c_[q[:, 1], q[:, 0], z]
++    AR = [n for n in N if 330 < n[0] < 1850 and -1450 < n[1] < 430]; Q = np.random.default_rng(17); kept = [set(map(tuple, (out['r_' + n][::4, :2] // 12).astype(int))) for n, *_ in TRIPS]; k = 0       # further routes for a long period: from somewhere to somewhere, none much like another
++    for _ in range(4000):
++        if k == MORE: break
++        a, b_ = (AR[i] for i in Q.integers(0, len(AR), 2))
++        if not 380 < math.hypot(a[0] - b_[0], a[1] - b_[1]) < 1300: continue
++        try: q = way(a, b_)
++        except KeyError: continue          # no road between them
++        q, z = lay(q); c = set(map(tuple, (np.c_[q[::4, 1], q[::4, 0]] // 12).astype(int)))
++        if not 420 < len(q) < 1700 or max(len(c & o) for o in kept) > .5 * len(c): continue
++        kept.append(c); out[f'r_x{k:02d}'] = np.c_[q[:, 1], q[:, 0], z]; k += 1
++    p = tour(); out['tour'] = np.c_[p, T.H(p[:, 1], p[:, 0])]
+     p = _oval(CAT); out['cat'] = np.c_[p, T.H(p[:, 1], p[:, 0])]
+     m, wd, zw = T.yampa(); k = (m[:, 0] > 380) & (m[:, 0] < 1420); i = np.sort(R.choice(np.where(k)[0], 70, False)); out['river'] = np.c_[m[i, 1], m[i, 0], zw[i]]
+     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True); tmp = f'{path}.{os.getpid()}.npz'; np.savez(tmp, chimneys=ch, windows=w, made=made(new), **out); os.replace(tmp, path); print('life:', len(ch), 'chimneys', len(w), 'dark windows', {k: len(v) for k, v in out.items()}, flush=True)
+ CAT = ((721., 582.), (713., 692.), 6.)     # the groomers' round on the lit slope, clear of the trees and lamp posts of terrain.py: lower and upper end of the middle line (s, d), half the distance between the lanes
++MORE = 26             # further routes for the cars of a long period
++TOUR = [(-9, 596, 3, 700), (-6.5, 588, 6, 716), (-4, 600, 9, 692), (-7.5, 586, 12, 722), (-2.5, 594, 14, 706)]      # the long round, lap by lap: metres beside CAT's middle line going up, its lower end (d), the same going down, upper end
++def tour():
++    """closed round of five laps, 1 m steps, (x, y): every lap on fresh lanes, wide turns between them"""
++    a, b = np.array(CAT[0])[::-1], np.array(CAT[1])[::-1]; v = (b - a) / np.linalg.norm(b - a); n = np.array([-v[1], v[0]]); at = lambda o, d: a + v * ((d - a[0]) / v[0]) + n * o; P = []; k = np.linspace(0, PI, 40)[:, None]; n = n * (1 if n[1] > 0 else -1)
++    turn = lambda p, q, w: (p + q) / 2 + (p - q) / 2 * np.cos(k) + w * np.linalg.norm(p - q) / 2 * np.sin(k)
++    for i, (u, lo, w, hi) in enumerate(TOUR): u2, lo2 = TOUR[(i + 1) % len(TOUR)][:2]; P += [at(u, np.linspace(lo, hi, 60)[:, None]), turn(at(u, hi), at(w, hi), v), at(w, np.linspace(hi, lo2, 60)[:, None]), turn(at(w, lo2), at(u2, lo2), -v)]
++    p = np.concatenate(P); p = np.r_[p, p[:1]]; l = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; q = np.linspace(0, l[-1], int(l[-1]) + 1); from scipy.ndimage import gaussian_filter1d as G; p = np.stack([G(np.interp(q, l, p[:, i])[:-1], 3., mode='wrap') for i in (0, 1)], 1); return np.r_[p, p[:1]]
+ CREST = np.array([(802, 598, 136.1), (812, 607, 135.9), (817, 613, 135.6), (831, 622.4, 136.2), (833, 628, 134.9), (837.5, 633.4, 134.2), (842.5, 638.5, 133.7), (848, 643, 133.2)])     # edge of the snow towards town, as the resting camera sees it (x, y, z)
+ def _oval(C):
+     """closed round, 1 m steps, (x, y): up one lane, a wide turn, down the other"""
+@@ -151,9 +178,9 @@ def _tile(seed, n=512, p=2.1, lo=2, hi=90, ay=1.):
+     R = np.random.default_rng(seed); f = np.fft.fftfreq(n, 1 / n); X, Y = np.meshgrid(f, f); k = np.hypot(X, Y * ay); a = np.where((k >= lo) & (k < hi), np.maximum(k, 1.) ** -p, 0); q = np.fft.ifft2(a * np.exp(2j * PI * R.random((n, n)))).real; return ((q - q.mean()) / q.std()).astype('f4')
+ def _look(T, x, y): from scipy.ndimage import map_coordinates; return map_coordinates(T, [y, x], order=1, mode='grid-wrap')
+ def _drift(T, x, y, vx, vy, t):
+-    """Noise that moves steadily and still repeats after PERIOD: three copies, each fading in and out once a period at its own time; the sum keeps the same mean and strength throughout."""
++    """Noise that moves steadily (vx, vy: steps a minute) and still repeats after PERIOD: three copies, each fading in and out once a period at its own time; the sum keeps the same mean and strength throughout."""
+     o = 0
+-    for k in range(3): p = (t / PERIOD + k / 3) % 1; o = o + math.sin(PI * p) ** 2 * _look(T, x + 171 * k - vx * (p - .5), y + 97 * k - vy * (p - .5))
++    for k in range(3): p = (t / PERIOD + k / 3) % 1; o = o + math.sin(PI * p) ** 2 * _look(T, x + 171 * k - vx * MIN * (p - .5), y + 97 * k - vy * MIN * (p - .5))
+     return o * (math.sqrt(2) * 2 / 3)
+ _grow = lambda a, h, w: __import__('scipy.ndimage', fromlist=['zoom']).zoom(a, (h / a.shape[0], w / a.shape[1]), order=1, mode='nearest', grid_mode=True)[:h, :w]
+ def clouds(V, rgb, t):
+@@ -172,7 +199,7 @@ def shimmer(V, rgb, t):
+     """The lights of the town breathe very slightly, each group of lamps in its own time (cold air over a warm town)."""
+     l = rgb.max(-1); y, x = np.where((l > .45) & (V.D > 140) & (V.D < 25000))
+     if not len(y): return
+-    D = V.D[y, x][:, None]; p = V.c + D * (V.f + ((x + .5 - V.W / 2) / V.F)[:, None] * V.r - ((y + .5 - V.H / 2) / V.F)[:, None] * V.u); i = np.floor(p[:, :2] / 5).astype(int) % 128; R = np.random.default_rng(8).random((len(WAVES), 128, 128)) * 2 * PI; g = sum(a * np.sin(2 * PI * n * t / PERIOD + R[k][i[:, 0], i[:, 1]]) for k, (n, a) in enumerate(WAVES)) * ss(l[y, x], .45, 1.2); rgb[y, x] *= (1 + g)[:, None].astype('f4')
++    D = V.D[y, x][:, None]; p = V.c + D * (V.f + ((x + .5 - V.W / 2) / V.F)[:, None] * V.r - ((y + .5 - V.H / 2) / V.F)[:, None] * V.u); i = np.floor(p[:, :2] / 5).astype(int) % 128; R = np.random.default_rng(8).random((len(WAVES), 128, 128)) * 2 * PI; g = sum(a * np.sin(2 * PI * whole(n, k) * t / PERIOD + R[k][i[:, 0], i[:, 1]]) for k, (n, a) in enumerate(WAVES)) * ss(l[y, x], .45, 1.2); rgb[y, x] *= (1 + g)[:, None].astype('f4')
+ def _sleigh(t):
+     p, yaw, pitch, roll, ph, air = J.sleigh(t); c, s = math.cos, math.sin; Z = np.array([[c(yaw), -s(yaw), 0], [s(yaw), c(yaw), 0], [0, 0, 1]]); X = np.array([[1, 0, 0], [0, c(pitch), -s(pitch)], [0, s(pitch), c(pitch)]]); Y = np.array([[c(roll), 0, s(roll)], [0, 1, 0], [-s(roll), 0, c(roll)]]); return p + np.array([0, 0, .015]), Z @ X @ Y
+ def lantern(V, rgb, t):
+@@ -181,11 +208,11 @@ def lantern(V, rgb, t):
+     if z < 3: return
+     x0, x1, y0, y1 = (int(np.clip(v, 0, m)) for v, m in ((x - r, V.W), (x + r, V.W), (y - r, V.H), (y + r, V.H)))
+     if x0 >= x1 or y0 >= y1: return
+-    g = sum(a * math.sin(2 * PI * n * t / PERIOD + f) for n, a, f in ((11, .03, 0), (17, .025, 2), (31, .02, 4), (47, .012, 1))); q = rgb[y0:y1, x0:x1]; gy, gx = np.ogrid[y0:y1, x0:x1]; w = np.clip(1 - ((gx - x) ** 2 + (gy - y) ** 2) / r ** 2, 0, 1) * (np.abs(V.D[y0:y1, x0:x1] - z) < 5) * np.clip((q[..., 0] - .55 * q[..., 2]) / np.maximum(q[..., 0], 1e-4), 0, 1); q *= (1 + g * w)[..., None].astype('f4')
++    g = sum(a * math.sin(2 * PI * whole(n, i) * t / PERIOD + f) for i, (n, a, f) in enumerate(((11, .03, 0), (17, .025, 2), (31, .02, 4), (47, .012, 1)))); q = rgb[y0:y1, x0:x1]; gy, gx = np.ogrid[y0:y1, x0:x1]; w = np.clip(1 - ((gx - x) ** 2 + (gy - y) ** 2) / r ** 2, 0, 1) * (np.abs(V.D[y0:y1, x0:x1] - z) < 5) * np.clip((q[..., 0] - .55 * q[..., 2]) / np.maximum(q[..., 0], 1e-4), 0, 1); q *= (1 + g * w)[..., None].astype('f4')
+ LAMP = np.array([(1, .60, .28), (1, .66, .36), (1, .74, .48), (1, .54, .22)])
+ def windows(V, rgb, t):
+     """Now and then somebody comes into a dark room and puts the light on, or leaves it."""
+-    w = data()['windows']; R = np.random.default_rng(21); k = R.random(len(w)) < .008; q, on, col = w[k], R.random(k.sum()) * PERIOD, LAMP[R.integers(0, 4, k.sum())] * R.uniform(.9, 2.2, k.sum())[:, None]; dur = R.uniform(16, 44, len(on)); a = (t - on) % PERIOD; b = ss(a, 0, .35) * ss(a, dur + .35, dur); c = q.mean(1); x, y, z = V.pt(c); k = (b > 0) & (z > 60) & (x > 0) & (x < V.W) & (y > 0) & (y < V.H); n = np.cross(q[:, 1] - q[:, 0], q[:, 3] - q[:, 0])
++    w = data()['windows']; R = np.random.default_rng(21); k = R.random(len(w)) < (.008 if MIN == 1 else .0045 * MIN); q, on, col = w[k], R.random(k.sum()) * PERIOD, LAMP[R.integers(0, 4, k.sum())] * R.uniform(.9, 2.2, k.sum())[:, None]; dur = R.uniform(16, 44, len(on)) if MIN == 1 else R.uniform(25, min(200, .7 * PERIOD), len(on)); a = (t - on) % PERIOD; b = ss(a, 0, .35) * ss(a, dur + .35, dur); c = q.mean(1); x, y, z = V.pt(c); k = (b > 0) & (z > 60) & (x > 0) & (x < V.W) & (y > 0) & (y < V.H); n = np.cross(q[:, 1] - q[:, 0], q[:, 3] - q[:, 0])
+     for i in np.where(k)[0]:
+         if n[i] @ (V.c - c[i]) > 0: poly(V, rgb, q[i], col[i], b[i] * float(ss(z[i], 60, 90)))
+ @once
+@@ -193,29 +220,35 @@ def _trip(n):
+     P = data()['r_' + n]; h = np.unwrap(np.arctan2(*np.gradient(P[:, :2], axis=0).T[::-1])); from scipy.ndimage import gaussian_filter1d as G; k = np.abs(G(np.gradient(h), 3)); top = dict(parkway=10.5, avenue=13, avenue2=13, fishcreek=12).get(n, 8.5); l = np.arange(len(P)); v = np.minimum(top, 3.2 / np.sqrt(np.maximum(k, .02)) ** 1.); v = np.minimum(v, np.sqrt(1.5 + 2 * 1.2 * np.minimum(l, l[::-1])))
+     for i in range(1, len(v)): v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * 1.3))
+     for i in range(len(v) - 2, -1, -1): v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * 1.6))
+-    s = np.r_[0, np.cumsum(2 / (v[1:] + v[:-1]))]; m = max(1, round(s[-1] / PERIOD)); return P, s * (m * PERIOD / s[-1]), m
++    s = np.r_[0, np.cumsum(2 / (v[1:] + v[:-1]))]; m = max(1, round(s[-1] / SLEIGH)); return P, s * (m * SLEIGH / s[-1]), m * SLEIGH
+ CLOSE = 200.
+ _cam = once(lambda i: J.camera(float(i)))
+ @once
+-def _absent(n, w, start, end):
++def plan():
++    """Every car: route, direction, second of the period at which it sets out, pace, look. One minute: a car a minute in each stream of TRIPS. Longer: ten a minute at no fixed distance, none on another's route."""
++    if MIN == 1: return [(n, w[0], -float(w[1:]) % PERIOD, 1., int(w[1:])) for n, _, st in TRIPS for w in st.split()]
++    R = np.random.default_rng(23); S = [(n, w[0]) for n, _, st in TRIPS for w in st.split()] + [(f'x{i:02d}', d) for i in range(MORE) for d in '><']; S = [S[i] for i in R.permutation(len(S))][:10 * MIN]; T = (np.arange(len(S)) + R.uniform(-.8, .8, len(S))) * PERIOD / len(S)
++    return [(n, d, float(t) % PERIOD, float(R.uniform(.86, 1.14)), int(R.integers(0, 60))) for (n, d), t in zip(S, T)]
++@once
++def _absent(n, d, pace, start, end):
+     """A car that the travelling camera would have in the picture nearer than CLOSE stays off the road for that whole trip: these simple cars hold up from a distance only, and must not melt away in view."""
+     if end > J.LOOP[0] or start < 0 and end < 2: return False          # the resting shot sees them all from afar and must repeat
+     for i in range(math.ceil(max(start, 0)), math.floor(end) + 1):
+-        p = _on(n, w, min(i, end) - start)[0]; c, l, f = _cam(i); a = p - c; v = (l - c) / np.linalg.norm(l - c); z = a @ v; u = np.cross(v, (0, 0, 1)); u /= np.linalg.norm(u)
++        p = _on(n, d, min(i, end) - start, pace)[0]; c, l, f = _cam(i); a = p - c; v = (l - c) / np.linalg.norm(l - c); z = a @ v; u = np.cross(v, (0, 0, 1)); u /= np.linalg.norm(u)
+         if 3 < z < CLOSE and abs(a @ u) / z < 19.5 / f and abs(a @ np.cross(u, v)) / z < 11 / f: return True
+     return False
+-def _on(n, w, q):
+-    """A car of stream w of trip n, q seconds after it set out: position, heading (unit), 0..1 lights"""
+-    P, s, m = _trip(n); fade = float(ss(min(q, m * PERIOD - q), .3, 2.6)); d = 1 if w[0] == '>' else -1; q = q if d > 0 else m * PERIOD - q; l = float(np.interp(q, s, np.arange(len(P)))); f = lambda a: np.array([np.interp(l + a, np.arange(len(P)), P[:, i]) for i in range(3)]); h = (f(2.2) - f(-2.2)) * d; h /= np.linalg.norm(h) + 1e-9; return f(0) + np.array([h[1], -h[0], 0]) * 1.2, h, fade          # parked cars leave about two metres on each side of the middle
++def _on(n, w, q, pace=1.):
++    """A car on route n, direction w, q seconds after it set out: position, heading (unit), 0..1 lights"""
++    P, s, D = _trip(n); q = q * pace; fade = float(ss(min(q, D - q), .3, 2.6)); d = 1 if w == '>' else -1; q = q if d > 0 else D - q; l = float(np.interp(q, s, np.arange(len(P)))); f = lambda a: np.array([np.interp(l + a, np.arange(len(P)), P[:, i]) for i in range(3)]); h = (f(2.2) - f(-2.2)) * d; h /= np.linalg.norm(h) + 1e-9; return f(0) + np.array([h[1], -h[0], 0]) * 1.2, h, fade          # parked cars leave about two metres on each side of the middle
+ def _cars(t, film=None):
+     """position, heading, lights, look of every car on the road; film: seconds of the film, where that differs from t by whole periods"""
+     o = []
+-    for n, _, st in TRIPS:
+-        m = _trip(n)[2]
+-        for w in st.split():
+-            for j in range(m):
+-                q = (t + float(w[1:]) + j * PERIOD) % (m * PERIOD); a = round((t if film is None else film) - q, 3)
+-                if not _absent(n, w, a, a + m * PERIOD): o.append((*_on(n, w, q), int(w[1:])))       # cars of one stream look alike: a minute later one has the other's place
++    for n, w, dep, pace, look in plan():
++        D = _trip(n)[2] / pace; q = (t - dep) % PERIOD
++        while q < D:
++            a = round((t if film is None else film) - q, 3)
++            if not _absent(n, w, pace, a, a + D): o.append((*_on(n, w, q, pace), look))
++            q += PERIOD
+     return o
+ PAINT = np.array([(.30, .03, .03), (.05, .07, .13), (.35, .36, .38), (.03, .03, .035), (.42, .42, .41), (.06, .09, .07)])
+ def cars(V, rgb, t):
+@@ -228,9 +261,9 @@ def cars(V, rgb, t):
+     if not X: return
+     P, A, G_ = (np.array(v) for v in zip(*X)); x, y, z = V.pt(P); s = V.seen(x, y, z, slack=2.) * np.minimum(1, (.13 * V.F / z / .62) ** 2 / .25 + .25); splat(V, rgb, x, y, G_, G_, A * s[:, None])
+ def groomers(V, rgb, t):
+-    """Two snow groomers on the same round, half a round apart, so each takes the other's place after a minute."""
+-    P = data()['cat']; n = len(P) - 1; at = lambda l: np.array([np.interp(l % n, np.arange(n + 1), P[:, i]) for i in range(3)]); G = []
+-    for j in (0, 1): u = (t / PERIOD + j) / 2 % 1; l = n * (u + .016 * math.sin(4 * PI * u + .6)); h = at(l + 3) - at(l - 3); h /= np.linalg.norm(h); p = at(l); G.append((p, h, *V.pt(p)))
++    """Two snow groomers on the same round, half a round apart, so each takes the other's place after a period: a plain oval in a minute, five laps on ten different lanes in a longer one."""
++    P = data()['cat' if MIN == 1 else 'tour']; n = len(P) - 1; at = lambda l: np.array([np.interp(l % n, np.arange(n + 1), P[:, i]) for i in range(3)]); G = []
++    for j in (0, 1): u = (t / PERIOD + j) / 2 % 1; l = n * (u + .016 / MIN * math.sin(4 * PI * MIN * u + .6)); h = at(l + 3) - at(l - 3); h /= np.linalg.norm(h); p = at(l); G.append((p, h, *V.pt(p)))
+     G = [g for g in sorted(G, key=lambda g: -g[4]) if g[4] > 60 and -200 < g[2] < V.W + 200 and -100 < g[3] < V.H + 100]; L = []
+     for p, h, x, y, z in G:
+         k = float(ss(z, 60, 100)); beam(V, rgb, p + h * 2.6, h, 15., .42, .50 * k, (1, .90, .72), a0=1.0, side=2.6, near=4.); beam(V, rgb, p - h * 3.2, -h, 6., .35, .22 * k, (1, .90, .72), a0=.6, side=2.4, near=2.)
+@@ -246,7 +279,7 @@ def groomers(V, rgb, t):
+ def _puffs(seed, n, m): R = np.random.default_rng(seed); return R.random((n, m, 6))
+ def _sway(t, a, p):
+     """How far air that left p a seconds ago was carried by the slow swelling and turning of the wind; whole swings a minute, so it repeats"""
+-    f = (p[:, 0] * .012 + p[:, 1] * .007)[:, None] + np.array([0, 1.9]); return sum(k * (np.cos(w * (t - a)[:, None] + f * j) - np.cos(w * t + f * j)) / w for n, k, j in ((1, .16, 1), (3, .24, 1.7), (7, .16, 2.9)) for w in (2 * PI * n / PERIOD,))
++    f = (p[:, 0] * .012 + p[:, 1] * .007)[:, None] + np.array([0, 1.9]); return sum(k * (np.cos(w * (t - a)[:, None] + f * j) - np.cos(w * t + f * j)) / w for n, k, j in ((1, .16, 1), (3, .24, 1.7), (7, .16, 2.9)) for w in (2 * PI * whole(n, n // 3) / PERIOD,))
+ def smoke(V, rgb, t, step=1.5, life=39.):
+     """Wood smoke: rises from the chimney, bends over with the air and lies down in a thin layer above the roofs."""
+     ch = data()['chimneys']; R = np.random.default_rng(5); k = R.random(len(ch)) < .24; ph, st = R.random(len(ch)) * step, R.uniform(.45, 1.3, len(ch)); lee = R.uniform(.4, 1.3, len(ch)); low = float(ss(V.c[2], 20, 110)); x, y, z = V.pt(ch); k &= (z > 30) & (z < 1500) & (x > -.15 * V.W) & (x < 1.1 * V.W) & (y > -.1 * V.H) & (y < 1.3 * V.H); i = np.where(k)[0]
+@@ -255,15 +288,16 @@ def smoke(V, rgb, t, step=1.5, life=39.):
+     s = .30 + .30 * np.sqrt(a) + .035 * a; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); T = st[b] * (.25 + 1.5 * r[:, 3]) * 1.7 * ss(a, 0, .8) * ss(a, life, life * .35) / (s / .45) ** 1.25 * ss(z, 30, 60) * (low + (1 - low) * ss(z, 1100, 350)); q = np.maximum(s * f, .75); tau = np.zeros((V.H, V.W), 'f4'); splat(V, tau, x, y, q * 1.15, np.maximum(q * .8, .7), T * np.minimum(1, (s * f / .75) ** 2), z, soft=3.); veil(V, rgb, tau, np.array([.250, .208, .275]) * (.6 + .4 * low))      # seen from the street it stands in less light, and the far rows of it are left out
+ def river(V, rgb, t, life=24.):
+     """Mist off the open water; the Yampa is fed by warm springs in town."""
+-    e = data()['river']; n = len(e); m = 5; r = _puffs(9, n, m); a = (t - r[..., 4] * 12 - np.arange(m) * 12.) % PERIOD; on = a < life; b = np.where(on)[0]; a, r = a[on], r[on]; w = ss(a, 0, 7) * ss(a, life, life - 9); p = e[b] + np.c_[(r[:, :2] - .5) * 16 + AIR * .55 * a[:, None], .7 + .05 * a]; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); s = 5 + 4.5 * r[:, 2] + .16 * a; tau = np.zeros((V.H, V.W), 'f4'); k = (z > 120) & (z < 2200); splat(V, tau, x[k], y[k], np.minimum(s * f, 50)[k], np.maximum((.9 + .05 * a) * f, 1.1)[k], (w * (.09 + .20 * r[:, 3]) * ss(z, 120, 220))[k], z[k], soft=8.); veil(V, rgb, tau, (.180, .165, .245))
++    e = data()['river']; n = len(e); m = 5 * MIN; r = _puffs(9, n, m); a = (t - r[..., 4] * 12 - np.arange(m) * 12.) % PERIOD; on = a < life; b = np.where(on)[0]; a, r = a[on], r[on]; w = ss(a, 0, 7) * ss(a, life, life - 9); p = e[b] + np.c_[(r[:, :2] - .5) * 16 + AIR * .55 * a[:, None], .7 + .05 * a]; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); s = 5 + 4.5 * r[:, 2] + .16 * a; tau = np.zeros((V.H, V.W), 'f4'); k = (z > 120) & (z < 2200); splat(V, tau, x[k], y[k], np.minimum(s * f, 50)[k], np.maximum((.9 + .05 * a) * f, 1.1)[k], (w * (.09 + .20 * r[:, 3]) * ss(z, 120, 220))[k], z[k], soft=8.); veil(V, rgb, tau, (.180, .165, .245))
+ def spindrift(V, rgb, t, step=.25, life=3.4):
+     """A light breath of wind takes some loose snow over the crest, twice a minute."""
+-    c = CREST; l = np.r_[0, np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))]; m = int(PERIOD / step); r = _puffs(12, 1, m * 5)[0]; e = np.repeat(np.arange(m) * step, 5); a = (t - e) % PERIOD; u = (e * 3.1 / 60 * 2 + r[:, 0] * .55) % 1 * (l[-1] - 9); g = sum(np.exp(-(((e - q + 30) % 60 - 30) / w) ** 2) * k for q, w, k in ((14, 3.4, 1.), (41, 4.5, .75), (28, 2.5, .3))) * (a < life) * (r[:, 1] ** 1.5); k = np.where(g > .01)[0]
++    G_ = np.random.default_rng(4); gusts = ((14, 3.4, 1.), (41, 4.5, .75), (28, 2.5, .3)) if MIN == 1 else [(i * PERIOD / (2 * MIN + 1) + G_.uniform(0, 17), G_.uniform(2.2, 5.5), G_.uniform(.25, 1.)) for i in range(2 * MIN + 1)]
++    c = CREST; l = np.r_[0, np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))]; m = int(PERIOD / step); r = _puffs(12, 1, m * 5)[0]; e = np.repeat(np.arange(m) * step, 5); a = (t - e) % PERIOD; u = (e * 3.1 / 60 * 2 + r[:, 0] * .55) % 1 * (l[-1] - 9); g = sum(np.exp(-(((e - q + PERIOD / 2) % PERIOD - PERIOD / 2) / w) ** 2) * k for q, w, k in gusts) * (a < life) * (r[:, 1] ** 1.5); k = np.where(g > .01)[0]
+     if not len(k): return
+     a, g, r, u = a[k], g[k], r[k], u[k]; p = np.stack([np.interp(u + (1.6 + .9 * r[:, 3]) * a, l, c[:, i]) for i in range(3)], 1) + np.c_[(.1 - .4 * r[:, 2]) * a, 0 * a, .04 + (.03 + .10 * r[:, 4]) * a]; x, y, z = V.pt(p); f = V.F / np.maximum(z, 1); s = .18 + .24 * a; tau = np.zeros((V.H, V.W), 'f4'); n = z > 8; splat(V, tau, x[n], y[n], np.minimum(s * 1.5 * f, 53)[n], (.07 + .07 * a)[n] * f[n], (g * .36 * ss(u + 2 * a, l[-1], l[-1] - 14) * ss(a, 0, .5) * ss(a, life, life * .4))[n], z[n], soft=1.); veil(V, rgb, tau, (.30, .285, .38))
+ def _nose(t, ph):
+     """Nose in a reindeer's own space, for the standing movements of film.idle"""
+-    w = 2 * PI * (t - J.LOOP[0]) / PERIOD; f = 1 + int(ph * 97) % 3; dip, look = max(0, math.cos(w + ph * 40)) ** 14, max(0, math.cos(w + ph * 40 + 2.4)) ** 10; on = 1 - J.gait(t); a, b = on * (.05 * math.sin(f * w + ph * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + ph * 31) - .25 * dip + .12 * look)
++    w = 2 * PI * (t - J.LOOP[0]) / SLEIGH; f = 1 + int(ph * 97) % 3; dip, look = max(0, math.cos(w + ph * 40)) ** 14, max(0, math.cos(w + ph * 40 + 2.4)) ** 10; on = 1 - J.gait(t); a, b = on * (.05 * math.sin(f * w + ph * 25) - .42 * dip + .10 * look), on * (.06 * math.sin((f + 1) * w + ph * 31) - .25 * dip + .12 * look)
+     def turn(p, o, a): y, z = p[1] - o[0], p[2] - o[1]; return np.array([p[0], o[0] + y * math.cos(a) - z * math.sin(a), o[1] + y * math.sin(a) + z * math.cos(a)])
+     d = turn(turn(np.array([0, 1.38, 1.325]), (.93, 1.46), b), (.48, 1.1), a); v = np.array([0, math.cos(a + b - .35), math.sin(a + b - .35)]); return d, v
+ TEAM = [((s * .52, 2.75 + i * 2.45, 0), (i * .19 + (.07 if s > 0 else 0)) % 1) for i in range(4) for s in (-1, 1)]        # hero.team: place in the sleigh's space and stride phase
+@@ -271,13 +305,13 @@ def breath(V, rgb, t, life=2.6, n=20):
+     """Warm breath of the eight reindeer, and of Santa, in the frosty air: leaves the nose, slows, widens and is gone after two or three seconds."""
+     p0, _ = _sleigh(t); d = np.linalg.norm(p0 - V.c)
+     if d > 70: return
+-    ts = np.linspace(t - 4.2, t, 9); S = [_sleigh(max(q, 0)) for q in ts] if t < J.ARR + 4.5 else [_sleigh(t)] * 9; X = []; R = np.random.default_rng(31).random((9, 15, n, 5)); per = (5, 4, 5, 6, 4, 5, 6, 5, 6)
++    ts = np.linspace(t - 4.2, t, 9); S = [_sleigh(max(q, 0)) for q in ts] if t < J.ARR + 4.5 else [_sleigh(t)] * 9; X = []; R = np.random.default_rng(31).random((9, 15 * MIN, n, 5)); per = (5, 4, 5, 6, 4, 5, 6, 5, 6)
+     for i in range(9):
+         T = per[i]; u = (t + i * 2.37) % T; b = int(((t + i * 2.37) % PERIOD) // T)
+         for j in range(n):
+             a = u - j * .055
+             if not .02 < a < life: continue
+-            q = np.clip((t - a - ts[0]) / (ts[1] - ts[0]), 0, 8); k = min(int(q), 7); r = R[i, b % 15, j]; o, M = S[k + (q - k > .5)]; o = S[k][0] + (S[k + 1][0] - S[k][0]) * (q - k)
++            q = np.clip((t - a - ts[0]) / (ts[1] - ts[0]), 0, 8); k = min(int(q), 7); r = R[i, b % (15 * MIN), j]; o, M = S[k + (q - k > .5)]; o = S[k][0] + (S[k + 1][0] - S[k][0]) * (q - k)
+             if i < 8: at, ph = TEAM[i]; e, v = _nose(t - a, ph); e = e + np.array(at) + (0, 0, .02); v = np.array([math.copysign(.62, at[0]), v[1] * .72, v[2] - .12]); g = 1.       # out to the side, clear of the one in front
+             else: e, v, g = np.array([0, .24, 1.62]), np.array([0, .95, -.15]), .55
+             v = v + (r[:3] - .5) * .5; go = (.62 - .017 * j) * (1 - math.exp(-a / .5)) * (.75 + .5 * r[3]); X.append((*(o + M @ (e + v * go) + np.array([.16 * (1 if i > 7 else math.copysign(1, TEAM[i][0][0])), .05, .10]) * a ** 1.3), .016 + .070 * a ** .7 + .03 * a, g * (.6 + .8 * r[4]) * float(ss(a, 0, .3)) * float(ss(a, life, .25)) * math.sin(PI * (j + 1.5) / (n + 2)), a))
