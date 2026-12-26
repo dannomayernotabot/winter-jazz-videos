@@ -16,7 +16,7 @@ United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data cou
 Textures, models and sky: Poly Haven (CC0), https://polyhaven.com
 Piano: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited
 Guitar, clarinet, horn: tonejs-instruments by Nicholaus P. Brosowsky, CC BY 3.0, edited
-Upright piano, strings: VSCO 2 CE by Versilian Studios (CC0). Bass, brushes, celesta: Fluid R3 by Frank Wen (MIT)
+Upright piano, strings: VSCO 2 CE by Versilian Studios (CC0). Bass, celesta, soft percussion: Fluid R3 by Frank Wen (MIT)
 Made with Blender, https://www.blender.org
 
 #christmasjazz #winterjazz #cozy

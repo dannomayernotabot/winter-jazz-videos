@@ -58,8 +58,8 @@ The Open Database License is a share-alike licence for *databases*. A film made 
 | Salamander Grand Piano V3, Alexander Holm | grand piano | CC BY 3.0 | credit, and a note that it was edited | read (`music/SOURCES.md`) |
 | tonejs-instruments, collected by Nicholaus P. Brosowsky | guitars, clarinet, horn | samples CC BY 3.0 | credit, and a note that they were edited | read; the list of the original recordings could not be opened from here |
 | VSCO 2 Community Edition, Versilian Studios | upright piano, strings | CC0 1.0 | nothing | read |
-| Fluid (R3) General MIDI SoundFont, © 2000-2002, 2008 Frank Wen, © 2008 Toby Smithe | bass, celesta, brush strokes, hi-hat, soft bass drum | MIT | the notice travels with the sound font, not with recordings made with it | read (installed Debian package, `/usr/share/doc/fluid-soundfont-gm/copyright`) |
-| Vibraphone, circling brushes, rooms, wind, sleigh bells, hooves | music and ambience | computed in this project | nothing | code read (`music/`) |
+| Fluid (R3) General MIDI SoundFont, © 2000-2002, 2008 Frank Wen, © 2008 Toby Smithe | bass, celesta, hi-hat, soft bass drum | MIT | the notice travels with the sound font, not with recordings made with it | read (installed Debian package, `/usr/share/doc/fluid-soundfont-gm/copyright`) |
+| Vibraphone, rooms, sleigh bells, hooves | music and ambience | computed in this project | nothing | code read (`music/`) |
 
 Exact packages, versions and checksums: `music/SOURCES.md` and `music/get_sounds.py`.
 
