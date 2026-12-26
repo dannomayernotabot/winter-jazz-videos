@@ -18,7 +18,7 @@ Optional: hand=8 (the bar where a second player may take over; otherwise the sec
         its own bass. Without band= every take gets a line-up that suits lead and tempo. Leads and solos are taken from the voices present.
 More tunes come from tunes_carols.py (TUNES_CAROLS), tunes_originals.py (TUNES_ORIGINALS) and tunes_more_*.py (TUNES), more chord qualities from EXTRA_Q in any.
 
-Sounds: sampler.py, on the samples fetched by get_sounds.py (run that once; authors and licences in SOURCES.md). The brush stir and the room are computed."""
+Sounds: sampler.py, on the samples fetched by get_sounds.py (run that once; authors and licences in SOURCES.md). The room is computed."""
 import importlib, json, math, os, random, re, subprocess, sys, tempfile, zlib
 import numpy as np
 from scipy.signal import oaconvolve, butter, sosfilt, resample_poly
@@ -286,7 +286,7 @@ class Band:
                 else: o = [k for k in range(28, 47) if k % 12 in (tones(c) if x != 1 or R.random() < .6 else tones(c, True)) and 0 < abs(k - s.low) <= 5] or [near(c[0] + 7, s.low)]; way = 1 if goal > s.low or s.low < 31 else -1; p = min(o, key=lambda k: abs(k - s.low - way * 3) + R.random() * 3)
                 s.low = max(28, p); say(B + x, 1, s.low, 57 + 8 * heat + 3 * (x == 0))
     def brushes(s, b0, bars, heat, level):
-        """the stir is synthesised (see stir()); the kit adds taps, a closed hi-hat foot and a faint bass drum"""
+        """a closed hi-hat foot and a faint bass drum; the brush strokes are still played (so that no performance changes) but not heard, see KIT"""
         if 'brushes' not in s.has: return
         R, bt = s.R, s.bt; hit = lambda b, n, v, d=.3: s.add('drums', s.sec(b) + .006 + R.gauss(0, .006), d, n, v + R.gauss(0, 3))
         for b in range(b0, b0 + bars):
@@ -430,12 +430,13 @@ def low(f, db): return shelf(f, -db) * np.array([[10 ** (db / 20)] * 3 + [1] * 3
 #               gain (dB)  pan  room  high-pass, then shelves and bells
 MIX = dict(piano=(0, -.10, .16, 55, [bell(240, -5, .7), shelf(2400, 5), shelf(5500, 8)]), felt=(0, -.06, .15, 50, [bell(240, -5, .7), shelf(1800, 8), shelf(3500, 6)]), vibes=(-1, .20, .20, 120, [bell(270, -4, .7), shelf(3200, 3)]),
            guitar=(0, .24, .16, 90, [low(170, -2), bell(260, -6, .7), bell(3000, 1.5), shelf(5000, 8)]), acoustic=(-1, -.24, .15, 90, [low(170, -2), bell(260, -6, .7), shelf(4500, 8)]), clarinet=(-3, -.16, .24, 150, [bell(280, -2.5, .7), bell(1300, -2), shelf(5000, 1)]), horn=(-3, .14, .26, 80, [bell(280, -4, .7), shelf(1800, 3)]),
-           strings=(-6, .05, .30, 110, [bell(280, -5, .7), shelf(3500, 2)]), celesta=(-7, .28, .26, 300, [shelf(3000, -1)]), bass=(-5.5, 0, .03, 38, [low(75, -3), bell(210, -2.5), shelf(750, 7)]), drums=(-9, .08, .14, 45, [shelf(8000, -5)]), stir=(-45, .04, .10, 250, [shelf(9000, -4)]))
+           strings=(-6, .05, .30, 110, [bell(280, -5, .7), shelf(3500, 2)]), celesta=(-7, .28, .26, 300, [shelf(3000, -1)]), bass=(-5.5, 0, .03, 38, [low(75, -3), bell(210, -2.5), shelf(750, 7)]), drums=(-9, .08, .14, 45, [shelf(8000, -5)]))
+KIT = (36, 44)          # of the kit only the soft bass drum and the foot on the hi-hat are heard. Brushes circling on the snare were in here once: under quiet music they are a constant hiss, 20 dB above everything else up there, and listeners took them for a fault
 def render(B, tmp=None, seed=0, stats=None):
     """one tune as float32 stereo at the programme level; the silence after the last ring is cut off. The two pianos stand a little narrower than they were recorded, or a phone's single speaker would lose 3 dB of them"""
     N = int((B.end + 4.5) * SR); dry, wet = np.zeros((N, 2), 'f4'), np.zeros((N, 2), 'f4'); S = zlib.crc32(B.T['name'].encode()) + seed
-    for i, k in enumerate([k for k in B.ev if B.ev[k]] + ['stir'] * bool(B.stir)):
-        db, pan, send, hp, eq = MIX[k]; x = sampler.swish(B.stir, N, S) if k == 'stir' else sampler.play(k, B.ev[k], N, S + 97 * i); x = sosfilt(np.concatenate([butter(2, hp, 'high', fs=SR, output='sos').astype('f4'), *eq]), x, axis=0).astype('f4'); x = x @ np.array([[.85, .15], [.15, .85]], 'f4') if k in ('piano', 'felt') else x; x *= np.array([1 - max(0, pan), 1 + min(0, pan)], 'f4') * np.float32(10 ** (db / 20))
+    for i, k in enumerate(k for k in B.ev if B.ev[k]):
+        db, pan, send, hp, eq = MIX[k]; x = sampler.play(k, [e for e in B.ev[k] if k != 'drums' or e[2] in KIT], N, S + 97 * i); x = sosfilt(np.concatenate([butter(2, hp, 'high', fs=SR, output='sos').astype('f4'), *eq]), x, axis=0).astype('f4'); x = x @ np.array([[.85, .15], [.15, .85]], 'f4') if k in ('piano', 'felt') else x; x *= np.array([1 - max(0, pan), 1 + min(0, pan)], 'f4') * np.float32(10 ** (db / 20))
         if stats is not None: stats[k] = round(loudness(x), 1)
         dry += x; x *= np.float32(send); wet += x; del x
     ir = studio()
@@ -447,7 +448,7 @@ def balance(x):
     """leans the finished tune a good half of the way towards the curve, never by more than 3 or 4 dB: a matter of tone between line-ups, not a rescue"""
     n = 8192; m = x.mean(1); P = np.zeros(n // 2 + 1); w = np.hanning(n).astype('f4')
     for i in range(0, len(m) - n, n * 4): P += np.abs(np.fft.rfft(m[i:i + n] * w)) ** 2
-    f = np.fft.rfftfreq(n, 1 / SR); E = 10 * np.log10(np.array([P[(f >= a) & (f < b)].sum() for a, b in zip(BAND, BAND[1:])]) / P.sum() + 1e-9); d = np.clip((np.array(WANT) - E) * .7, -4, 3); c = [math.sqrt(a * b) for a, b in zip(BAND, BAND[1:])]
+    f = np.fft.rfftfreq(n, 1 / SR); E = 10 * np.log10(np.array([P[(f >= a) & (f < b)].sum() for a, b in zip(BAND, BAND[1:])]) / P.sum() + 1e-9); d = np.clip((np.array(WANT) - E) * .7, -4, [3] * 5 + [4.5] * 4); c = [math.sqrt(a * b) for a, b in zip(BAND, BAND[1:])]
     g = np.interp(np.log(np.maximum(f, 20)), np.log(c + [19000]), [*d, 0]); h = np.fft.irfft(10 ** (g / 20)); k = 2048; h = np.roll(h, k)[:2 * k + 1] * np.hanning(2 * k + 1); return np.stack([oaconvolve(x[:, c], h.astype('f4'), 'same') for c in (0, 1)], 1).astype('f4')
 def level(x, over=.45, under=.3):
     """an engineer's hand that knows the piece: accents lean back a little, soft bars come up a little. Works on the loudness of an eighth of a second, looks both ways, and moves too slowly to be a sound of its own"""

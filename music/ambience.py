@@ -2,10 +2,10 @@
 
   python music/ambience.py <outdir> [wind minutes]
 
-wind.flac   a barely audible hush of soft wind that loops end to start (default 10 minutes), about 27 LU under the music
-ride.flac   distant sleigh bells, hooves and runners on snow for the ride only, frame-locked to blender/journey.py: nothing sounds while the sleigh
+wind.flac   (not used in the film any more, see WIND in soundtrack.py) a barely audible hush of soft wind that loops end to start (default 10 minutes), about 27 LU under the music
+ride.flac   distant sleigh bells and soft hooves for the ride only, frame-locked to blender/journey.py: nothing sounds while the sleigh
             stands at the start; hooves fall where the drawn legs land (phase), quieten with gait, are heard only while the runners touch the snow,
-            and stop with the sleigh. In the air the bells go on, softer, with a little rushing air. Each landing is a soft cushion of snow. Loudness
+            and stop with the sleigh. In the air the bells go on, softer. Each landing is a soft cushion of snow. Loudness
             and side follow the camera. It starts at film time 0 and ends in silence.
 
 Both are at their finished level: music/soundtrack.py adds them to the music, one ride an hour."""
@@ -14,7 +14,7 @@ import numpy as np
 from scipy.signal import oaconvolve
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 from compose import SR, flt, loudness, room
-WIND, RIDE = -47.0, -40.0        # integrated loudness, LUFS
+WIND, RIDE = -47.0, -43.0        # integrated loudness, LUFS
 
 def loopnoise(n, g, lo, hi, order):
     """noise between lo and hi Hz, periodic over n samples: the filters are already running on the end of the loop when it begins"""
@@ -59,7 +59,7 @@ def ride(seed=5):
         for c, f in ((0, math.cos), (1, math.sin)):
             if m > 0: v = gain * f((pan + 1) * math.pi / 4) * y[:m]; x[i:i + m, c] += v; send[i:i + m, c] += wet * v
     k = int(.16 * SR); u = np.arange(k) / SR; hoof = []                    # packed snow: a dull thud and a short soft crunch
-    for _ in range(24): c = flt(flt(g.standard_normal((k, 1)).astype('f4'), 350, 'high', 1), 1700 * g.uniform(.8, 1.2), 'low')[:, 0]; grain = np.repeat(g.random(k // 240 + 1), 240)[:k] ** 2; f = g.uniform(70, 95); hoof.append((.5 * np.sin(2 * np.pi * f * u) * np.exp(-u / .022) + c * (.3 + grain) * np.exp(-u / .035) * np.minimum(1, u / .004) * .9).astype('f4') * np.minimum(1, (k - np.arange(k)) / 480).astype('f4'))
+    for _ in range(24): c = flt(flt(g.standard_normal((k, 1)).astype('f4'), 350, 'high', 1), 1700 * g.uniform(.8, 1.2), 'low')[:, 0]; grain = np.repeat(g.random(k // 240 + 1), 240)[:k] ** 2; f = g.uniform(70, 95); hoof.append((.5 * np.sin(2 * np.pi * f * u) * np.exp(-u / .022) + c * (.3 + grain) * np.exp(-u / .025) * np.minimum(1, u / .004) * .3).astype('f4') * np.minimum(1, (k - np.arange(k)) / 480).astype('f4'))
     k = int(.8 * SR); u = np.arange(k) / SR; bell = []                    # small brass bells: inharmonic partials, quick decay, no sharp strike
     for _ in range(28):
         f = g.uniform(1900, 3300); y = sum(a * np.sin(2 * np.pi * f * r * u + g.uniform(0, 6)) * np.exp(-u / d) for r, a, d in ((1, 1, .13), (1.51, .5, .09), (2.27, .22, .05))); bell.append((y * np.minimum(1, u / .003)).astype('f4'))
@@ -69,7 +69,7 @@ def ride(seed=5):
             gt, c = at(go, t), at(on, t); far = (1, .42, .24, .15)[i]          # the pair next to the sleigh is nearest and carries the trot; all eight alike would blur into a rustle
             if gt <= .05: continue
             if c > .05: h = t + g.normal(0, .006); put(h, hoof[g.integers(24)], .44 * far * c * gt * g.uniform(.6, 1.1), s * .22, .22); hoofs.append(h)
-            for _ in range(g.integers(1, 4)): h = t + .03 + abs(g.normal(0, .045)); put(h, bell[g.integers(28)], .048 * far * (.35 + .65 * gt) * (.65 + .35 * c) * g.uniform(.25, 1.), s * .3 + g.uniform(-.15, .15)); bells.append(h)
+            if i == 0: h = t + .03 + abs(g.normal(0, .045)); put(h, bell[g.integers(28)], .07 * far * (.35 + .65 * gt) * (.65 + .35 * c) * g.uniform(.25, 1.), s * .3 + g.uniform(-.15, .15)); bells.append(h)
     def shake(t, n, gain, spread):                       # the harness jumps: bells in a loose handful that dies away
         for w in np.sort(g.exponential(spread, n)): put(t + .02 + min(w, 4 * spread), bell[g.integers(28)], gain * math.exp(-w / spread / 2) * g.uniform(.4, 1.), g.uniform(-.35, .35)); bells.append(t + .02 + min(w, 4 * spread))
     k = int(1.6 * SR); u = np.arange(k) / SR
@@ -77,8 +77,7 @@ def ride(seed=5):
         a = flt(flt(g.standard_normal((k, 1)).astype('f4'), 55, 'high'), 240, 'low')[:, 0] * 2.2; b = flt(flt(g.standard_normal((k, 1)).astype('f4'), 400, 'high', 1), 1300, 'low')[:, 0]; y = a * np.minimum(1, u / .07) ** 2 * np.exp(-u / .16) + .5 * b * np.minimum(1, u / .16) ** 2 * np.exp(-u / .30); put(t - .07, (y * np.minimum(1, (1.6 - u) / .3)).astype('f4'), .27, 0, .3); shake(t, 16, .05, .16)
     for t in up: shake(t, 9, .035, .3)
     shake(J.HOLD, 7, .035, .25)                                            # the team leans into the harness
-    X = lambda y: np.interp(np.arange(N) / SR, ts, y).astype('f4')[:, None]; n1 = flt(flt(g.standard_normal((N, 2)).astype('f4'), 900, 'high', 1), 2600, 'low'); x += n1 * X(np.clip(speed / 6, 0, 1) * on * go * .006 * np.interp(ts, tc, near)); del n1          # runners hiss on the snow
-    n1 = flt(flt(g.standard_normal((N, 2)).astype('f4'), 140, 'high'), 620, 'low'); from scipy.ndimage import gaussian_filter1d; x += n1 * X(gaussian_filter1d((np.clip(speed / 16, 0, 1) ** 1.5) * (1 - on), 96) * .010); del n1          # and the air goes by in flight
+    # no hiss of runners and no rushing air: under quiet music a steady noise sounds like a fault. For the same reason only the pair next to the sleigh wears bells one can hear, one at each step
     ir = room(); far = np.stack([oaconvolve(send[:, c], ir[:, c])[:N] for c in (0, 1)], 1).astype('f4'); x = flt(.6 * x + far, 3600, 'low', 1); x = flt(x, 60, 'high'); fade = np.interp(np.arange(N) / SR, (0, 1, end - 2, end), (.0, 1, 1, 0)).astype('f4'); x *= fade[:, None]
     p = loudness(x); return x * 10 ** ((RIDE - p) / 20), dict(hoofs=sorted(hoofs), bells=sorted(bells), down=down, up=up), J
 def write(path, x): subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', path], input=x.astype('f4').tobytes(), check=True)

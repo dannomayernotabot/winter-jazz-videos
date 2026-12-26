@@ -116,12 +116,3 @@ def play(name, ev, N, seed=0):
     if name == 'vibes':                      # the motor: off in some tunes, slow in others
         g = np.random.default_rng(seed); depth = g.choice([0, .10, .16]); w = 2 * np.pi * g.uniform(2.4, 3.6); t = np.arange(N, dtype='f4') / SR; m = np.sin(np.float32(w) * t) * np.float32(depth / 2); x *= np.stack([1 - depth / 2 + m, 1 - depth / 2 + m * .8], 1)
     return x
-def swish(seg, N, seed):
-    """brushes circling on a snare head: single wires (sparse clicks), coloured like the recorded stroke, swelling on every beat, never the same twice"""
-    from scipy.signal import oaconvolve
-    from scipy.ndimage import gaussian_filter1d
-    D, Z = bank()['kit']; z = Z[nearest('kit', 40)]; r = np.asarray(D[z['at']:z['at'] + z['n']], 'f4').mean(1); n = 2048; P = np.mean([np.abs(np.fft.rfft(r[i:i + n] * np.hanning(n))) ** 2 for i in range(0, len(r) - n, n // 2)], 0); H = np.sqrt(np.exp(gaussian_filter1d(np.log(P + 1e-12), 9))); f = np.fft.rfftfreq(n, 1 / SR); H *= (f / 500) ** 2 / (1 + (f / 500) ** 2); H /= np.sqrt((H ** 2).mean()); h = np.roll(np.fft.irfft(H), n // 2) * np.hanning(n)
-    g = np.random.default_rng(seed); e = np.zeros(N // 48 + 2, 'f4'); out = np.empty((N, 2), 'f4')
-    for a, b, v in seg: i, j = int(a * 1000), min(int(b * 1000), len(e)); u = np.arange(max(0, j - i)) / max(1, j - i); e[i:j] = v * (.24 + .76 * np.sin(np.pi * np.clip(u * .92 + .08, 0, 1)) ** 1.5 * (1 - .35 * u))
-    e = np.interp(np.arange(N) / 48, np.arange(len(e)), uniform_filter1d(uniform_filter1d(e, 60), 60)).astype('f4'); a, b = (oaconvolve(g.standard_normal(N, 'f4') * (g.random(N, 'f4') < .06), h, 'same').astype('f4') for _ in (0, 1)); p = .3 * np.sin(np.arange(N, dtype='f4') / SR * 2 * np.pi * .71)
-    a *= e * 4; b *= e * 4; out[:, 0] = a * (1 + p) * .8 + b * .35; out[:, 1] = a * (1 - p) * .8 - b * .35; return out

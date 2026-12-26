@@ -16,7 +16,8 @@ from compose import LUFS, SR, credit, decode, ebu, encoder, engine, library, lou
 ORDER = os.path.join(HERE, 'order.json')  # the running order: hours, each a list of tunes with the length asked for and the take
 OPEN, TAIL, END = 3.0, 1.0, 17.0         # seconds: music starts this long after a ride begins; the last note has gone this long before one; and this long before the end of the film
 GAP = (1.8, 3.6)                         # shortest and longest pause between tunes
-WIND_RIDE = .5                           # the wind bed during the ride, against 1 while resting
+WIND = 0.                                # the wind bed is left out: in the pauses it was heard as noise, not as wind
+WIND_RIDE = .5                           # its level during the ride, against 1 while resting
 
 # ---------------------------------------------------------------- where things lie
 def film(hours):
@@ -79,7 +80,7 @@ def build(out, hours=4.):
     import journey as J
     ride, log, w = air(out); F = film(hours); T = lay(takes(out), F); g = breeze(F, J.ARR); path = os.path.join(out, 'soundtrack.flac'); e = encoder(path + '.tmp'); i, top = 0, 0
     for x in even(music(T, F['total'], out), SR * 10):
-        n = len(x); x = x.copy(); t = np.arange(0, n + 480, 480); gain = np.interp(np.arange(n), t, g((i + t) / SR)).astype('f4')[:, None]; k = i % len(w); x += np.concatenate([w[k:k + n], w[:max(0, k + n - len(w))]]) * gain
+        n = len(x); x = x.copy(); t = np.arange(0, n + 480, 480); gain = np.interp(np.arange(n), t, g((i + t) / SR)).astype('f4')[:, None]; k = i % len(w); x += np.concatenate([w[k:k + n], w[:max(0, k + n - len(w))]]) * gain * WIND
         for s in F['start']:
             a, b = max(i, s), min(i + n, s + len(ride))
             if a < b: x[a - i:b - i] += ride[a - s:b - s]

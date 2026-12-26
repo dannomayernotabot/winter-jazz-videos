@@ -8,16 +8,15 @@ Fetched by `python music/get_sounds.py` (fixed versions, SHA-256 of every archiv
 | felt (upright piano, soft layer, top taken off) | VSCO 2 Community Edition, Upright Piano | Sam Gossner / Versilian Studios | CC0 1.0 | npm `@minicut/music-samples-1`, `-2` 1.0.0; original: https://versilian-studios.com/vsco-community/ |
 | strings (violin and cello section, soft, vibrato) | VSCO 2 Community Edition | Sam Gossner / Versilian Studios | CC0 1.0 | npm `@minicut/music-samples-2` 1.0.0 |
 | guitar (electric, clean), acoustic (steel strings), clarinet, horn | tonejs-instruments | collected and edited by Nicholaus P. Brosowsky | samples CC BY 3.0 (code MIT) | npm `tonejs-instrument-guitar-electric-wav`, `-guitar-acoustic-wav`, `-clarinet-wav`, `-french-horn-wav`, all 1.1.0; original: https://github.com/nbrosowsky/tonejs-instruments |
-| bass (upright), celesta, brush strokes, foot hi-hat, soft bass drum | FluidR3 GM | Frank Wen and contributors | MIT | Ubuntu package `fluid-soundfont-gm` 3.1-5.3 |
+| bass (upright), celesta, foot hi-hat, soft bass drum | FluidR3 GM | Frank Wen and contributors | MIT | Ubuntu package `fluid-soundfont-gm` 3.1-5.3 |
 | vibes | computed in `sampler.py` (three tones per bar), no recording | this project | - | - |
-| brushes circling on the snare | computed in `sampler.py`: random wires with the measured colour of FluidR3's brush stroke | this project, FluidR3 | MIT | - |
 | rooms | computed in `compose.py` | this project | - | - |
 
 ## Lines for the video description (the CC BY sets require them)
 
     Piano samples: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited.
     Guitar, clarinet and horn samples: tonejs-instruments by Nicholaus P. Brosowsky, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited.
-    Upright piano and strings: VSCO 2 Community Edition by Versilian Studios, CC0. Bass and brushes: FluidR3 GM by Frank Wen, MIT licence.
+    Upright piano and strings: VSCO 2 Community Edition by Versilian Studios, CC0. Bass and soft percussion: FluidR3 GM by Frank Wen, MIT licence.
 
 "Edited" is part of the licence: changes have to be mentioned. The samples are cut, tuned, evened out and filtered.
 
