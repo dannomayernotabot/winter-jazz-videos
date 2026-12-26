@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The finished film as a small package. The film repeats itself (every ride is the same, and so are the resting loops), so most of its bytes occur several times.
 
-film_kit.py FILM.mp4 DIR [MB]  DIR gets pieces.1.bin, pieces.2.bin ... (every different byte range once, in files of MB at most, default 300), plan.txt (their order), and what puts the film together again
+film_kit.py FILM.mp4 DIR [MB]  DIR gets film-part-1.bin, film-part-2.bin ... (every different byte range once, in files of MB at most, default 300), plan.txt (their order), and what puts the film together again
                                on Windows (Make the film - Windows.bat) or a Mac (Make the film - Mac.command) with what these systems bring along. The result is the same file, byte for byte; the scripts check its SHA-256."""
 import sys, os, subprocess, hashlib
 NAME = 'Santa in Steamboat - 4 hours.mp4'
@@ -16,14 +16,14 @@ Mac:     open Terminal, type  sh  and a space, drag "Make the film - Mac.command
 After some minutes the film "{NAME}" lies in this folder. The script says "Done" when it has checked that every byte is right.
 """
 PS = r"""$ErrorActionPreference = 'Stop'; $here = $PSScriptRoot; $plan = [IO.File]::ReadAllLines((Join-Path $here 'plan.txt')); $head = $plan[0].Split(' '); $size = [long]$head[0]; $want = $head[1]
-$from = @(); $ends = @(); $sum = [long]0; for ($k = 2; $k -lt $head.Length; $k++) { $name = 'pieces.' + ($k - 1) + '.bin'; $f = Join-Path $here $name; if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne [long]$head[$k]) { Write-Host "$name is missing or not complete. Please download it and put it into this folder: $here"; exit 1 }; $from += $f; $sum += [long]$head[$k]; $ends += $sum }
+$from = @(); $ends = @(); $sum = [long]0; for ($k = 2; $k -lt $head.Length; $k++) { $name = 'film-part-' + ($k - 1) + '.bin'; $f = Join-Path $here $name; if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne [long]$head[$k]) { Write-Host "$name is missing or not complete. Please download it and put it into this folder: $here"; exit 1 }; $from += $f; $sum += [long]$head[$k]; $ends += $sum }
 $out = Join-Path $here '@NAME@'; $tmp = $out + '.part'; $in = @($from | ForEach-Object { [IO.File]::OpenRead($_) }); $to = [IO.File]::Create($tmp); $sha = [Security.Cryptography.SHA256]::Create(); $buf = New-Object byte[] 4194304; $done = [long]0; $next = [long]0
 try {
   for ($i = 1; $i -lt $plan.Length; $i++) {
     $p = $plan[$i].Split(' '); $at = [long]$p[0]; $left = [long]$p[1]
     while ($left -gt 0) {
       $k = 0; while ($at -ge $ends[$k]) { $k++ }; $s = $in[$k]; [void]$s.Seek($at - $ends[$k] + $s.Length, [IO.SeekOrigin]::Begin)
-      $n = $s.Read($buf, 0, [int][Math]::Min([Math]::Min($left, $ends[$k] - $at), [long]$buf.Length)); if ($n -le 0) { throw 'A file cannot be read. Please download the pieces again.' }
+      $n = $s.Read($buf, 0, [int][Math]::Min([Math]::Min($left, $ends[$k] - $at), [long]$buf.Length)); if ($n -le 0) { throw 'A file cannot be read. Please download the parts again.' }
       $to.Write($buf, 0, $n); [void]$sha.TransformBlock($buf, 0, $n, $null, 0); $at += $n; $left -= $n; $done += $n
     }
     if ($done -ge $next) { Write-Host ('{0,3} %' -f [int][Math]::Floor(100 * $done / $size)); $next += [long]($size / 20) }
@@ -37,10 +37,10 @@ SH = r"""#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 perl -MDigest::SHA -e '
 use strict; my $out = shift; open(my $p, "<", "plan.txt") or die "plan.txt is missing\n"; my ($size, $want, @sizes) = split " ", <$p>; my (@in, @ends); my $sum = 0;
-for my $k (1 .. @sizes) { my $f = "pieces.$k.bin"; (-s $f || 0) == $sizes[$k - 1] or die "$f is missing or not complete. Please download it and put it into this folder.\n"; open(my $h, "<:raw", $f) or die "$f cannot be read\n"; push @in, $h; $sum += $sizes[$k - 1]; push @ends, $sum; }
+for my $k (1 .. @sizes) { my $f = "film-part-$k.bin"; (-s $f || 0) == $sizes[$k - 1] or die "$f is missing or not complete. Please download it and put it into this folder.\n"; open(my $h, "<:raw", $f) or die "$f cannot be read\n"; push @in, $h; $sum += $sizes[$k - 1]; push @ends, $sum; }
 open(my $to, ">:raw", "$out.part") or die "cannot write here\n"; my $sha = Digest::SHA->new(256); my ($done, $next) = (0, 0); $| = 1;
 while (<$p>) { my ($at, $left) = split " "; while ($left > 0) { my $k = 0; $k++ while $at >= $ends[$k]; seek($in[$k], $at - $ends[$k] + $sizes[$k], 0); my $w = $ends[$k] - $at; $w = $left if $left < $w; $w = 4194304 if $w > 4194304;
-  my $n = read($in[$k], my $b, $w); die "A file cannot be read. Please download the pieces again.\n" unless $n; print $to $b or die "The disk is full.\n"; $sha->add($b); $at += $n; $left -= $n; $done += $n; } if ($done >= $next) { printf "%3d %%\n", 100 * $done / $size; $next += $size / 20; } }
+  my $n = read($in[$k], my $b, $w); die "A file cannot be read. Please download the parts again.\n" unless $n; print $to $b or die "The disk is full.\n"; $sha->add($b); $at += $n; $left -= $n; $done += $n; } if ($done >= $next) { printf "%3d %%\n", 100 * $done / $size; $next += $size / 20; } }
 close($to) or die "The disk is full.\n"; if ($sha->hexdigest ne $want) { unlink "$out.part"; die "Something is wrong with the downloaded files. Please download them again.\n"; } rename("$out.part", $out) or die; print "Done: $out\n";
 ' "@NAME@"
 """
@@ -68,9 +68,9 @@ def main(film, d, mb=300):
     each = int(mb) * 1000000; parts = [min(each, end - a) for a in range(0, end, each)]
     with open(d + '/pieces.bin', 'rb') as f:
         for i, n in enumerate(parts):
-            with open(f'{d}/pieces.{i + 1}.bin', 'wb') as o:
+            with open(f'{d}/film-part-{i + 1}.bin', 'wb') as o:
                 while n: b = f.read(min(n, 1 << 24)); assert b; o.write(b); n -= len(b)
-    os.remove(d + '/pieces.bin'); more = f"First put these files into it, if they are not there yet: {', '.join(f'pieces.{i + 1}.bin' for i in range(len(parts)))}\n" if len(parts) > 1 else ''
+    os.remove(d + '/pieces.bin'); more = f"First put these files into it, if they are not there yet: {', '.join(f'film-part-{i + 1}.bin' for i in range(len(parts)))}\n" if len(parts) > 1 else ''
     open(d + '/plan.txt', 'w', newline='\n').write(f"{size} {whole.hexdigest()} {' '.join(map(str, parts))}\n" + ''.join(f'{a} {n}\n' for a, n in plan)); w = lambda n, t, e: open(f'{d}/{n}', 'w', newline=e).write(t)
     w('make.ps1', PS.replace('@NAME@', NAME), '\r\n'); w('Make the film - Windows.bat', '@echo off\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make.ps1"\npause\n', '\r\n'); w('Make the film - Mac.command', SH.replace('@NAME@', NAME), '\n'); os.chmod(d + '/Make the film - Mac.command', 0o755); w('READ ME.txt', READ.format(gb=size / 1e9 + 1, more=more), '\r\n')
     print(f'film {size / 1e6:.1f} MB, package {end / 1e6:.1f} MB in {len(plan)} ranges, {whole.hexdigest()}')
